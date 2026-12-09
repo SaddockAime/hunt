@@ -4,13 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { AgentCandidateStatus } from "@/generated/prisma/enums";
-import { agentDraftJob, approveCandidate, dismissCandidate, draftJobKey, restoreCandidate } from "@/lib/agent/draft";
+import { agentDraftJob, approveCandidate, dismissCandidate, draftCandidateWithoutAi, draftJobKey, restoreCandidate } from "@/lib/agent/draft";
 import { AGENT_JOB_KEY, agentScanJob } from "@/lib/agent/jobs";
 import { agentSetupProblem, agentSlots } from "@/lib/agent/run";
 import { runLimitProblem } from "@/lib/agent/runs";
 import { agentSearchInputSchema, agentSearchSetupProblem } from "@/lib/agent/search";
 import { deleteAgentSearch, listAgentSearches, moveAgentSearch, saveAgentSearch, setAgentSearchEnabled } from "@/lib/agent/searches";
 import { action, ActionError } from "@/lib/action";
+import { isAiConfigured } from "@/lib/ai/config";
 import { safeLink } from "@/lib/job-search/search";
 import { findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
 import { prisma } from "@/lib/prisma";
@@ -123,6 +124,12 @@ export const prepareAgentDraft = action(z.object({ candidateId }), async ({ cand
   const [unfinished] = await findUnfinishedJobs(draftJobKey(candidateId));
   if (unfinished) return { jobId: unfinished.id, applicationId: null };
   if (candidate.status !== AgentCandidateStatus.SCORED) throw new ActionError("That posting is no longer waiting for a draft.");
+  // hunt: without an AI provider, the draft is the base resume and the letter template, made at once.
+  if (!(await isAiConfigured())) {
+    const applicationId = await draftCandidateWithoutAi(candidateId);
+    revalidateAgent();
+    return { jobId: null, applicationId };
+  }
   const jobId = await startJob(agentDraftJob, { candidateId, auto: false }, { key: draftJobKey(candidateId) });
   revalidatePath("/agent");
   return { jobId, applicationId: null };

@@ -26,6 +26,22 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
     cost: "Free for personal use, with no key.",
     steps: [],
   },
+  RELIEFWEB: {
+    about: "Jobs at NGOs, UN agencies and development organisations in every country, from ReliefWeb's public feeds. Strong in Rwanda and across Africa.",
+    cost: "Free. ReliefWeb only asks for an app name it has approved.",
+    steps: [
+      {
+        text: "Request an app name from ReliefWeb: say it's for your personal job search. Their reply gives you the approved name.",
+        link: { href: "https://apidoc.reliefweb.int/#appname", label: "ReliefWeb's app name form" },
+      },
+      { text: "Enter that app name below." },
+    ],
+  },
+  WEWORKREMOTELY: {
+    about: "Remote jobs from We Work Remotely, many open to people anywhere in the world.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
   ADZUNA: {
     about: "Adzuna's own job index in 19 countries. It shares the start of each posting, and Dossier reads the rest from the posting's page.",
     cost: "A free key, with no card. Your account shows how many searches it allows.",

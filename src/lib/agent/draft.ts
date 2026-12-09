@@ -3,10 +3,10 @@ import "server-only";
 import { z } from "zod";
 
 import type { AgentCandidate, Prisma } from "@/generated/prisma/client";
-import { AgentCandidateStatus } from "@/generated/prisma/enums";
+import { AgentCandidateStatus, ApplicationOrigin } from "@/generated/prisma/enums";
 import { ActionError } from "@/lib/action";
 import { AiError } from "@/lib/ai/errors";
-import { createApplicationFromDocuments, type ApplicationDetails } from "@/lib/application-create";
+import { createApplicationFromDocuments, createManualApplication, type ApplicationDetails } from "@/lib/application-create";
 import type { Extracted } from "@/lib/application-data";
 import { fullText } from "@/lib/job-search/find";
 import { postingText, type FoundPosting } from "@/lib/job-search/search";
@@ -62,6 +62,56 @@ function detailsFrom(extracted: Extracted): ApplicationDetails {
   };
 }
 
+/** Written from the profile of the search that found it first (E24-6), or the one that scored it best when that search scores against all (E25-5); the first profile's when that search is gone. */
+async function candidateProfileId(candidate: AgentCandidate): Promise<string> {
+  const foundBy = await prisma.agentCandidateSearch.findFirst({
+    where: { candidateId: candidate.id, search: { isNot: null } },
+    orderBy: { createdAt: "asc" },
+    select: { search: { select: { profileId: true, allProfiles: true } } },
+  });
+  const best = foundBy?.search?.allProfiles ? await bestProfileFor(candidate) : null;
+  return profileIdOr(best ?? foundBy?.search?.profileId);
+}
+
+/**
+ * hunt: a candidate's draft made without AI, at once: the base resume and
+ * the letter template filled in (createManualApplication), waiting under
+ * Drafts to review like any agent draft. Claimed the same way, so a second
+ * click can't make two. Nothing goes to an AI provider and nothing is sent.
+ */
+export async function draftCandidateWithoutAi(candidateId: string): Promise<string> {
+  const candidate = await prisma.agentCandidate.findUnique({ where: { id: candidateId } });
+  if (!candidate) throw new ActionError("That posting is no longer in the agent's queue.");
+  if (candidate.status === AgentCandidateStatus.DRAFTED && candidate.applicationId) return candidate.applicationId;
+  const { count } = await prisma.agentCandidate.updateMany({
+    where: { id: candidateId, status: AgentCandidateStatus.SCORED },
+    data: { status: AgentCandidateStatus.DRAFTING, error: null },
+  });
+  if (count === 0) throw new ActionError("That posting is no longer waiting for a draft.");
+  try {
+    const settings = await loadSettings();
+    const applicationId = await createManualApplication({
+      posting: postingText(foundFromCandidate(candidate)),
+      postingUrl: candidate.url,
+      company: candidate.company,
+      role: candidate.title,
+      template: settings.letterTemplate ?? "",
+      profileId: await candidateProfileId(candidate),
+    });
+    await prisma.$transaction([
+      // An agent draft stays on the Agent screen until it's approved (#195).
+      prisma.application.update({ where: { id: applicationId }, data: { origin: ApplicationOrigin.AGENT, agentScore: candidate.score, awaitingReview: true } }),
+      prisma.agentCandidate.update({ where: { id: candidateId }, data: { status: AgentCandidateStatus.DRAFTED, applicationId, error: null } }),
+    ]);
+    return applicationId;
+  } catch (error) {
+    const message = error instanceof ActionError ? error.message : "The draft couldn't be made. Try again.";
+    await prisma.agentCandidate.updateMany({ where: { id: candidateId, status: AgentCandidateStatus.DRAFTING }, data: { status: AgentCandidateStatus.SCORED, error: message } });
+    if (!(error instanceof ActionError)) logServerError("job agent draft without AI", error);
+    throw error;
+  }
+}
+
 /**
  * Prepares a candidate's draft. It's claimed first (SCORED → DRAFTING), so a
  * retry, a second click and auto-draft can't make two applications; a failure
@@ -85,14 +135,7 @@ export async function draftCandidate(candidateId: string, context: JobContext): 
     if (!description.trim()) throw new ActionError("That posting has no text to write from. Open it and start an application by hand.");
     const posting = postingText({ ...found, description });
 
-    // Written from the profile of the search that found it first (E24-6), or the one that scored it best when that search scores against all (E25-5); the first profile's when that search is gone.
-    const foundBy = await prisma.agentCandidateSearch.findFirst({
-      where: { candidateId, search: { isNot: null } },
-      orderBy: { createdAt: "asc" },
-      select: { search: { select: { profileId: true, allProfiles: true } } },
-    });
-    const best = foundBy?.search?.allProfiles ? await bestProfileFor(candidate) : null;
-    const profileId = await profileIdOr(best ?? foundBy?.search?.profileId);
+    const profileId = await candidateProfileId(candidate);
 
     await context.step(`Reading the posting from ${name}`);
     // Its score for that profile, when the agent kept one, answers How you match with no new call (E25-7).

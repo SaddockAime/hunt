@@ -29,17 +29,17 @@ function ExternalSidebarLink({ href, label, icon: Icon }: { href: string; label:
   );
 }
 
-/** The sidebar's link to Dossier's repository, for credits and support. */
+/** The sidebar's link to the project's repository, for credits and support. */
 export function RepositoryLink() {
   return <ExternalSidebarLink href={REPOSITORY_URL} label="Star on GitHub" icon={Star} />;
 }
 
 /** The sidebar's link to the maintainer's Buy Me a Coffee page, for donations. */
 export function CoffeeLink() {
-  return <ExternalSidebarLink href={COFFEE_URL} label="Buy me a coffee" icon={Coffee} />;
+  return COFFEE_URL ? <ExternalSidebarLink href={COFFEE_URL} label="Buy me a coffee" icon={Coffee} /> : null;
 }
 
-/** The sidebar's invite to Dossier's Discord server. */
+/** The sidebar's invite to the project's Discord server. */
 export function DiscordLink() {
-  return <ExternalSidebarLink href={DISCORD_URL} label="Join us on Discord" icon={MessagesSquare} />;
+  return DISCORD_URL ? <ExternalSidebarLink href={DISCORD_URL} label="Join us on Discord" icon={MessagesSquare} /> : null;
 }

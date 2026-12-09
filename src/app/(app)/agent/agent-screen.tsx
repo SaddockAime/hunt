@@ -18,6 +18,7 @@ import type { AgentCandidateView, AgentView } from "@/lib/agent/view";
 import { coversLine, fitWords, withoutPoints } from "@/lib/posting-coverage";
 
 import { approveAgentDraft, dismissAgentCandidate, prepareAgentDraft, restoreAgentCandidate, runAgentNow } from "./actions";
+import { QuickReview } from "./quick-review";
 import { AGENT_TABS, type AgentTab } from "./tabs";
 
 type ScanResult = { message: string };
@@ -45,6 +46,8 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
   const [confirming, setConfirming] = useState<AgentCandidateView | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Quick review (hunt, C7): the Best finds shown when it started.
+  const [reviewing, setReviewing] = useState<AgentCandidateView[] | null>(null);
 
   const run = useJob<ScanResult>(runJobId, 0, (job) => {
     if (job.status !== "DONE" && job.status !== "FAILED") return;
@@ -99,6 +102,18 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
       if (result.data.applicationId) return router.push(`/applications/${result.data.applicationId}`);
       toast("Preparing a draft. It shows under Drafts to review once it's ready.");
       router.refresh();
+    });
+
+  /** Apply in Quick review: a draft without leaving the review; it shows under Drafts to review. */
+  const quickApply = (candidate: AgentCandidateView) =>
+    startTransition(async () => {
+      hide(candidate.id, true);
+      const result = await prepareAgentDraft({ candidateId: candidate.id });
+      if (!result.ok) {
+        hide(candidate.id, false);
+        return toast(`${candidate.title}: ${result.error}`);
+      }
+      toast(result.data.applicationId ? `Draft made for ${candidate.title}. It's under Drafts to review.` : `Preparing a draft for ${candidate.title}.`);
     });
 
   const approve = (candidate: AgentCandidateView) =>
@@ -201,13 +216,18 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
           current={tab}
           tabs={AGENT_TABS.map((key) => ({ key, label: TAB_LABELS[key], count: lists[key].filter((candidate) => !hidden.has(candidate.id)).length, href: key === "drafts" ? "/agent" : `/agent?tab=${key}` }))}
         />
-        {names.length > 1 && (
-          <div className="pb-2">
+        <div className="flex items-center gap-3 pb-2">
+          {names.length > 1 && (
             <FilterChips>
               <FilterChip label="Search" value={search} options={[{ value: "", label: "any" }, ...names.map((name) => ({ value: name, label: name }))]} onChange={setSearch} />
             </FilterChips>
-          </div>
-        )}
+          )}
+          {tab === "finds" && shown.length > 0 && (
+            <Button size="sm" onClick={() => setReviewing(shown)}>
+              Quick review
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className={listingSplit}>
@@ -262,6 +282,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
             key={selected.id}
             candidate={selected}
             tab={tab}
+            aiReady={view.aiReady}
             busy={pending}
             onPrepare={() => prepare(selected)}
             onApprove={() => approve(selected)}
@@ -269,6 +290,19 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
           />
         )}
       </div>
+
+      {reviewing && (
+        <QuickReview
+          candidates={reviewing}
+          aiReady={view.aiReady}
+          onApply={quickApply}
+          onSkip={dismiss}
+          onClose={() => {
+            setReviewing(null);
+            router.refresh();
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={confirming !== null}
@@ -289,6 +323,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
 function AgentPreview({
   candidate,
   tab,
+  aiReady,
   busy,
   onPrepare,
   onApprove,
@@ -296,6 +331,7 @@ function AgentPreview({
 }: {
   candidate: AgentCandidateView;
   tab: AgentTab;
+  aiReady: boolean;
   busy: boolean;
   onPrepare: () => void;
   onApprove: () => void;
@@ -328,7 +364,7 @@ function AgentPreview({
             )}
             {tab === "finds" && (
               <Button size="sm" aria-disabled={busy || candidate.draftJobId !== null || undefined} onClick={() => !busy && !candidate.draftJobId && onPrepare()}>
-                {candidate.draftJobId ? "Preparing the draft…" : "Prepare draft"}
+                {candidate.draftJobId ? "Preparing the draft…" : aiReady ? "Prepare draft" : "Make draft (no AI)"}
               </Button>
             )}
             {candidate.url && (

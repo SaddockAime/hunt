@@ -3,17 +3,22 @@ import "server-only";
 import { AgentCandidateStatus, ApplicationOrigin, ApplicationStatus, type Tone } from "@/generated/prisma/enums";
 import { ActionError } from "@/lib/action";
 import { summaryText, tailoringSummary } from "@/lib/ai/tailoring-summary";
+import { profileUnits } from "@/lib/ai/tasks/tailor-resume";
 import { calendarDay } from "@/lib/application-documents";
-import type { Extracted, Match } from "@/lib/application-data";
+import { SIGN_OFF_UNIT, type Extracted, type Match } from "@/lib/application-data";
 import { documentLabels } from "@/lib/document-labels";
 import { documentLanguage } from "@/lib/document-language";
 import type { WriteDocumentsResult } from "@/lib/jobs/write-documents";
 import { newFrame, withFrame } from "@/lib/letter-frame";
+import { DEFAULT_LETTER_TEMPLATE, fillLetterTemplate, letterParagraphs } from "@/lib/letter-template";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { loadProfileSettings, profileIdOr } from "@/lib/profiles";
-import { loadSettings } from "@/lib/settings-data";
+import { withoutSectionsOff } from "@/lib/resume-sections";
+import { loadSettings, saveSettings } from "@/lib/settings-data";
+import { inEditorOrder } from "@/lib/skill-groups";
 import { applyStatusChange } from "@/lib/status-changes";
+import { TONES } from "@/lib/tones";
 
 // Creating an application from finished documents (E7-6), shared by New
 // application and the job agent (E16-5): the Draft application, its resume
@@ -314,5 +319,85 @@ export async function createSentApplication(input: SentApplicationInput, now = n
   const sentAt = new Date(`${input.sentOn}T12:00:00Z`);
   await applyStatusChange(prisma, application.id, ApplicationStatus.SENT, sentAt);
   if (input.status !== ApplicationStatus.SENT) await applyStatusChange(prisma, application.id, input.status, now > sentAt ? now : sentAt);
+  return application.id;
+}
+
+export type ManualApplicationInput = {
+  posting: string;
+  /** A checked http(s) link, or "". */
+  postingUrl: string;
+  company: string;
+  role: string;
+  /** The letter template, with its blanks ({company}, {role}…); saved as the user's own for next time. */
+  template: string;
+  profileId?: string | null;
+  postingId?: string | null;
+  startupId?: string | null;
+};
+
+/** What the opening chat message says about a letter and resume made without AI. */
+export const MANUAL_APPLICATION_NOTE =
+  "Made without AI: your base resume, and your cover letter template filled in for this job. Read them through and change anything here before you send them.";
+
+/**
+ * hunt: a Draft application made without AI, from the base resume (the
+ * profile's own words, with the sections it leaves out left out) and the
+ * letter template filled in. The template is saved as the user's own, so the
+ * next one starts from it. Nothing goes to an AI provider.
+ */
+export async function createManualApplication(input: ManualApplicationInput): Promise<string> {
+  const profileId = await profileIdOr(input.profileId);
+  const [settings, fullProfile, own] = await Promise.all([loadSettings(), loadProfile(profileId), loadProfileSettings(profileId)]);
+  const language = settings.docLanguage ?? "English";
+  const labels = documentLabels(language);
+  const profile = withoutSectionsOff(fullProfile, own.resumeSections);
+  const resume = profileUnits(profile, labels);
+
+  const template = input.template.trim() || DEFAULT_LETTER_TEMPLATE;
+  const text = fillLetterTemplate(template, {
+    company: input.company,
+    role: input.role,
+    name: profile.basics.name,
+    summary: profile.basics.summary,
+    skills: inEditorOrder(profile.skills).map((skill) => skill.name),
+  });
+  const paragraphs = letterParagraphs(text);
+  if (paragraphs.length === 0) throw new ActionError("Write the cover letter first: the template is empty.");
+  const lang = documentLanguage(language, text).lang;
+  const letter = withFrame(
+    [
+      ...paragraphs.map((paragraph, index) => ({ id: `paragraph:${index + 1}`, label: `Paragraph ${index + 1}`, text: paragraph })),
+      { id: SIGN_OFF_UNIT, label: "Sign-off", text: TONES.FORMAL.signOff },
+    ],
+    newFrame({ basics: profile.basics, company: input.company, location: "", date: calendarDay(), dateFormat: settings.dateFormat, lang, labels }),
+  );
+  const writtenWith = "hunt-template@1";
+
+  const application = await prisma.$transaction(async (tx) => {
+    const created = await tx.application.create({
+      data: {
+        profileId,
+        title: [input.role, input.company].filter(Boolean).join(" · ") || "Untitled application",
+        company: input.company,
+        role: input.role,
+        postingUrl: input.postingUrl,
+        postingText: input.posting,
+        tone: "FORMAL",
+        language,
+        documents: {
+          create: [
+            { kind: "RESUME" as const, units: resume, themeId: own.baseThemeId, writtenWith: "base-resume", versions: { create: { units: resume, cause: "WRITTEN" as const } } },
+            { kind: "COVER_LETTER" as const, units: letter, themeId: own.baseThemeId, writtenWith, versions: { create: { units: letter, cause: "WRITTEN" as const } } },
+          ],
+        },
+        messages: { create: { role: "AI", text: MANUAL_APPLICATION_NOTE } },
+      },
+      select: { id: true },
+    });
+    if (input.postingId) await tx.posting.updateMany({ where: { id: input.postingId, applicationId: null }, data: { applicationId: created.id, archivedAt: null } });
+    if (input.startupId) await tx.startup.updateMany({ where: { id: input.startupId, applicationId: null }, data: { applicationId: created.id } });
+    return created;
+  });
+  if (template !== DEFAULT_LETTER_TEMPLATE) await saveSettings({ letterTemplate: template });
   return application.id;
 }

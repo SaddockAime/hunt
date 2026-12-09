@@ -8,7 +8,7 @@ import { toast } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Toggle } from "@/components/ui/toggle";
-import { UPGRADE_GUIDE_URL, type Release } from "@/lib/releases";
+import { UPGRADE_GUIDE_URL, UPSTREAM_URL, type Release } from "@/lib/releases";
 
 import { chooseUsagePing } from "../actions";
 import { USAGE_PING_PRIVACY_URL } from "../usage-ping-dialog";
@@ -36,6 +36,8 @@ export type UsagePingView = {
   id: string | null;
   /** Development servers never send it. */
   production: boolean;
+  /** Whether this project has a ping at all; hunt doesn't (USAGE_PING_AVAILABLE), so nothing about it is shown. */
+  available: boolean;
 };
 
 type Check = { status: "idle" } | { status: "checking" } | { status: "latest" } | ({ status: "newer" } & Release) | { status: "unknown" };
@@ -115,6 +117,7 @@ export function AboutSection({ facts, usagePing, updates }: { facts: AboutFacts;
           Open the setup guide
         </Link>
       </Card>
+      {usagePing.available && (
       <Card padding="none" className="px-7 py-4">
         <Toggle
           label="Send the daily usage ping"
@@ -124,6 +127,7 @@ export function AboutSection({ facts, usagePing, updates }: { facts: AboutFacts;
           onCheckedChange={switchPing}
         />
       </Card>
+      )}
       <Card padding="none" className="px-7 py-4">
         <Toggle
           label="Check for updates daily"
@@ -161,6 +165,14 @@ export function AboutSection({ facts, usagePing, updates }: { facts: AboutFacts;
       </div>
       <p className="text-meta text-muted">Checking asks GitHub for the latest release and sends nothing about you or this install, daily or when you press it.</p>
       <p className="text-meta text-muted">
+        hunt sends no usage data anywhere. It&apos;s built on{" "}
+        <a href={UPSTREAM_URL} target="_blank" rel="noopener noreferrer" className={LINK}>
+          Dossier <span className="sr-only">(opens in a new tab)</span>
+        </a>
+        , free software under the AGPL-3.0, as hunt is.
+      </p>
+      {usagePing.available && (
+      <p className="text-meta text-muted">
         The usage ping only goes once you agree. It tells the Dossier project&apos;s maintainer, on the project&apos;s own server, how many installs are in use and how often. The ID is random and says nothing about you, and what&apos;s kept is deleted after a year. To have the rows already kept for this install removed sooner, note its ID, switch the ping off, and send the ID to{" "}
         <a href="mailto:dossier.app@pm.me" className={LINK}>
           dossier.app@pm.me
@@ -170,6 +182,7 @@ export function AboutSection({ facts, usagePing, updates }: { facts: AboutFacts;
           More in Privacy <span className="sr-only">(opens in a new tab)</span>
         </a>
       </p>
+      )}
     </>
   );
 }

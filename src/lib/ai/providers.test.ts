@@ -214,7 +214,7 @@ describe("OpenAICompatibleProvider", () => {
     expect(requests[0].url.href).toBe("https://opencode.ai/inference/go/v1/models");
     expect(requests[0].headers.get("authorization")).toBeNull();
     expect(requests[0].headers.get("x-opencode-session")).toMatch(/^ses_[0-9a-f-]{36}$/);
-    expect(requests[0].headers.get("user-agent")).toMatch(/^Dossier\/\d/);
+    expect(requests[0].headers.get("user-agent")).toMatch(/^hunt\/\d/);
 
     const router = new OpenAICompatibleProvider("OPENAI", "https://openrouter.ai/v1", "sk-or", "openrouter/auto", 60_000);
     expect(await router.complete(ask)).toBe("Hello!");

@@ -9,6 +9,8 @@ const SIGNED_OUT_ACTIONS = new Map([
   // publicAction: signing in, and the same through the form's own submit (#187)
   ["src/app/login/actions.ts", ["signIn", "signInWithForm"]],
   ["src/lib/auth/actions.ts", ["signOut"]], // only clears the cookie
+  // hunt: choosing the first password, refused once one is set and without the one-time token (password-store.ts)
+  ["src/app/first-run/actions.ts", ["choosePassword"]],
 ]);
 const OPEN_ROUTES = new Set([
   "src/app/api/health/route.ts", // for health checks; says nothing private
@@ -62,13 +64,15 @@ describe("session checks (E11-5)", () => {
     expect(inline).toEqual([]);
   });
 
-  it("checks the session on every page but the sign-in page", () => {
+  it("checks the session on every page but the sign-in and first-run pages", () => {
     // The (app) layout checks for everything inside it; print pages take the renderer's token too.
     expect(read("src/app/(app)/layout.tsx")).toContain("await verifySession()");
     const unchecked = globSync("src/app/**/page.tsx").filter(
       (file) =>
         !file.startsWith("src/app/(app)/") &&
         !file.startsWith("src/app/login/") &&
+        // hunt: shows the form only with the one-time token, and sends to /login once a password is set.
+        file !== "src/app/first-run/page.tsx" &&
         !/await (verifySession|verifyPrintAccess)\(/.test(read(file)),
     );
     expect(unchecked).toEqual([]);

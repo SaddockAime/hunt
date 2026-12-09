@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "id": "WEWORKREMOTELY",
+  "name": "We Work Remotely",
+  "version": "1.0.0",
+  "description": "Remote jobs from We Work Remotely's public feed, read whole once an hour and matched to your search on your computer.",
+  "tag": "Remote · free, no key",
+  "termsUrl": "https://weworkremotely.com/terms-of-service",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "remoteOnly": true,
+  "radius": false,
+  "hosts": [
+    "weworkremotely.com"
+  ],
+  "base": "https://weworkremotely.com",
+  "credit": {
+    "text": "Jobs from We Work Remotely",
+    "link": "https://weworkremotely.com"
+  },
+  "kind": "feed",
+  "search": {
+    "url": "{base}/remote-jobs.rss",
+    "items": "rss.channel.item",
+    "localFilter": true,
+    "keepMinutes": 60,
+    "posting": {
+      "id": {
+        "first": [
+          "guid.#text",
+          "guid",
+          "link"
+        ]
+      },
+      "title": {
+        "path": "title",
+        "clean": "html"
+      },
+      "company": {
+        "path": "title",
+        "split": ":",
+        "squash": true
+      },
+      "place": {
+        "first": [
+          "region",
+          {
+            "value": "Anywhere"
+          }
+        ]
+      },
+      "remote": {
+        "value": true
+      },
+      "postedAt": {
+        "path": "pubDate",
+        "as": "iso"
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "engineer",
+    "country": "rw"
+  }
+}

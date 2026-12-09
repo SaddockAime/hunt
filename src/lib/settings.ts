@@ -162,6 +162,8 @@ const settingsSchema = z.object({
   defaultTone: z.enum(Tone).catch(Tone.WARM),
   /** Language for generated documents; null means "the posting's language" (SET-7). */
   docLanguage: z.string().nullable().catch(null),
+  /** hunt: the cover letter template for applications made without AI (letter-template.ts); null for the default. */
+  letterTemplate: z.string().max(10_000).nullable().catch(null),
   /** Languages added with "Other language…", kept in the list. */
   customLanguages: stringList.catch([]),
   fileNamePattern: z.string().catch("{name} – {company} – {doc}"),

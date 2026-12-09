@@ -1,0 +1,12 @@
+hunt
+====
+
+hunt is based on Dossier (https://github.com/AienTech/dossier),
+Copyright (c) the Dossier contributors, licensed under the
+GNU Affero General Public License v3.0 (see LICENSE).
+
+hunt is distributed under the same license, AGPL-3.0.
+
+Code ported or adapted from other projects is credited here as it is added:
+- career-ops (https://github.com/career-ops-hq/career-ops), MIT License
+- JobNavigator (https://github.com/vesaias/JobNavigator), MIT License

@@ -43,9 +43,12 @@ export function checkDue(feed: AnnouncementFeed | null, now: Date, development =
   return next <= now.getTime() || next > now.getTime() + MAX_WAIT_SECONDS * 1000;
 }
 
-/** Production servers ask; development servers only when pointed at a backend, and tests never do. */
+/**
+ * Only when pointed at a backend with DOSSIER_API_URL: hunt has no
+ * announcements server of its own, and doesn't show Dossier's notices.
+ */
 export function checkRuns(): boolean {
-  return process.env.NODE_ENV === "production" || env.DOSSIER_API_URL !== undefined;
+  return env.DOSSIER_API_URL !== undefined;
 }
 
 type Answer =

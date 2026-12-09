@@ -10,6 +10,7 @@ import {
   recordEnvChoice,
   saveUsagePingChoice,
   sendPing,
+  setUsagePingAvailableForTests,
   USAGE_PING_NOTICE,
   USAGE_PING_QUESTION_NOTICE,
   USAGE_PING_TEXT_VERSION,
@@ -57,14 +58,29 @@ beforeEach(async () => {
   telemetry.value = undefined;
   telemetry.testUrl = undefined;
   vi.stubEnv("NODE_ENV", "production");
+  // These test Dossier's ping itself, which hunt keeps for forks with a receiver of their own.
+  setUsagePingAvailableForTests(true);
   await resetDatabase(prisma());
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  setUsagePingAvailableForTests(undefined);
+});
 afterAll(() => prisma().$disconnect());
 
 const ID = "6f1c0e5a-9b1d-4c3e-8f2a-1d2e3f4a5b6c";
 const answered = (choice: "on" | "off", text = USAGE_PING_TEXT_VERSION) => ({ usagePingChoice: choice, usagePingChoiceText: text });
 const unanswered = { usagePingChoice: null, usagePingChoiceText: null };
+
+describe("hunt's default", () => {
+  it("never sends the ping or asks about it: hunt has no receiver", async () => {
+    setUsagePingAvailableForTests(undefined);
+    await saveUsagePingChoice("on");
+    expect(usagePingEnabled(answered("on"))).toBe(false);
+    expect(askForUsagePing(unanswered)).toBe(false);
+    expect(await pingIfNewDay({ now: morning })).toBe("skipped");
+  });
+});
 
 describe("whether the usage ping goes (#172)", () => {
   it("follows DOSSIER_TELEMETRY while it's set, else the answer to the current question", () => {

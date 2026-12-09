@@ -12,6 +12,10 @@ describe("resolveScoringConfig (#274, E25-2)", () => {
   it("scores with the AI model until something chooses another, with each key's state", () => {
     expect(resolveScoringConfig(nothingSaved, {})).toEqual({ scorer: "AI", saved: false, keys: { JEV: { key: null, keyState: "none" }, DECISIONS: { key: null, keyState: "none" }, OPENROUTER: { key: null, keyState: "none" } }, openrouterModel: "openai/gpt-6-luna" });
     expect(resolveScoringConfig(nothingSaved, { DOSSIER_SCORER: "jev", DOSSIER_TYPESAFE_KEY: "ts_env" })).toMatchObject({ scorer: "JEV", saved: false, keys: { JEV: { key: "ts_env", keyState: "env" } } });
+    // With no AI set up, the basic match is the default (hunt, B5); a variable still wins.
+    expect(resolveScoringConfig(nothingSaved, {}, undefined, "BASIC")).toMatchObject({ scorer: "BASIC", saved: false });
+    expect(resolveScoringConfig(nothingSaved, { DOSSIER_SCORER: "ai" }, undefined, "BASIC")).toMatchObject({ scorer: "AI" });
+    expect(resolveScoringConfig(nothingSaved, { DOSSIER_SCORER: "basic" })).toMatchObject({ scorer: "BASIC" });
   });
 
   it("prefers what's saved in Settings to DOSSIER_SCORER and the key's variable", () => {

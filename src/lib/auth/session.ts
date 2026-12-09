@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { verifyPassword } from "@/lib/auth/password-hash";
-import { env } from "@/lib/env";
+import { passwordHash } from "@/lib/auth/password-store";
 import { deriveKey } from "@/lib/keys";
 
 // Sessions are stateless: the cookie holds an encrypted token (JWE,
@@ -43,7 +43,8 @@ type TokenOptions = {
  * the password a session was created with, without revealing it.
  */
 export function passwordFingerprint(
-  password = env.DOSSIER_PASSWORD,
+  // Before a password is chosen nobody can sign in, so no session matches anyway.
+  password = passwordHash() ?? "",
   key = deriveKey("password-fingerprint"),
 ): string {
   return createHmac("sha256", key).update(password, "utf8").digest("base64url").slice(0, 16);
@@ -96,9 +97,9 @@ export async function decodeSession(
   }
 }
 
-/** Whether `candidate` is the password that DOSSIER_PASSWORD is a hash of. */
-export function passwordMatches(candidate: string, hash = env.DOSSIER_PASSWORD): Promise<boolean> {
-  return verifyPassword(candidate, hash);
+/** Whether `candidate` is the password: the one DOSSIER_PASSWORD is a hash of, or the one chosen on the first run. */
+export async function passwordMatches(candidate: string, hash = passwordHash()): Promise<boolean> {
+  return hash !== null && verifyPassword(candidate, hash);
 }
 
 /** Whether the browser reached us over HTTPS, as the reverse proxy reports it. */

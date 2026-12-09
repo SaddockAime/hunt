@@ -20,6 +20,7 @@ import { openPendingTab, sendPendingTab } from "@/lib/claude-tab";
 
 import { addGapSkill, fetchPostingText, handOffToClaude, savePostingForLater, startReadingPosting, startScoringPosting, startWritingApplication } from "./actions";
 import { AlreadySent } from "./already-sent";
+import { WithoutAi } from "./without-ai";
 import { createDraftStore } from "./draft-store";
 import { PasteStep, type StartFrom } from "./paste-step";
 import { ReviewStep } from "./review-step";
@@ -252,6 +253,8 @@ export function NewApplication({
   const [fetching, setFetching] = useState(false);
   // "Already sent it?" (public #129), open under the paste step.
   const [alreadySent, setAlreadySent] = useState(false);
+  // hunt: "Without AI" (without-ai.tsx), shown where "Already sent it?" is.
+  const [withoutAi, setWithoutAi] = useState(false);
   const [readRevision, setReadRevision] = useState(0);
 
   // E11-3: a new step replaces the controls of the last one, so focus moves to
@@ -448,8 +451,28 @@ export function NewApplication({
           links={
             <>
               <span>
+                {aiReady ? "Rather not use AI?" : "No AI?"}{" "}
+                <button
+                  type="button"
+                  className={link}
+                  onClick={() => {
+                    setAlreadySent(false);
+                    setWithoutAi(true);
+                  }}
+                >
+                  Make it from your base resume
+                </button>
+              </span>
+              <span>
                 Already sent it?{" "}
-                <button type="button" className={link} onClick={() => setAlreadySent(true)}>
+                <button
+                  type="button"
+                  className={link}
+                  onClick={() => {
+                    setWithoutAi(false);
+                    setAlreadySent(true);
+                  }}
+                >
                   Add it to keep track
                 </button>
               </span>
@@ -481,7 +504,19 @@ export function NewApplication({
             </>
           }
           alreadySent={
-            alreadySent && (
+            (withoutAi && (
+              <WithoutAi
+                from={{ posting: draft.posting, postingUrl: draft.postingUrl, profileId, postingId: draft.postingId ?? null, startupId: draft.startupId ?? null }}
+                initial={{ company: draft.details.company, role: draft.details.role }}
+                onMade={(id) => {
+                  toast("Made from your base resume and letter template. Read them through before you send.");
+                  draftStore?.clear();
+                  router.push(`/applications/${id}`);
+                }}
+                onCancel={() => setWithoutAi(false)}
+              />
+            )) ||
+            (alreadySent && (
               <AlreadySent
                 from={{ posting: draft.posting, postingUrl: draft.postingUrl, profileId, postingId: draft.postingId ?? null, startupId: draft.startupId ?? null }}
                 initial={{ company: draft.details.company, role: draft.details.role }}
@@ -492,7 +527,7 @@ export function NewApplication({
                 }}
                 onCancel={() => setAlreadySent(false)}
               />
-            )
+            ))
           }
           startFrom={startFrom}
         />

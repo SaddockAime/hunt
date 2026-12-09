@@ -56,7 +56,7 @@ export function calendarDay(date = new Date()): Date {
 }
 
 /** A tailored document's units and the theme it's shown in, with what was left out to fit its page limit. */
-export type DocumentData = { units: Unit[]; theme: ThemeData; trimmed?: Trimmed };
+export type DocumentData = { units: Unit[]; theme: ThemeData; trimmed?: Trimmed; /** hunt: the base resume as it is, made without AI. */ fromBase?: boolean };
 
 /**
  * An application's tailored documents with everything needed to draw them,
@@ -76,7 +76,9 @@ export async function loadDocuments(id: string) {
     const units = document && readJson(unitsSchema, document.units);
     const trimmed = document && readJson(trimmedSchema, document.trimmed);
     const frozenTheme = kind === DocumentKind.EMAIL ? null : copy?.themes[kind];
-    return document && units ? { units, theme: frozenTheme ?? document.theme ?? baseTheme, ...(trimmed?.length ? { trimmed } : {}) } : null;
+    return document && units
+      ? { units, theme: frozenTheme ?? document.theme ?? baseTheme, ...(trimmed?.length ? { trimmed } : {}), ...(document.writtenWith === "base-resume" ? { fromBase: true } : {}) }
+      : null;
   };
   const extracted = readJson(extractedSchema, application.extracted);
   const ownSections = readJson(sectionLayoutSchema, application.sections);

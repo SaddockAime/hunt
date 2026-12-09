@@ -47,6 +47,7 @@ const view: AgentView = {
   searchResults: [],
   enabled: true,
   autoDraft: false,
+  aiReady: true,
   covers: "two-thirds",
   maxScores: 15,
   maxDrafts: 3,
@@ -125,6 +126,40 @@ describe("AgentScreen (E16-6)", () => {
     open({}, "skipped");
     expect(within(screen.getByRole("list", { name: "Skipped" })).getByRole("button")).toHaveTextContent("Past the run's scoring limit: it stays in Positions unscored");
     expect(screen.getByRole("region", { name: "How it fits" })).toHaveTextContent("Not scored");
+  });
+
+  it("reviews best finds one at a time with Apply, Skip and Later, by keyboard too (hunt, C7)", async () => {
+    const user = userEvent.setup();
+    open({}, "finds");
+    await user.click(screen.getByRole("button", { name: "Quick review" }));
+    const dialog = screen.getByRole("dialog", { name: "Quick review" });
+    expect(dialog).toHaveTextContent("1 of 2");
+    expect(within(dialog).getByRole("article", { name: "Posting f1" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("written by your AI");
+
+    await user.keyboard("a");
+    expect(prepareAgentDraft).toHaveBeenCalledWith({ candidateId: "f1" });
+    expect(within(dialog).getByRole("article", { name: "Posting f2" })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: /Skip/ }));
+    expect(dismissAgentCandidate).toHaveBeenCalledWith({ candidateId: "f2" });
+    expect(dialog).toHaveTextContent("That's all of them. 1 draft on the way, 1 skipped, 0 left for later.");
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it("says Apply makes the draft without AI when there's none, and Later leaves it be", async () => {
+    const user = userEvent.setup();
+    open({ aiReady: false }, "finds");
+    await user.click(screen.getByRole("button", { name: "Quick review" }));
+    const dialog = screen.getByRole("dialog", { name: "Quick review" });
+    expect(dialog).toHaveTextContent("from your base resume and letter template, without AI");
+    await user.keyboard("l");
+    await user.keyboard("{Escape}");
+    expect(prepareAgentDraft).not.toHaveBeenCalled();
+    expect(dismissAgentCandidate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("lists drafts to review, resume and letter ready, with Review draft, Approve and Dismiss", async () => {

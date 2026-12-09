@@ -7,9 +7,10 @@ import { z } from "zod";
 import { ApplicationStatus, JobStatus, Tone } from "@/generated/prisma/enums";
 import { DOCUMENTS_TO_WRITE } from "@/lib/settings";
 import { action, ActionError } from "@/lib/action";
-import { createDraftApplication, createSentApplication } from "@/lib/application-create";
+import { createDraftApplication, createManualApplication, createSentApplication } from "@/lib/application-create";
 import { matchSchema } from "@/lib/application-data";
 import { handOffPastedPosting } from "@/lib/connector/handoff";
+import { DEFAULT_LETTER_TEMPLATE } from "@/lib/letter-template";
 import { readPostingJob } from "@/lib/jobs/read-posting";
 import { scorePastedPostingJob } from "@/lib/jobs/score-posting";
 import { startJob } from "@/lib/jobs/runner";
@@ -20,6 +21,7 @@ import { PASTED_SOURCE } from "@/lib/job-search/sources";
 import { saveScore } from "@/lib/posting-scores";
 import { savePosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
+import { loadSettings } from "@/lib/settings-data";
 import { findOrCreateSkill } from "@/lib/profile-entries";
 import { levelsProblem, listProfiles, profileIdOr } from "@/lib/profiles";
 
@@ -273,5 +275,29 @@ export const addSentApplication = action(
     // A day ahead allows for time zones east of the server's.
     if (Date.parse(`${sentOn}T00:00:00Z`) > Date.now() + 24 * 60 * 60 * 1000) throw new ActionError("The day you sent it can't be in the future.");
     return createSentApplication({ posting, postingUrl: postingLink(postingUrl), company, role, sentOn, status, profileId, postingId, startupId });
+  },
+);
+
+/** hunt: the cover letter template "Without AI" starts from: the user's own, or the default. */
+export const loadLetterTemplate = action(z.object({}), async () => (await loadSettings()).letterTemplate ?? DEFAULT_LETTER_TEMPLATE);
+
+/**
+ * hunt: "Without AI": a Draft application from the base resume and the
+ * letter template, filled in for this job. Nothing goes to the AI.
+ */
+export const makeWithoutAi = action(
+  z.object({
+    posting: z.string().trim().max(100_000),
+    postingUrl: z.string().max(2000),
+    company: z.string().trim().max(200),
+    role: z.string().trim().max(200),
+    template: z.string().max(10_000),
+    profileId: z.string().min(1).optional(),
+    postingId: z.string().min(1).max(100).nullish(),
+    startupId: z.string().min(1).max(100).nullish(),
+  }),
+  async ({ postingUrl, ...rest }) => {
+    if (!rest.company && !rest.role) throw new ActionError("Give the company or the role.");
+    return createManualApplication({ ...rest, postingUrl: postingLink(postingUrl) });
   },
 );

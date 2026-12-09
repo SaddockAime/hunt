@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isAiConfigured } from "@/lib/ai/config";
 import { env, type Env } from "@/lib/env";
 import { DECISIONS_KEY, decryptSecret, OPENROUTER_SCORING_KEY, SecretUnreadable, TYPESAFE_KEY, type SecretKind } from "@/lib/secrets";
 import type { SettingsData } from "@/lib/settings";
@@ -8,7 +9,8 @@ import { loadSettings } from "@/lib/settings-data";
 import { OPENROUTER_SCORING_MODEL, SCORER_INFO, SCORERS, scorerKeyMissing, scorerKeyUnreadable, type Scorer, type ScoringKeyState, type ScoringView } from "./scorers";
 
 // Which scoring model scores postings (#274, E25-2): the choice saved in
-// Settings → Scoring, or else DOSSIER_SCORER, or else the AI model; and each
+// Settings → Scoring, or else DOSSIER_SCORER, or else the AI model (hunt: the
+// basic match, without AI, while no AI provider is set up); and each
 // model's key, saved there (encrypted for it only) or in its variable.
 
 /** What each key is encrypted for, so a key saved for one can't be read as another's. */
@@ -26,13 +28,14 @@ export type ScoringConfig = {
   openrouterModel: string;
 };
 
-const FROM_ENV: Record<NonNullable<Env["DOSSIER_SCORER"]>, Scorer> = { ai: "AI", jev: "JEV", "openai-decisions": "DECISIONS", openrouter: "OPENROUTER" };
+const FROM_ENV: Record<NonNullable<Env["DOSSIER_SCORER"]>, Scorer> = { ai: "AI", basic: "BASIC", jev: "JEV", "openai-decisions": "DECISIONS", openrouter: "OPENROUTER" };
 
 type SavedKeys = Pick<SettingsData, "scorer" | "typesafeKeyEnc"> & Partial<Pick<SettingsData, "decisionsKeyEnc" | "openrouterScoringKeyEnc" | "openrouterScoringModel">>;
 type KeyEnv = Pick<Env, "DOSSIER_SCORER" | "DOSSIER_TYPESAFE_KEY">;
 
-export function resolveScoringConfig(saved: SavedKeys, source: KeyEnv, secret?: string): ScoringConfig {
-  const scorer = saved.scorer ?? (source.DOSSIER_SCORER ? FROM_ENV[source.DOSSIER_SCORER] : "AI");
+/** `fallback` scores when nothing chose a model: the AI model, or the basic match while there is no AI. */
+export function resolveScoringConfig(saved: SavedKeys, source: KeyEnv, secret?: string, fallback: Scorer = "AI"): ScoringConfig {
+  const scorer = saved.scorer ?? (source.DOSSIER_SCORER ? FROM_ENV[source.DOSSIER_SCORER] : fallback);
   const keys: Partial<Record<Scorer, ScorerKeyConfig>> = {};
   for (const id of SCORERS) {
     const info = SCORER_INFO[id].key;
@@ -55,7 +58,8 @@ export function resolveScoringConfig(saved: SavedKeys, source: KeyEnv, secret?: 
 
 /** The scoring configuration in effect right now. */
 export async function loadScoringConfig(): Promise<ScoringConfig> {
-  return resolveScoringConfig(await loadSettings(), env);
+  const [settings, ai] = await Promise.all([loadSettings(), isAiConfigured()]);
+  return resolveScoringConfig(settings, env, undefined, ai ? "AI" : "BASIC");
 }
 
 export const scoringView = (config: ScoringConfig): ScoringView => ({

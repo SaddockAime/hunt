@@ -6,6 +6,8 @@ import { setStatus } from "@/lib/status-actions";
 import { getSession } from "@/lib/auth/session";
 import { createTestClient, resetDatabase } from "@/test/db";
 
+import { seedBuiltIns } from "../../../../prisma/seed/built-ins";
+
 import { approveAgentDraft, dismissAgentCandidate, prepareAgentDraft, restoreAgentCandidate, runAgentNow, saveAgentSettings, saveRecurringSearch, deleteRecurringSearch, moveRecurringSearch, setRecurringSearchEnabled } from "./actions";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
@@ -70,7 +72,10 @@ describe("Run now (E16-4)", () => {
     expect(await runAgentNow({})).toMatchObject({ ok: false, error: "Add what to look for in Settings → Job agent first." });
     await prisma().agentSearch.create({ data: { name: "My search", query } });
     setup.ai = false;
+    // With nothing chosen, the basic match scores without AI (hunt, B5); chosen, the AI model needs a provider.
+    await saveSettings({ scorer: "AI" });
     expect(await runAgentNow({})).toMatchObject({ ok: false, error: "Choose an AI provider in Settings → AI provider first." });
+    await saveSettings({ scorer: null });
     setup.ai = true;
     setup.source = null;
     expect(await runAgentNow({})).toMatchObject({ ok: false, error: "Switch on a portal in Settings → Job search first." });
@@ -107,6 +112,27 @@ describe("the drafts' actions (E16-5)", () => {
     const drafted = await candidate({ status: "DRAFTED", applicationId: application.id });
     expect(await prepareAgentDraft({ candidateId: drafted.id })).toEqual({ ok: true, data: { jobId: null, applicationId: application.id } });
     expect(await prepareAgentDraft({ candidateId: "gone" })).toEqual({ ok: false, error: "That posting is no longer in the agent's queue." });
+  });
+
+  it("makes the draft at once from the base resume and letter template without an AI provider (hunt, C7)", async () => {
+    const { startJob } = await import("@/lib/jobs/runner");
+    setup.ai = false;
+    // A draft's documents need the built-in themes.
+    await seedBuiltIns(prisma());
+    await saveSettings({ letterTemplate: "Dear {company} team,\n\nI'd like to be your {role}." });
+    const scored = await candidate();
+    const result = await prepareAgentDraft({ candidateId: scored.id });
+    expect(result).toMatchObject({ ok: true, data: { jobId: null, applicationId: expect.any(String) } });
+    expect(startJob).not.toHaveBeenCalled();
+    const { applicationId } = (result as { data: { applicationId: string } }).data;
+    expect(await prisma().agentCandidate.findUniqueOrThrow({ where: { id: scored.id } })).toMatchObject({ status: "DRAFTED", applicationId, error: null });
+    const application = await prisma().application.findUniqueOrThrow({ where: { id: applicationId }, include: { documents: true } });
+    // Waits under Drafts to review like any agent draft, and is never sent.
+    expect(application).toMatchObject({ origin: "AGENT", awaitingReview: true, agentScore: 88, company: "Ledgerly", role: "Data Scientist", postingUrl: "https://jobs.example/1", status: "DRAFT" });
+    expect(application.documents.map((document) => document.writtenWith).toSorted()).toEqual(["base-resume", "hunt-template@1"]);
+    expect(JSON.stringify(application.documents.find((document) => document.kind === "COVER_LETTER")?.units)).toContain("I'd like to be your Data Scientist.");
+    // Asked again, it answers with the same draft.
+    expect(await prepareAgentDraft({ candidateId: scored.id })).toEqual({ ok: true, data: { jobId: null, applicationId } });
   });
 
   it("approves a draft into Applications, saying nothing was sent", async () => {

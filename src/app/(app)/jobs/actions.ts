@@ -167,7 +167,9 @@ export const startScoringPosting = action(
     const waiting = await scoreLevelsProblem(profiles);
     if (waiting) return { setLevels: waiting };
     const scoring = await loadScoringConfig();
-    if (scoring.scorer === "AI" && (await handsOffToClaude(await isAiUsable()))) return { handoff: await handOffFoundPosting(posting, "score") };
+    // The basic match is only the default while there's no AI (hunt): the connector's Claude chat scores better.
+    const defaultScorer = scoring.scorer === "AI" || (scoring.scorer === "BASIC" && !scoring.saved);
+    if (defaultScorer && (await handsOffToClaude(await isAiUsable()))) return { handoff: await handOffFoundPosting(posting, "score") };
     const problem = await scoringProblem(scoring);
     if (problem) throw new ActionError(problem);
     const key = scoreJobKey(posting);

@@ -116,7 +116,7 @@ describe("ResumeWorkspace", () => {
     render(<ResumeWorkspace {...props} />);
     const select = screen.getByLabelText("Language") as HTMLSelectElement;
     expect(select).toHaveDisplayValue("English");
-    expect(select.options).toHaveLength(21);
+    expect(select.options).toHaveLength(23);
     expect(select).toHaveAccessibleDescription("For its headings and dates. Tailored documents use their application's language.");
     await user.selectOptions(select, "German");
     expect(setBaseResumeLanguage).toHaveBeenLastCalledWith({ profileId: "p1", language: "German" });

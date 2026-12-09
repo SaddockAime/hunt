@@ -8,8 +8,15 @@ import { WIKI, type Instruction } from "./instructions";
 // what's sent and have people read it, Mistral's says it may train, and
 // OpenRouter's free models can go to providers that do. Resumes don't belong
 // there (decided 5 November 2026). The only free choice is your own computer.
+//
+// hunt: free hosted tiers are offered after all (decided 10 December 2026),
+// because most job seekers hunt is for can't buy credit with a card. They're
+// a priority of their own, and each says plainly, before the key is pasted,
+// what the free tier may do with what's sent (`warning`). OpenRouter's free
+// models stay out: Dossier asks OpenRouter to refuse providers that train on
+// what they're sent (servers.ts), and that leaves almost no free ones.
 
-export type AiPriority = "private" | "writing" | "cost" | "other";
+export type AiPriority = "private" | "free" | "writing" | "cost" | "other";
 
 export const AI_PRIORITIES: readonly { value: AiPriority; name: string; description: string }[] = [
   {
@@ -17,12 +24,17 @@ export const AI_PRIORITIES: readonly { value: AiPriority; name: string; descript
     name: "Free and private",
     description: "AI that runs on your own computer: nothing leaves it, and it costs nothing. It needs a recent computer, and writing takes minutes rather than seconds.",
   },
+  {
+    value: "free",
+    name: "Free, online",
+    description: "A free plan from Google or Groq: no card, and fast. In return, what you send may be used to improve their AI. Read the warning before you choose.",
+  },
   { value: "writing", name: "Best writing", description: "The best-known AI companies. You buy a little credit, and pay for what you use." },
   { value: "cost", name: "Lowest cost", description: "Smaller models from Google and Mistral that cost less. You buy a little credit, and pay for what you use." },
   { value: "other", name: "Something else", description: "OpenRouter, which reaches many companies' models with one key, or an AI server you already have." },
 ];
 
-export type AiChoiceId = "lmstudio" | "ollama" | "openai" | "anthropic" | "gemini" | "mistral" | "openrouter";
+export type AiChoiceId = "lmstudio" | "ollama" | "gemini-free" | "groq" | "openai" | "anthropic" | "gemini" | "mistral" | "openrouter";
 
 export type AiChoice = {
   id: AiChoiceId;
@@ -43,6 +55,13 @@ export type AiChoice = {
   /** The key to paste, if any. */
   key: { label: string; startsWith?: string } | null;
   help: string;
+  /**
+   * hunt: what a free tier may do with what's sent, shown before the key is
+   * pasted. Only free hosted choices have one.
+   */
+  warning?: string;
+  /** hunt: when none of `models` is offered, use the first chat model the account has (for providers whose model names change often). */
+  anyModel?: boolean;
 };
 
 const OPENROUTER_KEYS = "https://openrouter.ai/keys";
@@ -87,6 +106,48 @@ export const AI_CHOICES: readonly AiChoice[] = [
     ],
     key: null,
     help: `${WIKI}/Choosing-an-AI-provider#local-model-with-ollama`,
+  },
+  {
+    id: "gemini-free",
+    priority: "free",
+    name: "Gemini (free)",
+    about: "Google's AI on its free plan, through Google AI Studio. No card needed.",
+    provider: AiProvider.OPENAI,
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    models: ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+    anyModel: true,
+    cost: "No charge, within the free plan's daily limits, which are plenty for one person's job search.",
+    data: "Your profile without your contact details, and the postings you add, go to Google.",
+    warning:
+      "On the free plan, Google may use what you send to improve its products, and people at Google may read it. hunt leaves out your name, email, phone and address, but your work history, education and skills are sent. If that's not OK, choose AI on your own computer, or Gemini with billing set up.",
+    steps: [
+      { text: "Sign in to Google AI Studio with your Google account and accept its terms.", link: { href: "https://aistudio.google.com/", label: "Google AI Studio" } },
+      { text: "On the **API keys** page, press **Create API key**. Don't set up billing: that's the paid plan.", link: { href: "https://aistudio.google.com/api-keys", label: "AI Studio's API keys" } },
+      { text: "Copy the key, which starts with AIza, and paste it below." },
+    ],
+    key: { label: "Gemini API key", startsWith: "AIza" },
+    help: "https://ai.google.dev/gemini-api/terms",
+  },
+  {
+    id: "groq",
+    priority: "free",
+    name: "Groq (free)",
+    about: "A fast AI service with a free plan for open models. No card needed.",
+    provider: AiProvider.OPENAI,
+    baseUrl: "https://api.groq.com/openai/v1",
+    models: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+    anyModel: true,
+    cost: "No charge, within the free plan's limits per minute and per day. Writing pauses for a moment when you reach them.",
+    data: "Your profile without your contact details, and the postings you add, go to Groq.",
+    warning:
+      "A free plan's terms can change at any time. Read Groq's privacy policy to see what it keeps and for how long. hunt leaves out your name, email, phone and address, but your work history, education and skills are sent.",
+    steps: [
+      { text: "Sign up or sign in on GroqCloud.", link: { href: "https://console.groq.com/", label: "GroqCloud" } },
+      { text: "Open **API Keys** and press **Create API Key**. Give it a name, such as hunt.", link: { href: "https://console.groq.com/keys", label: "Groq's API keys" } },
+      { text: "Copy the key, which starts with gsk_, right away: it's shown only once. Paste it below." },
+    ],
+    key: { label: "Groq API key", startsWith: "gsk_" },
+    help: "https://groq.com/privacy-policy/",
   },
   {
     id: "openai",
@@ -206,11 +267,38 @@ export const LOCAL_ADDRESSES: Record<"lmstudio" | "ollama", readonly string[]> =
   ollama: ["http://localhost:11434", "http://host.docker.internal:11434", "http://ollama:11434"],
 };
 
-/** The model to use: the first of `wanted` the server lists (Gemini lists them as models/…), else the first wanted, if the list said nothing. */
-export function pickModel(wanted: readonly string[], served: readonly string[]): string | null {
+/** Models that don't chat: speech, safety filters, embeddings, images. */
+const NOT_CHAT = /whisper|tts|speech|audio|transcri|guard|safeguard|embed|moderation|image|imagen|veo|vision-only|aqa|distil/i;
+
+/**
+ * The model to use: the first of `wanted` the server lists (Gemini lists them
+ * as models/…), else the first wanted, if the list said nothing. With
+ * `anyModel` (hunt), the first chat model the server lists when it has none
+ * of them, as models come and go faster than releases.
+ */
+export function pickModel(wanted: readonly string[], served: readonly string[], anyModel = false): string | null {
   const found = wanted.find((model) => served.some((id) => id === model || id === `models/${model}`));
   if (found) return found;
-  return served.length === 0 ? (wanted[0] ?? null) : null;
+  if (served.length === 0) return wanted[0] ?? null;
+  if (!anyModel) return null;
+  return served.find((id) => !NOT_CHAT.test(id))?.replace(/^models\//, "") ?? null;
+}
+
+/**
+ * hunt: which choice a pasted key is for, by how it starts, so people can
+ * paste whatever key they have and hunt does the rest. Gemini keys go to the
+ * free plan's choice: the key alone doesn't say whether billing is set up,
+ * and the free plan's warning is the one to read. Null when the key doesn't
+ * say (Mistral's keys have no prefix).
+ */
+export function choiceForKey(key: string): AiChoiceId | null {
+  const value = key.trim();
+  if (value.startsWith("sk-ant-")) return "anthropic";
+  if (value.startsWith("sk-or-")) return "openrouter";
+  if (value.startsWith("gsk_")) return "groq";
+  if (value.startsWith("AIza")) return "gemini-free";
+  if (value.startsWith("sk-")) return "openai";
+  return null;
 }
 
 /** Which of the guide's choices a saved provider and address are, if any. */
@@ -218,5 +306,7 @@ export function choiceOf(provider: AiProvider, baseUrl: string): AiChoiceId | nu
   if (provider === AiProvider.LMSTUDIO) return "lmstudio";
   if (provider === AiProvider.LOCAL) return "ollama";
   const host = URL.canParse(baseUrl) ? new URL(baseUrl).hostname : "";
-  return AI_CHOICES.find((choice) => choice.provider === provider && choice.baseUrl && new URL(choice.baseUrl).hostname === host)?.id ?? null;
+  // A free plan shares its address with the paid one (Gemini), which is the one named then.
+  const matches = AI_CHOICES.filter((choice) => choice.provider === provider && choice.baseUrl && new URL(choice.baseUrl).hostname === host);
+  return (matches.find((choice) => choice.priority !== "free") ?? matches[0])?.id ?? null;
 }

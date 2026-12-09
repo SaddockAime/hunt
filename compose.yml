@@ -1,3 +1,6 @@
+# For developing hunt (see DEVELOPMENT.md). To use hunt, run ./hunt.sh instead.
+name: hunt-dev
+
 services:
   db:
     image: postgres:18-alpine
