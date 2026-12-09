@@ -1,12 +1,14 @@
-# Dossier with Docker Compose (see the installation guide, https://github.com/AienTech/dossier/wiki). Save this
-# file as compose.yml in a folder of its own, put POSTGRES_PASSWORD,
-# DOSSIER_PASSWORD (a hash of your password, from `docker run --rm -it
-# ghcr.io/aientech/dossier hash-password`) and DOSSIER_SECRET in a .env file
-# next to it, then:
+# hunt on your own computer. You don't need to touch this file: ./hunt.sh
+# makes the settings it needs (.env.hunt), builds hunt from this folder,
+# starts it, and opens it in your browser. By hand, that's:
 #
-#   docker compose up -d
+#   docker compose --env-file .env.hunt -f compose.production.yml up -d --build
 #
-# Add COMPOSE_PROFILES=ai to .env to run Ollama for a local model as well.
+# .env.hunt needs POSTGRES_PASSWORD and DOSSIER_SECRET; the password you sign
+# in with is chosen in the browser on the first run. Add COMPOSE_PROFILES=ai
+# to .env.hunt to run Ollama for a local model as well.
+
+name: hunt
 
 services:
   db:
@@ -14,7 +16,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: dossier
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.hunt}
       POSTGRES_DB: dossier
     volumes:
       # Postgres 18+ keeps data in a versioned subdirectory, so mount the parent.
@@ -26,15 +28,22 @@ services:
       retries: 10
 
   app:
-    image: ${DOSSIER_IMAGE:-ghcr.io/aientech/dossier:latest}
+    # Built from this folder; set HUNT_IMAGE to use a published image instead.
+    image: ${HUNT_IMAGE:-hunt:local}
+    build:
+      context: .
+      target: production
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://dossier:${POSTGRES_PASSWORD}@db:5432/dossier
-      DOSSIER_PASSWORD: ${DOSSIER_PASSWORD:?Set DOSSIER_PASSWORD in .env to a hash from hash-password}
-      DOSSIER_SECRET: ${DOSSIER_SECRET:?Set DOSSIER_SECRET in .env}
+      # Optional: without it, the password is chosen in the browser on the first run.
+      DOSSIER_PASSWORD: ${DOSSIER_PASSWORD:-}
+      DOSSIER_SECRET: ${DOSSIER_SECRET:?Set DOSSIER_SECRET in .env.hunt}
+      # The port on this computer, for the first-run link the server prints.
+      HUNT_PORT: ${HUNT_PORT:-3000}
       DOSSIER_BACKUP_RETENTION_DAYS: ${DOSSIER_BACKUP_RETENTION_DAYS:-}
       # Your time zone, e.g. Europe/Berlin: nightly backups run at 03:00 in it.
       TZ: ${TZ:-UTC}
@@ -63,7 +72,7 @@ services:
       DOSSIER_PUBLIC_URL: ${DOSSIER_PUBLIC_URL:-}
     # Only on the server itself: put a reverse proxy with HTTPS in front.
     ports:
-      - "127.0.0.1:${DOSSIER_PORT:-3000}:3000"
+      - "127.0.0.1:${HUNT_PORT:-3000}:3000"
     volumes:
       - data:/data
     # Room for Chromium, which prints the PDFs.

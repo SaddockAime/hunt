@@ -42,6 +42,7 @@ describe("stored settings", () => {
       dateFormat: "DAY_MONTH_YEAR",
       defaultTone: "WARM",
       docLanguage: null,
+      letterTemplate: null,
       customLanguages: [],
       dailyNote: null,
       dailyNoteAi: true,

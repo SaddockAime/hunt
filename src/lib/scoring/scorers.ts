@@ -2,7 +2,7 @@
 // Settings → Scoring, the setup guide and the Usage screen alike. The server
 // side of each (how it scores, how it's tested) is in src/lib/scoring/models.ts.
 
-export const SCORERS = ["AI", "JEV", "DECISIONS", "OPENROUTER"] as const;
+export const SCORERS = ["AI", "BASIC", "JEV", "DECISIONS", "OPENROUTER"] as const;
 export type Scorer = (typeof SCORERS)[number];
 
 /** Each scoring model's row on the Usage screen (#290), in this order there. */
@@ -44,7 +44,8 @@ export type ScorerInfo = {
   name: string;
   description: string;
   tag: string;
-  usage: UsageRow;
+  /** Its row on the Usage screen; null for the basic match, which uses nothing. */
+  usage: UsageRow | null;
   /** Null for the AI model, which uses Settings → AI provider. */
   key: ScorerKey | null;
   /** What it's sent, shown when it's chosen; null when that's the AI provider's. */
@@ -66,6 +67,16 @@ export const SCORER_INFO: Record<Scorer, ScorerInfo> = {
     key: null,
     privacy: null,
     testing: "Asking your AI model for one word…",
+    setup: null,
+  },
+  BASIC: {
+    name: "Basic match (no AI)",
+    description: "hunt compares the posting's words with your skills, roles, education and where you work. Free and instant; it can't read between the lines like an AI can.",
+    tag: "Free · nothing leaves your computer",
+    usage: null,
+    key: null,
+    privacy: "Nothing is sent anywhere: the basic match runs on your own computer.",
+    testing: "Checking the basic match…",
     setup: null,
   },
   JEV: {

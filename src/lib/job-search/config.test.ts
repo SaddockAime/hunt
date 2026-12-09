@@ -53,6 +53,8 @@ describe("resolveJobSearchConfig", () => {
       ["JSEARCH", false],
       ["ADZUNA", false],
       ["FREEHIRE", false],
+      ["RELIEFWEB", false],
+      ["WEWORKREMOTELY", false],
       ["ARBEITSAGENTUR", false],
     ]);
   });

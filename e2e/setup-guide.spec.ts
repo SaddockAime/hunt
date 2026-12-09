@@ -63,7 +63,7 @@ test("opens by itself on a fresh install and walks through every step", async ({
 
   // Scoring: your AI is the choice already; the other scoring models come with their key steps and a check (E25-8).
   await expect(page.getByRole("radio", { name: "Your AI" })).toBeChecked();
-  await expect(page.getByRole("radio")).toHaveCount(4);
+  await expect(page.getByRole("radio")).toHaveCount(5);
   await page.getByRole("radio", { name: /^OpenRouter/ }).click();
   await expect(page.getByRole("list", { name: "Setting up OpenRouter" })).toBeVisible();
   await expect(page.getByLabel("OpenRouter key")).toBeVisible();

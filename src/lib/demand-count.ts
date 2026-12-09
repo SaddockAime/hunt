@@ -5,7 +5,7 @@
 // for the Profile page to work out what's covered as the profile changes.
 
 /** Spellings that mean the same skill, by their normalised form. */
-const SYNONYMS: Record<string, string> = {
+export const SYNONYMS: Readonly<Record<string, string>> = {
   js: "javascript",
   ts: "typescript",
   k8s: "kubernetes",

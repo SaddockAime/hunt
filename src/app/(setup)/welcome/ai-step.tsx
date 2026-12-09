@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { toastResult } from "@/components/toast";
 import type { AiErrorKind } from "@/lib/ai/errors";
-import { AI_CHOICES, AI_PRIORITIES, aiChoice, type AiChoice, type AiChoiceId, type AiPriority } from "@/lib/setup/ai-choices";
+import { AI_CHOICES, AI_PRIORITIES, aiChoice, choiceForKey, type AiChoice, type AiChoiceId, type AiPriority } from "@/lib/setup/ai-choices";
 
 import { saveAiProvider } from "../../(app)/settings/actions";
 import { connectAi, findLocalAi } from "./actions";
@@ -63,7 +64,18 @@ export function AiStep({ current }: { current: AiStepView }) {
   const [changing, setChanging] = useState(!current.usable);
   const [priority, setPriority] = useState<AiPriority | null>(current.choice ? aiChoice(current.choice).priority : null);
   const [choiceId, setChoiceId] = useState<AiChoiceId | null>(current.choice);
+  // hunt: a key pasted at the top, handed to the choice it's for.
+  const [pasted, setPasted] = useState<{ id: AiChoiceId; key: string; at: number } | null>(null);
   const choices = AI_CHOICES.filter((choice) => choice.priority === priority);
+
+  const usePastedKey = (key: string): string | null => {
+    const id = choiceForKey(key);
+    if (!id) return "hunt can't tell which company this key is from. Pick the company below, and paste it there.";
+    setPriority(aiChoice(id).priority);
+    setChoiceId(id);
+    setPasted({ id, key: key.trim(), at: Date.now() });
+    return null;
+  };
 
   if (!changing) {
     return (
@@ -86,8 +98,10 @@ export function AiStep({ current }: { current: AiStepView }) {
 
   return (
     <div className="flex flex-col gap-8">
+      <PasteKey onKey={usePastedKey} />
+
       <section className="flex flex-col gap-3">
-        <h2 className="text-lead font-medium">What matters most to you?</h2>
+        <h2 className="text-lead font-medium">Or: what matters most to you?</h2>
         <ChoiceCards
           label="What matters most to you?"
           options={AI_PRIORITIES}
@@ -120,17 +134,75 @@ export function AiStep({ current }: { current: AiStepView }) {
         </section>
       )}
 
-      {choiceId && <ChoicePanel key={choiceId} choice={aiChoice(choiceId)} onConnected={() => router.refresh()} />}
+      {choiceId && (
+        <ChoicePanel
+          key={`${choiceId}-${pasted?.id === choiceId ? pasted.at : 0}`}
+          choice={aiChoice(choiceId)}
+          initialKey={pasted?.id === choiceId ? pasted.key : ""}
+          onConnected={() => router.refresh()}
+        />
+      )}
     </div>
   );
 }
 
-function ChoicePanel({ choice, onConnected }: { choice: AiChoice; onConnected: () => void }) {
+/**
+ * hunt: paste whatever key you have; the key's start says whose it is
+ * (choiceForKey), and its choice opens with the key filled in.
+ */
+function PasteKey({ onKey }: { onKey: (key: string) => string | null }) {
   const [key, setKey] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <Card className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lead font-medium">Already have an API key?</h2>
+        <p className="text-sm text-muted">Paste it here. hunt works out which company it&apos;s from (Claude, OpenAI, Gemini, Groq or OpenRouter) and sets the rest up for you.</p>
+      </div>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!key.trim()) return setProblem("Paste your key first.");
+          setProblem(onKey(key));
+        }}
+      >
+        <div className="min-w-[260px] flex-1">
+          <Input
+            label="API key"
+            type="password"
+            autoComplete="off"
+            placeholder="Paste it here"
+            value={key}
+            onChange={(event) => {
+              setKey(event.target.value);
+              setProblem(null);
+            }}
+          />
+        </div>
+        <Button type="submit" variant="secondary">
+          Use this key
+        </Button>
+      </form>
+      {problem && (
+        <p role="alert" className="text-sm text-warning">
+          {problem}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function ChoicePanel({ choice, initialKey = "", onConnected }: { choice: AiChoice; initialKey?: string; onConnected: () => void }) {
+  const [key, setKey] = useState(initialKey);
   const [status, setStatus] = useState<Status>({ state: "idle" });
+  // hunt: a free plan's warning is ticked before its key is checked.
+  const [understood, setUnderstood] = useState(false);
   const local = choice.key === null;
+  const blocked = Boolean(choice.warning) && !understood;
 
   const check = async () => {
+    if (blocked) return;
     setStatus({ state: "checking" });
     if (local) {
       const result = toastResult(await findLocalAi({ choice: choice.id as "lmstudio" | "ollama" }));
@@ -149,6 +221,17 @@ function ChoicePanel({ choice, onConnected }: { choice: AiChoice; onConnected: (
       setStatus({ state: "failed", kind: result.data.kind, message: result.data.message });
     }
   };
+
+  // A pasted key that needs no warning is checked straight away.
+  const autoChecked = useRef(false);
+  useEffect(() => {
+    if (initialKey && !choice.warning && !autoChecked.current) {
+      autoChecked.current = true;
+      void check();
+    }
+    // Once, for the key it opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const chooseModel = async (model: string) => {
     if (status.state !== "found") return;
@@ -174,6 +257,14 @@ function ChoicePanel({ choice, onConnected }: { choice: AiChoice; onConnected: (
         <dt className="font-medium">Your data</dt>
         <dd className="text-pretty text-muted">{choice.data}</dd>
       </dl>
+      {choice.warning && (
+        <div role="note" className="flex flex-col gap-3 rounded-card bg-warning-surface px-4 py-3 text-sm text-warning">
+          <p>
+            <strong className="font-medium">Before you choose a free plan:</strong> {choice.warning}
+          </p>
+          <Checkbox label="I understand, and I want to use it" checked={understood} onChange={(event) => setUnderstood(event.target.checked)} />
+        </div>
+      )}
       <InstructionList steps={choice.steps} label={`Setting up ${choice.name}`} />
 
       <form
@@ -194,7 +285,7 @@ function ChoicePanel({ choice, onConnected }: { choice: AiChoice; onConnected: (
             onChange={(event) => setKey(event.target.value)}
           />
         )}
-        <Button type="submit" className="self-start" aria-disabled={status.state === "checking" || undefined}>
+        <Button type="submit" className="self-start" aria-disabled={status.state === "checking" || blocked || undefined}>
           {status.state === "checking" ? (local ? "Looking…" : "Checking…") : local ? `Find ${choice.name}` : "Check it"}
         </Button>
       </form>
@@ -240,7 +331,8 @@ function ChoicePanel({ choice, onConnected }: { choice: AiChoice; onConnected: (
       </div>
 
       <a href={choice.help} target="_blank" rel="noopener noreferrer" className="self-start text-meta text-muted underline underline-offset-2 hover:text-ink">
-        More help on the wiki <span className="sr-only">(opens in a new tab)</span>
+        {choice.help.includes("/wiki") ? "More help on the wiki" : `${choice.name.replace(/ \(free\)$/, "")}'s terms and privacy`}{" "}
+        <span className="sr-only">(opens in a new tab)</span>
       </a>
     </Card>
   );

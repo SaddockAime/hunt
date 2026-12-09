@@ -1,15 +1,21 @@
-// Where Dossier's releases are published, for the update check and its
-// notice (update-check.ts, the sidebar). Safe to use in the browser.
+// Where hunt's releases are published, for the update check and its notice
+// (update-check.ts, the sidebar). Safe to use in the browser.
+//
+// Forking hunt? This is the one place that says whose project this is:
+// point RELEASES_REPOSITORY at your fork, and set the links you want in the
+// sidebar (null hides one).
 
-export const RELEASES_REPOSITORY = "AienTech/dossier";
+export const RELEASES_REPOSITORY = "SaddockAime/hunt";
 /** The repository's page, for credits and support (the sidebar). */
 export const REPOSITORY_URL = `https://github.com/${RELEASES_REPOSITORY}`;
-/** The maintainer's Buy Me a Coffee page, for donations (the sidebar). */
-export const COFFEE_URL = "https://buymeacoffee.com/aientech";
-/** The invite to Dossier's Discord server, where job seekers help each other (the sidebar). */
-export const DISCORD_URL = "https://discord.gg/4pfxADVSf9";
-/** How to update, in the wiki. */
-export const UPGRADE_GUIDE_URL = `${REPOSITORY_URL}/wiki/Upgrading`;
+/** A page for donations (the sidebar); null shows no link. */
+export const COFFEE_URL: string | null = null;
+/** An invite to the project's community chat (the sidebar); null shows no link. */
+export const DISCORD_URL: string | null = null;
+/** How to update. */
+export const UPGRADE_GUIDE_URL = `${REPOSITORY_URL}#updating`;
+/** The project hunt is built on, credited in Settings → About. */
+export const UPSTREAM_URL = "https://github.com/AienTech/dossier";
 
 /** A published release: its version, without the "v", and its page on GitHub. */
 export type Release = { version: string; url: string };

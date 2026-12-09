@@ -93,6 +93,7 @@ import { PostingTab, type PostingData } from "./posting-tab";
 import { Composer, type ComposerMode } from "./composer";
 import { LatestReply, type ChatEntry } from "./latest-reply";
 import { LanguageMenu, ToneMenu } from "./letter-menus";
+import { ReadyToSend } from "./ready-to-send";
 import { MarkAsSent, StatusControl } from "./status-control";
 import { SectionsMenu } from "./sections-menu";
 import { ThemeMenu } from "./theme-menu";
@@ -1201,6 +1202,9 @@ export function ApplicationView({
             {application.status === "OFFER" ? "← Back to the offer" : "← Back to the interview"}
           </button>
         )}
+        {application.status === "DRAFT" && !writingApp && (resume || letter) && (
+          <ReadyToSend applicationId={application.id} postingUrl={posting.url} basics={profile.basics} hasResume={Boolean(resume)} hasLetter={Boolean(letter)} onCopyLetter={copyLetter} />
+        )}
         <FitPanel
           summary={
             <FitSummary
@@ -1244,7 +1248,7 @@ export function ApplicationView({
               notice={writingStrip || (resume.trimmed?.length ? <TrimmedNotice items={resume.trimmed} onPutBack={putBack} /> : undefined)}
               label={
                 <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <span className="text-[13.5px] font-medium text-ink">Tailored resume</span>
+                  <span className="text-[13.5px] font-medium text-ink">{resume.fromBase ? "Base resume" : "Tailored resume"}</span>
                   {themeMenu(resumeTheme, [
                     ...(hasSidebar(resumeTheme.layout) ? [{ label: "Sidebar layout", checked: followLayout, onChange: changeLayout }] : []),
                     ...(profile.photo ? [{ label: "Photo", checked: showPhoto, onChange: changePhoto }] : []),

@@ -5,6 +5,14 @@ export async function register() {
     const { checkEnvOnStartup } = await import("@/lib/env");
     checkEnvOnStartup();
 
+    // hunt: no password yet, so print the one-time link that chooses it (password-store.ts).
+    const { firstRunToken, passwordIsSet } = await import("@/lib/auth/password-store");
+    const { isDesktopApp } = await import("@/lib/desktop");
+    if (!isDesktopApp() && !passwordIsSet()) {
+      const base = process.env.DOSSIER_PUBLIC_URL ?? `http://localhost:${process.env.HUNT_PORT ?? "3000"}`;
+      console.info(`First run: choose your password at ${base}/first-run?token=${firstRunToken()}`);
+    }
+
     const { logServerError } = await import("@/lib/log");
 
     // A restart lifts a block on sign-ins from new browsers (#334).

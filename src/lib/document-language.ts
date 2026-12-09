@@ -29,6 +29,9 @@ export const DOCUMENT_LANGUAGES: readonly LanguageInfo[] = [
   { name: "Chinese (Simplified)", tag: "zh-Hans" },
   { name: "Japanese", tag: "ja" },
   { name: "Korean", tag: "ko" },
+  // hunt: East African languages.
+  { name: "Swahili", tag: "sw" },
+  { name: "Kinyarwanda", tag: "rw" },
 ];
 
 /** Languages people may add with "Other language…" that are written right to left. */

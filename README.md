@@ -2,21 +2,65 @@
   <img src="src/app/icon.svg" alt="" width="80" height="80">
 </p>
 
-<h1 align="center">Dossier</h1>
+<h1 align="center">hunt</h1>
 
 <p align="center">
-  Your job search, on your own server: one profile, a tailored resume and cover letter for every job, and every application tracked from draft to offer.
+  Your job search, on your own computer: find jobs in Rwanda, across Africa and anywhere remote, get a tailored CV and cover letter for each one, and track every application. AI does the legwork; you press Submit.
 </p>
 
 <p align="center">
-  <a href="https://github.com/AienTech/dossier/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/AienTech/dossier?label=release"></a>
-  <a href="https://github.com/AienTech/dossier/actions/workflows/image.yml"><img alt="CI" src="https://github.com/AienTech/dossier/actions/workflows/image.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
-  <a href="https://discord.gg/4pfxADVSf9"><img alt="Chat on Discord" src="https://img.shields.io/badge/chat-Discord-5865F2?logo=discord&logoColor=white"></a>
-  <a href="https://github.com/AienTech/dossier/pkgs/container/dossier"><img alt="Docker image: ghcr.io/aientech/dossier" src="https://img.shields.io/badge/image-ghcr.io%2Faientech%2Fdossier-2496ED?logo=docker&logoColor=white"></a>
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs">
-  <img alt="PostgreSQL 18" src="https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white">
 </p>
+
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on macOS and Windows, Docker Engine on Linux) and about 2 GB of free memory. On Windows, run the commands in WSL or Git Bash.
+
+```bash
+git clone https://github.com/SaddockAime/hunt.git
+cd hunt
+./hunt.sh
+```
+
+That's all. `hunt.sh` makes hunt's settings and secrets, picks a free port, builds and starts hunt, and opens it in your browser, where you choose your password. The first start takes a few minutes; after that, seconds. Then the setup guide walks you through picking an AI model and your job sources.
+
+| Command | What it does |
+|---|---|
+| `./hunt.sh` | Starts hunt (and sets it up the first time) |
+| `./hunt.sh stop` | Stops it; your data is kept |
+| `./hunt.sh update` | Gets the latest hunt and restarts it |
+| `./hunt.sh logs` | Shows what hunt is doing |
+| `./hunt.sh reset-password` | Lets you choose a new password |
+
+hunt only listens on your own computer (`localhost`). Your settings are in `.env.hunt` (keep it private); your data is in Docker volumes, with nightly backups.
+
+## Updating
+
+```bash
+./hunt.sh update
+```
+
+It pulls the latest code with git and rebuilds hunt; your data stays.
+
+## What hunt adds
+
+hunt is built on [Dossier](https://github.com/AienTech/dossier) (AGPL-3.0), and adds:
+
+- **Job sources for Rwanda, Africa and remote work:** ReliefWeb (NGO, UN and development jobs in every country) and We Work Remotely, next to Dossier's own sources and its catalog (Greenhouse, Lever, Ashby, Himalayas, Remotive and more).
+- **Documents in Swahili and Kinyarwanda**, with their own headings, dates and language levels.
+- **Free without any AI:** a basic match score worked out on your own computer from the words a posting and your profile share, and applications made from your base resume and a cover letter template you write once. Add an AI later for tailored drafts and sharper scores.
+- **Paste any API key:** the setup guide recognises Anthropic, OpenAI, OpenRouter, Groq and Google Gemini keys, and offers free plans with a clear warning about what they may do with your data.
+- **Quick review** on the Agent screen: Best finds one at a time, with Apply, Later and Skip, by keyboard (A, L, S, O to open the posting, Esc to stop).
+- **Ready to send** on every draft: the employer's page, both PDFs, and your details a click to copy into their form, then Mark as sent. hunt never sends anything for you.
+- **One-command setup** (`hunt.sh`) and a **password chosen in the browser**, no terminal hashing.
+- **No phoning home:** no usage ping and no announcements from Dossier's servers. The update check asks this repository's GitHub releases.
+
+**Forking hunt?** Point [`src/lib/releases.ts`](src/lib/releases.ts) at your repository. That's where the update check and the sidebar's links come from.
+
+## Built on Dossier
+
+The rest of this page is Dossier's own documentation, which applies to hunt too. Where it says `docker compose` with Dossier's image, use `./hunt.sh` instead.
 
 Dossier keeps your career history in one profile and turns it into a clean resume. For every job you apply to, it reads the posting, shows how you match, and drafts a tailored resume and cover letter that only use facts from your profile. You refine them in a chat, download them as PDFs and track each application from draft to offer.
 

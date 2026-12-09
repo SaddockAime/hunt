@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_LETTER_TEMPLATE, fillLetterTemplate, letterParagraphs } from "./letter-template";
+
+const values = { company: "Laterite", role: "Research Analyst", name: "Aline Uwase", summary: "I analyse survey data.", skills: ["Stata", "Python", "R", "Excel", "SQL", "Tableau"] };
+
+describe("the cover letter template (hunt)", () => {
+  it("fills in its blanks, naming at most five skills", () => {
+    expect(fillLetterTemplate("{name} for {role} at {company}: {skills}.", values)).toBe("Aline Uwase for Research Analyst at Laterite: Stata, Python, R, Excel and SQL.");
+  });
+
+  it("leaves unknown braces alone and stands in for a missing company or role", () => {
+    expect(fillLetterTemplate("{salary} at {company} as {role}", { ...values, company: " ", role: "" })).toBe("{salary} at your company as advertised");
+  });
+
+  it("splits paragraphs at blank lines, joins their lines, and drops ones left empty", () => {
+    expect(letterParagraphs("One\nline.\n\n\n{summary}\n\n  .  \n\nTwo.")).toEqual(["One line.", "{summary}", "Two."]);
+    expect(letterParagraphs(fillLetterTemplate("Hi.\n\n{summary}\n\nBye.", { ...values, summary: "" }))).toEqual(["Hi.", "Bye."]);
+  });
+
+  it("has a default that fills in to four paragraphs", () => {
+    const paragraphs = letterParagraphs(fillLetterTemplate(DEFAULT_LETTER_TEMPLATE, values));
+    expect(paragraphs).toHaveLength(4);
+    expect(paragraphs[0]).toBe("I am writing to apply for the Research Analyst position at Laterite.");
+  });
+});

@@ -1,0 +1,160 @@
+"use client";
+
+import { Check, Copy, Download, ExternalLink } from "lucide-react";
+import { useState } from "react";
+
+import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
+import { toast } from "@/components/toast";
+import { copyText } from "@/lib/copy-text";
+import type { Basics } from "@/lib/profile";
+
+import { MarkAsSent } from "./status-control";
+
+// Ready to send (hunt, C9): everything a Draft needs to go out, in one
+// place, for the employer's own form or email: their page, the PDFs, and
+// what forms ask for, a click to copy each. hunt never sends anything; Mark
+// as sent says the user did.
+
+/** What application forms ask for most, in the order they ask, from the profile's basics. */
+const FIELDS: readonly { key: keyof Basics; label: string }[] = [
+  { key: "name", label: "Name" },
+  { key: "email", label: "Email" },
+  { key: "phone", label: "Phone" },
+  { key: "city", label: "City" },
+  { key: "country", label: "Country" },
+  { key: "linkedin", label: "LinkedIn" },
+  { key: "website", label: "Website" },
+  { key: "headline", label: "Headline" },
+  { key: "summary", label: "Summary" },
+];
+
+export function ReadyToSend({
+  applicationId,
+  postingUrl,
+  basics,
+  hasResume,
+  hasLetter,
+  onCopyLetter,
+}: {
+  applicationId: string;
+  /** The saved link to the posting, or "". */
+  postingUrl: string;
+  basics: Basics;
+  hasResume: boolean;
+  hasLetter: boolean;
+  onCopyLetter: () => Promise<void>;
+}) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const fields = FIELDS.flatMap(({ key, label }) => {
+    const value = basics[key];
+    return typeof value === "string" && value.trim() ? [{ key, label, value: value.trim() }] : [];
+  });
+
+  const copy = async (key: string, label: string, value: string) => {
+    if (!(await copyText(value))) return toast(`${label} didn't copy. Select it and copy it yourself.`);
+    setCopied(key);
+    window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1500);
+  };
+
+  return (
+    <section aria-labelledby="ready-to-send" className="mb-5 flex flex-col gap-3.5 rounded-card border border-line-card bg-card px-4 py-4">
+      <div className="flex flex-col gap-0.5">
+        <h2 id="ready-to-send" className="text-[15px] font-medium text-ink">
+          Ready to send
+        </h2>
+        <p className="text-meta text-muted">Apply on the employer&apos;s page with these. hunt never sends anything for you.</p>
+      </div>
+
+      <ol className="flex flex-col gap-3.5 text-sm">
+        <Step n={1} title="Open where to apply">
+          {postingUrl ? (
+            <a href={postingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-link underline-offset-2 hover:underline">
+              The employer&apos;s page <ExternalLink size={13} aria-hidden="true" />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) : (
+            <p className="text-meta text-muted">No link saved: the Job posting tab says how to apply.</p>
+          )}
+        </Step>
+
+        {(hasResume || hasLetter) && (
+          <Step n={2} title="Attach your documents">
+            <div className="flex flex-wrap gap-2">
+              {hasResume && (
+                <DownloadPdfButton variant="secondary" size="sm" href={`/api/pdf?doc=resume&application=${applicationId}`} progress="Rendering your resume as a PDF…">
+                  <Download size={14} aria-hidden="true" /> Resume PDF
+                </DownloadPdfButton>
+              )}
+              {hasLetter && (
+                <DownloadPdfButton variant="secondary" size="sm" href={`/api/pdf?doc=letter&application=${applicationId}`} progress="Rendering your cover letter as a PDF…">
+                  <Download size={14} aria-hidden="true" /> Cover letter PDF
+                </DownloadPdfButton>
+              )}
+            </div>
+          </Step>
+        )}
+
+        <Step n={hasResume || hasLetter ? 3 : 2} title="Fill in the form">
+          <ul aria-label="Copy into the form" className="flex flex-wrap gap-1.5">
+            {fields.map(({ key, label, value }) => (
+              <li key={key}>
+                <CopyChip label={label} title={value} done={copied === key} onClick={() => void copy(key, label, value)} />
+              </li>
+            ))}
+            {hasLetter && (
+              <li>
+                <CopyChip
+                  label="Cover letter"
+                  title="The letter's text, from the greeting to your name"
+                  done={copied === "letter"}
+                  onClick={() =>
+                    void onCopyLetter().then(() => {
+                      setCopied("letter");
+                      window.setTimeout(() => setCopied((current) => (current === "letter" ? null : current)), 1500);
+                    })
+                  }
+                />
+              </li>
+            )}
+          </ul>
+          {fields.length === 0 && <p className="text-meta text-muted">Fill in your basics on the Profile page to copy them from here.</p>}
+        </Step>
+
+        <Step n={hasResume || hasLetter ? 4 : 3} title="Sent it? Say so">
+          <div className="self-start">
+            <MarkAsSent id={applicationId} />
+          </div>
+        </Step>
+      </ol>
+    </section>
+  );
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span aria-hidden="true" className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-track text-[11px] font-medium text-muted">
+        {n}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <p className="font-medium text-ink">{title}</p>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+function CopyChip({ label, title, done, onClick }: { label: string; title: string; done: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={done ? `${label} copied` : `Copy ${label}`}
+      onClick={onClick}
+      className="inline-flex items-center gap-1 rounded-full border border-line-card px-2.5 py-1 text-meta text-ink hover:bg-track"
+    >
+      {done ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+      {label}
+    </button>
+  );
+}

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { BrandMark } from "@/components/brand-mark";
 import { safeNextPath } from "@/lib/auth/next-path";
+import { passwordIsSet } from "@/lib/auth/password-store";
 import { getSession } from "@/lib/auth/session";
 import { isDesktopApp } from "@/lib/desktop";
 import { isDesktopClient } from "@/lib/desktop-client";
@@ -16,6 +17,8 @@ export const metadata: Metadata = { title: "Sign in" };
 /** Password-only sign-in, outside the app shell (PRD AUTH-1, AUTH-8). */
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getSession()) redirect("/");
+  // hunt: no password yet, so there's nothing to sign in with: choose one first.
+  if (!isDesktopApp() && !passwordIsSet()) redirect("/first-run");
   const { next, link } = await searchParams;
   // On this computer, in the desktop app, there's no password: the app signs a browser in (#365).
   const desktop = isDesktopApp();
@@ -28,8 +31,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <div className="flex flex-col items-start gap-2">
           <BrandMark className="size-10" />
           <div className="flex flex-col">
-            <div className="font-serif text-[30px] font-medium tracking-[-0.01em]">Dossier</div>
-            <div className="text-sm text-muted">Your job search, on your server</div>
+            <div className="font-serif text-[30px] font-medium tracking-[-0.01em]">hunt</div>
+            <div className="text-sm text-muted">Your job search, on your own computer</div>
           </div>
         </div>
         {desktop ? (
@@ -38,9 +41,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <>
             <LoginForm next={typeof next === "string" ? next : undefined} keepsSession={isDesktopClient((await headers()).get("user-agent"))} />
             <p className="text-meta leading-[1.6] text-pretty text-muted">
-              Your password is set on the server, as a hash in{" "}
-              <code className="font-mono text-label">DOSSIER_PASSWORD</code>. Forgot it? Make a new hash with{" "}
-              <code className="font-mono text-label">hash-password</code> and restart.
+              Forgot your password? Run <code className="font-mono text-label">./hunt.sh reset-password</code> and choose a new one.
             </p>
           </>
         )}

@@ -140,9 +140,15 @@ describe("Score (#208)", () => {
     });
   });
 
-  it("says when there's no AI provider to score with", async () => {
+  it("says when there's no AI provider to score with, once Settings → Scoring chose the AI model", async () => {
     ai.ready = false;
+    await saveSettings({ scorer: "AI" });
     expect(await startScoringPosting({ posting })).toEqual({ ok: false, error: "Choose an AI provider in Settings → AI provider first." });
+  });
+
+  it("scores with the basic match while there's no AI and nothing else was chosen (hunt, B5)", async () => {
+    ai.ready = false;
+    expect(await startScoringPosting({ posting })).toEqual({ ok: true, data: { jobId: "score-job" } });
   });
 
   it("hands it to a Claude chat instead, with the connector on (#221)", async () => {

@@ -8,11 +8,11 @@ import { isPasswordHash } from "@/lib/auth/password-hash";
 
 const SECRET_MIN_LENGTH = 32;
 const GENERATE_SECRET = "for example the output of `openssl rand -base64 32`";
-const HASH_PASSWORD = "Make one with `docker run --rm -it ghcr.io/aientech/dossier hash-password`";
+const HASH_PASSWORD = "Make one with `docker/bin/yarn hash-password`";
 
 const AI_PROVIDERS = ["local", "openai", "anthropic", "mistral", "lmstudio"] as const;
 const JOB_SOURCE_NAMES = ["jsearch", "adzuna", "arbeitsagentur", "freehire", "off"] as const;
-const SCORER_NAMES = ["ai", "jev", "openai-decisions", "openrouter"] as const;
+const SCORER_NAMES = ["ai", "basic", "jev", "openai-decisions", "openrouter"] as const;
 
 // An empty value (`DOSSIER_AI_KEY=` in .env) counts as unset.
 const unsetIfEmpty = (value: unknown) =>
@@ -29,12 +29,11 @@ const optional = <T extends z.ZodType>(schema: T) =>
 
 const schema = z.object({
   // Never echo the value: it may be the password itself, set by mistake.
-  DOSSIER_PASSWORD: required(
-    "DOSSIER_PASSWORD",
-    `Set it to a hash of the password you want to sign in with. ${HASH_PASSWORD}.`,
-  ).pipe(
+  // hunt: optional. Without it, the password is chosen in the browser on the
+  // first run (src/lib/auth/password-store.ts).
+  DOSSIER_PASSWORD: optional(
     z.string().trim().refine(isPasswordHash, {
-      error: `DOSSIER_PASSWORD must be a hash of your password, not the password itself. ${HASH_PASSWORD} and set DOSSIER_PASSWORD to what it prints.`,
+      error: `DOSSIER_PASSWORD must be a hash of your password, not the password itself. ${HASH_PASSWORD} and set DOSSIER_PASSWORD to what it prints, or leave it out and choose the password in the browser.`,
     }),
   ),
   DOSSIER_SECRET: required(

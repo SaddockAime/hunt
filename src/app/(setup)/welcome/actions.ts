@@ -44,7 +44,7 @@ export const connectAi = action(z.object({ choice: z.enum(choiceIds), key: z.str
       // A server without a model list still answers; a wrong key or no connection is the answer already.
       if (!(error instanceof AiError) || error.kind === "auth" || error.kind === "unreachable" || error.kind === "config") throw error;
     }
-    const model = pickModel(choice.models, served);
+    const model = pickModel(choice.models, served, choice.anyModel);
     if (!model) {
       return { connected: false as const, kind: "model" as const, message: `Your ${choice.name} account doesn't offer the models Dossier uses: ${choice.models.join(" or ")}.` };
     }
@@ -52,7 +52,11 @@ export const connectAi = action(z.object({ choice: z.enum(choiceIds), key: z.str
     const { latencyMs } = await createProvider({ ...config, model }).test(AbortSignal.timeout(CHECK_TIMEOUT_MS));
     return { connected: true as const, model, seconds: Math.round(latencyMs / 100) / 10 };
   } catch (error) {
-    if (error instanceof AiError) return { connected: false as const, kind: error.kind, message: error.message };
+    if (error instanceof AiError) {
+      // hunt: a key the provider refused is no use to keep, and kept, the guide would say this AI works.
+      if (error.kind === "auth") await saveSettings({ provider: saved.provider, baseUrl: saved.baseUrl, model: saved.model, apiKeyEnc: saved.apiKeyEnc });
+      return { connected: false as const, kind: error.kind, message: error.message };
+    }
     throw error;
   }
 });

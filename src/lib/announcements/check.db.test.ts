@@ -89,13 +89,13 @@ describe("checkDue", () => {
 });
 
 describe("checkRuns", () => {
-  it("runs in production, and elsewhere only when pointed at a backend", () => {
+  it("runs only when pointed at a backend: hunt doesn't read Dossier's notices, even in production", () => {
     expect(checkRuns()).toBe(false);
     config.DOSSIER_API_URL = "http://api.localhost:3000/v1";
     expect(checkRuns()).toBe(true);
     config.DOSSIER_API_URL = undefined;
     vi.stubEnv("NODE_ENV", "production");
-    expect(checkRuns()).toBe(true);
+    expect(checkRuns()).toBe(false);
   });
 });
 

@@ -165,8 +165,8 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
       <SetupFrame
         step="scoring"
         title="How to judge a posting"
-        complete={view.scorer === "AI" || view.keys[view.scorer] === "set" || view.keys[view.scorer] === "env"}
-        lead="Score in Find jobs and the job agent say how well a posting fits your profile, so you can see the good ones first. Your resumes and letters are always written by your AI."
+        complete={view.scorer === "AI" || view.scorer === "BASIC" || view.keys[view.scorer] === "set" || view.keys[view.scorer] === "env"}
+        lead="Score in Find jobs and the job agent say how well a posting fits your profile, so you can see the good ones first. Without an AI, the basic match scores them for free. Tailored resumes and letters are written by your AI; without one, you make them from your base resume."
       >
         <ScoringStep initial={view} />
       </SetupFrame>

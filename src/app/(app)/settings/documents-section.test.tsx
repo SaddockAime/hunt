@@ -44,11 +44,11 @@ describe("Documents settings (E10-3)", () => {
     expect(screen.getByLabelText("Documents to write")).toHaveDisplayValue("Resume and cover letter");
   });
 
-  it("offers the posting's language, the 21 built-in ones and the user's own", () => {
+  it("offers the posting's language, the 23 built-in ones and the user's own", () => {
     open();
     const options = [...(screen.getByLabelText("Write documents in") as HTMLSelectElement).options].map((option) => option.text);
     expect(options[0]).toBe("The posting's language");
-    expect(options).toHaveLength(1 + 21 + 1 + 1);
+    expect(options).toHaveLength(1 + 23 + 1 + 1);
     expect(options.slice(-2)).toEqual(["Farsi", "Other language…"]);
   });
 

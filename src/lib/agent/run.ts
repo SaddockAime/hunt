@@ -18,6 +18,7 @@ import type { EventData } from "@/lib/notifications/events";
 import { emit } from "@/lib/notifications/notify";
 import { runPortals } from "@/lib/posting-searches";
 import { byBestFit, coverageOf, coversLine, passes } from "@/lib/posting-coverage";
+import { isAiConfigured } from "@/lib/ai/config";
 import { saveScore } from "@/lib/posting-scores";
 import { postingStates } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
@@ -421,7 +422,8 @@ async function evaluateAgentPostings(
 
   // Auto-draft (#197, off by default): the best of this run's, one job each.
   let drafted = 0;
-  if (settings.agentAutoDraft && settings.agentMaxDrafts > 0 && !context.signal.aborted) {
+  // Drafts need an AI provider; with the basic match and no AI (hunt), the user makes them without AI.
+  if (settings.agentAutoDraft && settings.agentMaxDrafts > 0 && !context.signal.aborted && (await isAiConfigured())) {
     // Best fit first; one with no requirements is never drafted on its own (decided 17 November).
     const best = (
       await prisma.agentCandidate.findMany({

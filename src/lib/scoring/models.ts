@@ -9,6 +9,7 @@ import { recordUsage } from "@/lib/usage-data";
 
 import { scorerKey, type ScoringConfig } from "./config";
 import type { FactorAnswers } from "./factors";
+import { basicAnswers, BASIC_SCORER_VERSION } from "./basic";
 import { askDecisions, scoreWithDecisions } from "./decisions";
 import { scoreWithJev } from "./jev";
 import { postingLines } from "./posting-lines";
@@ -68,6 +69,11 @@ export const SCORING_MODELS: Record<Scorer, ScoringModel> = {
       const { model } = await createProvider({ ...config, timeoutMs: Math.min(config.timeoutMs, timeoutMs) }).test();
       return { model };
     },
+  },
+  BASIC: {
+    problem: async () => null,
+    load: async () => async (posting, profile) => ({ answers: basicAnswers(posting, profile), scoredWith: BASIC_SCORER_VERSION }),
+    test: async () => ({ model: BASIC_SCORER_VERSION }),
   },
   JEV: {
     problem: async (config) => scorerKey(config, "JEV").problem,

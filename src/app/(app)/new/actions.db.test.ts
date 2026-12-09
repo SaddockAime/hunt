@@ -1,12 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { demoLetterUnits, demoResumeUnits } from "@/lib/demo-profile";
+import { DEFAULT_LETTER_TEMPLATE } from "@/lib/letter-template";
 import { startJob } from "@/lib/jobs/runner";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
 
 import { seedBuiltIns } from "../../../../prisma/seed/built-ins";
 
-import { addGapSkill, addSentApplication, savePostingForLater, startReadingPosting, startWritingApplication } from "./actions";
+import { addGapSkill, addSentApplication, loadLetterTemplate, makeWithoutAi, savePostingForLater, startReadingPosting, startWritingApplication } from "./actions";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -253,5 +254,38 @@ describe("addSentApplication (public #129)", () => {
     expect(await addSentApplication({ ...sent, company: " ", role: "" })).toMatchObject({ ok: false, error: "Give the company or the role." });
     expect(await addSentApplication({ ...sent, sentOn: "2999-01-01" })).toMatchObject({ ok: false, error: "The day you sent it can't be in the future." });
     expect(await addSentApplication({ ...sent, postingUrl: "not a link" })).toMatchObject({ ok: false });
+  });
+});
+
+describe("makeWithoutAi (hunt)", () => {
+  const made = { posting: "Laterite is hiring a Research Analyst in Kigali.", postingUrl: "laterite.example/jobs/7", company: "Laterite", role: "Research Analyst", profileId: TEST_PROFILE_ID };
+
+  it("makes a Draft from the base resume and the letter template, without the AI", async () => {
+    const result = await makeWithoutAi({ ...made, template: "I'd like to join {company} as {role}.\n\nI know {skills}." });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(startJob).not.toHaveBeenCalled();
+    const application = await prisma().application.findUniqueOrThrow({ where: { id: result.data }, include: { documents: true, messages: true } });
+    expect(application).toMatchObject({ status: "DRAFT", company: "Laterite", role: "Research Analyst", postingUrl: "https://laterite.example/jobs/7", tone: "FORMAL" });
+    const resume = application.documents.find((document) => document.kind === "RESUME")!;
+    const letter = application.documents.find((document) => document.kind === "COVER_LETTER")!;
+    expect((resume.units as { id: string }[]).map((unit) => unit.id)).toContain("summary");
+    const paragraphs = (letter.units as { id: string; text: string }[]).filter((unit) => unit.id.startsWith("paragraph:"));
+    expect(paragraphs.map((unit) => unit.text)).toEqual([
+      "I'd like to join Laterite as Research Analyst.",
+      expect.stringMatching(/^I know .+\.$/),
+    ]);
+    expect((letter.units as { id: string }[]).map((unit) => unit.id)).toEqual(expect.arrayContaining(["greeting", "sign-off", "signature"]));
+    expect(application.messages[0].text).toMatch(/^Made without AI/);
+  });
+
+  it("keeps the template for next time, and starts from the default until there's one", async () => {
+    expect(await loadLetterTemplate({})).toEqual({ ok: true, data: DEFAULT_LETTER_TEMPLATE });
+    await makeWithoutAi({ ...made, template: "Hello {company}." });
+    expect(await loadLetterTemplate({})).toEqual({ ok: true, data: "Hello {company}." });
+  });
+
+  it("needs the company or the role", async () => {
+    expect(await makeWithoutAi({ ...made, company: "", role: "", template: DEFAULT_LETTER_TEMPLATE })).toMatchObject({ ok: false, error: "Give the company or the role." });
   });
 });

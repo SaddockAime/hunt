@@ -20,7 +20,7 @@ export const USAGE_PING_HOST = "telemetry.dossier.aien.me";
 export const USAGE_PING_URL = `https://${USAGE_PING_HOST}/ping`;
 
 /** The UTC day this process last checked for, so later page loads that day skip the database. */
-const globalForPing = globalThis as unknown as { usagePingDay?: string };
+const globalForPing = globalThis as unknown as { usagePingDay?: string; usagePingAvailable?: boolean };
 
 /**
  * The version of the question's text (UsagePingDialog). A stored answer to an
@@ -53,8 +53,25 @@ export function usagePingChoice(
   return { choice: null, source: null };
 }
 
+/**
+ * hunt has no server to receive the ping, and doesn't send Dossier's: it's
+ * never sent and never asked about. A fork with its own receiver can set this
+ * to true (and USAGE_PING_HOST to its host).
+ */
+export const USAGE_PING_AVAILABLE: boolean = false;
+
+/** Whether there's a ping: USAGE_PING_AVAILABLE, or a test's own receiver (DOSSIER_USAGE_PING_TEST_URL, or set by a unit test). */
+export function usagePingAvailable(): boolean {
+  return globalForPing.usagePingAvailable ?? (USAGE_PING_AVAILABLE || env.DOSSIER_USAGE_PING_TEST_URL !== undefined);
+}
+
+/** For tests of the mechanism: a ping as if the project had one; undefined goes back to the default. */
+export function setUsagePingAvailableForTests(available: boolean | undefined): void {
+  globalForPing.usagePingAvailable = available;
+}
+
 /** Only production servers ever send it or ask; development servers and tests never do. */
-const sendsFromHere = () => process.env.NODE_ENV === "production";
+const sendsFromHere = () => usagePingAvailable() && process.env.NODE_ENV === "production";
 
 /** Whether this server sends the ping: in production, after a yes. */
 export function usagePingEnabled(settings: Pick<SettingsData, "usagePingChoice" | "usagePingChoiceText">): boolean {

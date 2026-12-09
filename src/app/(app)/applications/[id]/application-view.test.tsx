@@ -192,6 +192,25 @@ describe("the document tabs (E8-2)", () => {
     expect(screen.queryByRole("button", { name: /Review|Answer|Prepare/ })).not.toBeInTheDocument();
   });
 
+  it("puts what a Draft needs to go out in Ready to send: the employer's page, the PDFs and copy buttons (hunt, C9)", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ApplicationView {...props} posting={{ ...props.posting, url: "https://jobs.ledgerly.example/42" }} />);
+    const panel = within(screen.getByRole("region", { name: "Ready to send" }));
+    expect(panel.getByRole("link", { name: /The employer's page/ })).toHaveAttribute("href", "https://jobs.ledgerly.example/42");
+    expect(panel.getByRole("link", { name: /Resume PDF/ })).toBeInTheDocument();
+    expect(panel.getByRole("link", { name: /Cover letter PDF/ })).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "Mark as sent" })).toBeInTheDocument();
+
+    await user.click(panel.getByRole("button", { name: "Copy Email" }));
+    expect(copyText).toHaveBeenLastCalledWith(props.profile.basics.email);
+    expect(await panel.findByRole("button", { name: "Email copied" })).toBeInTheDocument();
+    await user.click(panel.getByRole("button", { name: "Copy Cover letter" }));
+    expect(vi.mocked(copyText).mock.lastCall?.[0]).toContain(props.profile.basics.name);
+
+    rerender(<ApplicationView {...props} application={{ ...props.application, status: "SENT" }} />);
+    expect(screen.queryByRole("region", { name: "Ready to send" })).not.toBeInTheDocument();
+  });
+
   it("keeps the tab in the URL", async () => {
     const user = userEvent.setup();
     render(<ApplicationView {...props} />);

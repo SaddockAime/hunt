@@ -1,6 +1,7 @@
 import "server-only";
 
 import { AgentCandidateStatus, JobStatus } from "@/generated/prisma/enums";
+import { isAiConfigured } from "@/lib/ai/config";
 import { formatDateTime } from "@/lib/dates";
 import { loadJobSearchConfig } from "@/lib/job-search/config";
 import { postedAgo } from "@/lib/job-search/search";
@@ -63,6 +64,8 @@ export type AgentView = {
   searchResults: AgentSearchRun[];
   enabled: boolean;
   autoDraft: boolean;
+  /** hunt: an AI provider is set up, so drafts are written by AI; without one they're made from the base resume. */
+  aiReady: boolean;
   /** The queue's cut-off (E32-2). */
   covers: Covers;
   maxScores: number;
@@ -183,6 +186,7 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
     searchResults: last?.searches ?? [],
     enabled: settings.agentEnabled,
     autoDraft: settings.agentAutoDraft,
+    aiReady: await isAiConfigured(),
     covers,
     maxScores: settings.agentMaxScores,
     maxDrafts: settings.agentMaxDrafts,

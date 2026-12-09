@@ -83,14 +83,12 @@ describe("parseEnv", () => {
     const env = parseEnv({ ...valid, DOSSIER_AI_KEY: "", DOSSIER_DATA_DIR: " " });
     expect(env.DOSSIER_AI_KEY).toBeUndefined();
     expect(env.DOSSIER_DATA_DIR).toBe("/data");
-    expect(problems({ ...valid, DOSSIER_PASSWORD: "" })).toEqual([
-      expect.stringMatching(/^DOSSIER_PASSWORD is not set\./),
-    ]);
+    // hunt: without DOSSIER_PASSWORD, the password is chosen in the browser on the first run.
+    expect(parseEnv({ ...valid, DOSSIER_PASSWORD: "" }).DOSSIER_PASSWORD).toBeUndefined();
   });
 
   it("names every missing required variable", () => {
     expect(problems({})).toEqual([
-      expect.stringMatching(/^DOSSIER_PASSWORD is not set\. Set it to/),
       expect.stringMatching(/^DOSSIER_SECRET is not set\. .*openssl rand/),
       expect.stringMatching(/^DATABASE_URL is not set\. /),
     ]);

@@ -482,7 +482,9 @@ describe("runAgentScan (E16-3)", () => {
     expect(await stop()).toBe("Choose a country for “My search” in Settings → Job agent first.");
     await prisma().agentSearch.update({ where: { id: search.id }, data: { query } });
     fake.ai = false;
+    await saveSettings({ scorer: "AI" });
     expect(await stop()).toBe("Choose an AI provider in Settings → AI provider first.");
+    await saveSettings({ scorer: null });
     fake.ai = true;
     fake.source = null;
     expect(await stop()).toBe("Switch on a portal in Settings → Job search first.");
