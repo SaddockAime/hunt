@@ -100,6 +100,11 @@ export function QuickReview({
                   </p>
                 </div>
               </div>
+              {candidate.appliedBefore && (
+                <p role="note" className="rounded-card bg-track px-4 py-2.5 text-[13.5px] text-ink">
+                  {candidate.appliedBefore} <span className="text-muted">Make sure this isn&apos;t the same job twice.</span>
+                </p>
+              )}
               <SafetyNotice check={candidate.safety} />
               <EmployerCheck key={candidate.id} company={candidate.company} url={candidate.url} description={candidate.description} initial={candidate.employer} />
               {reasons.length > 0 && <PreviewReasons reasons={reasons} />}

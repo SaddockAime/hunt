@@ -80,6 +80,12 @@ const SITES: Record<string, Record<string, string>> = {
     "/careers": "<p>jobs@portside.example</p>",
     "/jobs": "<p>Open roles, each with its own page.</p>",
   },
+  // A job board's pages, for "Still open?" in the apply session (hunt): one posting is there, one is gone, one is off limits.
+  "quayjobs.example": {
+    "/robots.txt": "User-agent: hunt\nDisallow: /members",
+    "/jobs/senior-product-designer": "<h1>Senior Product Designer</h1><p>We read every application. Apply below.</p>",
+    "/members/senior-product-designer": "<h1>Senior Product Designer</h1>",
+  },
   "tulipworks.example": { "/robots.txt": "User-agent: Dossier\nDisallow: /", "/careers": "<p>jobs@tulipworks.example</p>" },
 };
 /** The startups' pages the app asked for, with its user agent, so a spec can check it was polite. */

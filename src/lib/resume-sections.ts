@@ -39,10 +39,11 @@ const SECTION_NAMES: Record<BuiltInSection, string> = {
 
 /**
  * Rows of the Profile page that aren't headings on a resume: Basics is its
- * header, and the Facts are never printed. They keep a place in the order for
- * the list's sake, and resumes don't draw them.
+ * header, and the Facts and the answers for forms (hunt) are never printed.
+ * They keep a place in the order for the list's sake, and resumes don't draw
+ * them.
  */
-const PROFILE_ONLY_SECTIONS = ["basics", "facts"] as const;
+const PROFILE_ONLY_SECTIONS = ["basics", "facts", "answers"] as const;
 
 /** A custom section's key (#298). */
 export const customKey = (sectionId: string) => `custom:${sectionId}`;
@@ -121,11 +122,12 @@ export function withMoved(order: readonly string[], moved: readonly string[]): s
   return arrangedSections(order, custom).map((key) => (moving.has(key) ? queue.shift()! : key));
 }
 
-/** The Profile page's rows, in the one order Profile and the base resume share: Basics first and the Facts last until they're moved. */
+/** The Profile page's rows, in the one order Profile and the base resume share: Basics first, and the Facts and the answers for forms (hunt) last, until they're moved. */
 export function profileRows(order: readonly string[], customKeys: readonly string[] = []): string[] {
   const arranged = arrangedSections(order, customKeys);
   if (!arranged.includes("basics")) arranged.unshift("basics");
   if (!arranged.includes("facts")) arranged.push("facts");
+  if (!arranged.includes("answers")) arranged.push("answers");
   return arranged;
 }
 

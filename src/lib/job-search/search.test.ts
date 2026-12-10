@@ -111,6 +111,11 @@ describe("postings", () => {
     expect(postingText({ ...posting, company: "", place: "", remote: false, salary: "" })).toBe("UX Researcher\n\nWe're looking for a researcher.");
   });
 
+  it("says the source's closing day with the facts, so the application gets its “Apply by” (hunt)", () => {
+    expect(postingText({ ...posting, closesAt: "2026-12-01" })).toBe("Northwind Studio: UX Researcher\n\nBerlin · Remote · EUR 60,000 a year · Apply by 2026-12-01\n\nWe're looking for a researcher.");
+    expect(postingText({ ...posting, closesAt: null })).not.toContain("Apply by");
+  });
+
   it("keys postings by source and id", () => {
     expect(postingKey(posting)).toBe("JSEARCH:abc");
   });

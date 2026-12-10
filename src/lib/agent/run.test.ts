@@ -30,6 +30,22 @@ describe("round-robin candidate order", () => {
     expect(ids([[], []])).toEqual([]);
   });
 
+  it("scores what closes within a week before the rest like it, soonest first (hunt)", () => {
+    const now = new Date("2026-10-21T09:00:00Z");
+    const page = [
+      posting("newest", 20),
+      posting("closes-in-5", 12, { closesAt: "2026-10-26" }),
+      posting("closes-tomorrow", 10, { description: "Apply by 22 October 2026." }),
+      posting("closes-next-month", 15, { closesAt: "2026-11-30" }),
+      posting("closed", 19, { closesAt: "2026-10-01" }),
+    ];
+    expect(roundRobinPostings([page], [], now).map((entry) => entry.externalId)).toEqual(["closes-tomorrow", "closes-in-5", "newest", "closed", "closes-next-month"]);
+    // The place still comes first: closing soon only orders postings that are otherwise alike.
+    const query = { place: "Kigali", country: "rw" };
+    const local = posting("kigali", 5, { place: "Kigali" });
+    expect(roundRobinPostings([[...page, local]], [query], now)[0].externalId).toBe("kigali");
+  });
+
   it("puts postings in the searched place first, so remote ones from anywhere don't take every score (hunt)", () => {
     const kigali = [posting("remote-new", 20, { place: "Remote", remote: true }), posting("kigali-old", 10, { place: "Kigali, rw" }), posting("rwanda", 5, { place: "Rwanda" })];
     const query = { place: "Kigali", country: "rw" };
@@ -38,6 +54,9 @@ describe("round-robin candidate order", () => {
     const old = posting("kigali-2023", 1, { place: "Kigali, Rwanda", postedAt: "2023-03-23T00:00:00Z" });
     expect(roundRobinPostings([[old, ...kigali]], [query]).at(-1)?.externalId).toBe("kigali-2023");
     expect(roundRobinPostings([[poland, ...kigali]], [query]).map((posting) => posting.externalId)).toEqual(["kigali-old", "rwanda", "remote-new", "poland-newest"]);
+    // Posted long ago but still open by its own closing date: not left for last.
+    const open = posting("kigali-2023-open", 1, { place: "Kigali, Rwanda", postedAt: "2023-03-23T00:00:00Z", closesAt: "2026-12-31" });
+    expect(roundRobinPostings([[old, open, ...kigali]], [query], new Date("2026-10-21T00:00:00Z")).map((posting) => posting.externalId).slice(-2)).toEqual(["remote-new", "kigali-2023"]);
     expect(isLocalTo({ place: "Kigali, Rwanda" }, { place: "", country: "rw" })).toBe(true);
     expect(isLocalTo({ place: "Kigali" }, { place: "", country: "" })).toBe(false);
     expect(isLocalTo({ place: "Rwandan border, Uganda" }, { place: "", country: "rw" })).toBe(false);

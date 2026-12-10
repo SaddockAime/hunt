@@ -177,6 +177,25 @@ describe("the dashboard calendar's data (E15-6)", () => {
     expect((await loadCalendar(week)).source).toEqual({ status: "not-connected" });
   });
 
+  it("shows the day each draft has to go out by, all day, also without Google (hunt)", async () => {
+    await prisma().googleAccount.deleteMany();
+    await prisma().application.createMany({
+      data: [
+        { id: "first-day", company: "Ledgerly", role: "Designer", deadline: new Date("2026-10-19T00:00:00Z") },
+        { id: "last-day", company: "", role: "", title: "Researcher · Oaken", deadline: new Date("2026-10-25T00:00:00Z") },
+        // Not on the calendar: after the week, sent already, archived, or still the agent's to review.
+        { id: "later", company: "Later", deadline: new Date("2026-10-26T00:00:00Z") },
+        { id: "sent", company: "Sent", status: "SENT", sentAt: new Date("2026-10-01T00:00:00Z"), deadline: new Date("2026-10-21T00:00:00Z") },
+        { id: "archived", company: "Archived", archivedAt: new Date("2026-10-01T00:00:00Z"), deadline: new Date("2026-10-21T00:00:00Z") },
+      ],
+    });
+    const { items } = await loadCalendar(week);
+    expect(items).toEqual([
+      { id: "deadline-first-day", title: "Apply by · Designer · Ledgerly", kind: "deadline", href: "/applications/first-day", external: false, allDay: true, startDay: "2026-10-19", endDay: "2026-10-20" },
+      { id: "deadline-last-day", title: "Apply by · Researcher · Oaken", kind: "deadline", href: "/applications/last-day", external: false, allDay: true, startDay: "2026-10-25", endDay: "2026-10-26" },
+    ]);
+  });
+
   it("says when Google's calendar didn't load", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => (String(url).includes("/token") ? new Response(JSON.stringify({ access_token: "access", expires_in: 3600 })) : new Response("", { status: 500 }))));
     expect((await loadCalendar(week)).source).toEqual({ status: "failed", message: "Google had a problem with that. Try again in a moment." });

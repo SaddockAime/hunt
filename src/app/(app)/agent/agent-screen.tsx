@@ -423,6 +423,11 @@ function AgentPreview({
           The last try at a draft didn&apos;t work: {candidate.error}
         </p>
       )}
+      {candidate.appliedBefore && (
+        <p role="note" className="rounded-card bg-track px-4 py-2.5 text-[13.5px] text-ink">
+          {candidate.appliedBefore} <span className="text-muted">Make sure this isn&apos;t the same job twice.</span>
+        </p>
+      )}
       <SafetyNotice check={candidate.safety} />
       <EmployerCheck company={candidate.company} url={candidate.url} description={candidate.description} initial={candidate.employer} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

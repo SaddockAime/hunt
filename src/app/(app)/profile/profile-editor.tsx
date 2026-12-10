@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { SavedIndicator } from "@/components/saved-indicator";
 import { buttonClassName } from "@/components/ui/button";
 import { toastResult } from "@/components/toast";
+import { filledAnswers, type AnswerItem } from "@/lib/answers";
 import { factTexts, paidRoles, REQUIRED_BASICS, type CustomSection, type EntryOrder, type ProfileData } from "@/lib/profile";
 import { withProfileRows, type SectionLayout } from "@/lib/resume-sections";
 import { levelRangeLabel, type LevelRange } from "@/lib/profile-levels";
@@ -27,6 +28,7 @@ import { CertificationsSection } from "./certifications-section";
 import { CustomSectionEditor } from "./custom-section";
 import { EducationSection } from "./education-section";
 import { ExperienceSection } from "./experience-section";
+import { AnswersSection } from "./answers-section";
 import { FactsSection } from "./facts-section";
 import { ProjectsSection } from "./projects-section";
 import { PublicationsSection } from "./publications-section";
@@ -56,6 +58,7 @@ export function ProfileEditor({
   workplace,
   countries,
   initial,
+  initialAnswers,
   section,
   order,
   sections,
@@ -71,6 +74,8 @@ export function ProfileEditor({
   workplace: { workplace: Workplace; seen: boolean };
   countries: readonly Country[];
   initial: ProfileData;
+  /** hunt: the saved answers for forms, shared by every profile. */
+  initialAnswers: AnswerItem[];
   section: ProfilePage;
   order: ProfileOrder;
   sections: SectionLayout;
@@ -80,6 +85,7 @@ export function ProfileEditor({
   demand: Demand & { hidden: string[]; notHere: string[] };
 }) {
   const [profile, setProfile] = useState(initial);
+  const [answers, setAnswers] = useState(initialAnswers);
   const [levels, setLevels] = useState(initialLevels);
   const [workplaceSeen, setWorkplaceSeen] = useState(workplace.seen);
   const onWorkplaceSeen = useCallback(() => setWorkplaceSeen(true), []);
@@ -126,6 +132,7 @@ export function ProfileEditor({
     skills: listed(profile.skills.length, "skill", "skills", false),
     languages: listed(profile.languages.length, "language", "languages", true),
     facts: { ...listed(factTexts(profile.facts).length, "fact for the AI", "facts for the AI", true) },
+    answers: { ...listed(filledAnswers(answers).length, "answer", "answers", true) },
   };
 
   const body: Record<SectionId, ReactNode> = {
@@ -148,6 +155,7 @@ export function ProfileEditor({
     publications: <PublicationsSection profile={profile} update={setProfile} />,
     references: <ReferencesSection profile={profile} update={setProfile} />,
     facts: <FactsSection profile={profile} update={setProfile} />,
+    answers: <AnswersSection answers={answers} setAnswers={setAnswers} />,
   };
 
   const addSection = (added: CustomSection) => setProfile((state) => ({ ...state, customSections: [...state.customSections, added] }));

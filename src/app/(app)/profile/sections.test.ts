@@ -6,17 +6,18 @@ import { navSections, SECTIONS, sectionFromParam, sectionHref } from "./sections
 
 describe("profile sections", () => {
   it("start in a resume's usual order, between Basics and Facts about me", () => {
-    expect(SECTIONS.map((section) => section.id)).toEqual(["basics", ...BUILT_IN_SECTIONS, "facts"]);
+    expect(SECTIONS.map((section) => section.id)).toEqual(["basics", ...BUILT_IN_SECTIONS, "facts", "answers"]);
   });
 
   it("mark the ones that don't count towards Profile strength as optional (#216)", () => {
-    expect(SECTIONS.filter((section) => section.optional).map((section) => section.id)).toEqual(["volunteering", "projects", "certifications", "publications", "references", "languages", "facts"]);
+    expect(SECTIONS.filter((section) => section.optional).map((section) => section.id)).toEqual(["volunteering", "projects", "certifications", "publications", "references", "languages", "facts", "answers"]);
   });
 
   it("list in the order given, with a section the user made above References", () => {
     const section = { id: "a", title: "Awards", format: "LINES" as const, countsAs: "EXTRA_ACTIVITIES" as const, items: [] };
     const ids = navSections([section], ["facts", ...BUILT_IN_SECTIONS, "basics"]).map((entry) => entry.id);
-    expect([ids[0], ids[1], ids.at(-1)]).toEqual(["facts", "summary", "basics"]);
+    // An order saved before the answers for forms (hunt) gets them last.
+    expect([ids[0], ids[1], ids.at(-2), ids.at(-1)]).toEqual(["facts", "summary", "basics", "answers"]);
     expect(ids.indexOf("custom:a")).toBe(ids.indexOf("references") - 1);
     expect(new Set(ids).size).toBe(SECTIONS.length + 1);
   });

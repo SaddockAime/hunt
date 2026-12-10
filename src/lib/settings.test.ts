@@ -43,6 +43,7 @@ describe("stored settings", () => {
       defaultTone: "WARM",
       docLanguage: null,
       letterTemplate: null,
+      followUpTemplate: null,
       customLanguages: [],
       dailyNote: null,
       dailyNoteAi: true,

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { AiProvider, Creativity, DateFormat, JobStatus, PaperSize, Tone } from "@/generated/prisma/enums";
+import { MAX_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
 import { action, ActionError } from "@/lib/action";
 import { lockAgentSearches } from "@/lib/agent/searches";
 import { AiError, createProvider } from "@/lib/ai";
@@ -402,6 +403,8 @@ export const updateSettings = action(
     fileNamePattern: z.string().max(200).optional(),
     includeRefs: z.boolean().optional(),
     documentsToWrite: z.enum(DOCUMENTS_TO_WRITE).optional(),
+    /** hunt: the follow-up message used without AI; null for the default. */
+    followUpTemplate: z.string().max(MAX_FOLLOW_UP_TEMPLATE).nullable().optional(),
     nightlyBackup: z.boolean().optional(),
     jobRetentionHours: z.number().refine(isJobRetention).optional(),
     updateCheck: z.boolean().optional(),
@@ -486,6 +489,7 @@ export const deleteEverything = action(z.object({ confirm: z.literal("DELETE") }
     // Every profile, with whatever is left of its own (E24-1).
     await tx.profile.deleteMany();
     await tx.fact.deleteMany();
+    await tx.answer.deleteMany();
     await tx.profileField.deleteMany();
     await tx.theme.deleteMany({ where: { builtIn: false } });
     await tx.setting.deleteMany();

@@ -91,6 +91,13 @@ export const SECTIONS = [
     title: "Facts about me",
     hint: "What the AI should know about you that the rest of your profile doesn't say. It reads these when it writes your resumes and cover letters, and never copies them onto a resume as a list.",
   },
+  {
+    id: "answers",
+    optional: true,
+    label: "Answers for forms",
+    title: "Answers for forms",
+    hint: "What application forms ask every time: salary, notice period, right to work. Write each once, then copy it with a click where you apply. With AI on, drafted messages use them too.",
+  },
 ] as const;
 
 export type SectionId = (typeof SECTIONS)[number]["id"];
@@ -127,4 +134,4 @@ export function sectionFromParam(value: string | string[] | undefined, customSec
 export const sectionHref = (id: ProfilePage, profileId?: string) => `/profile?section=${id}${profileId ? `&profile=${profileId}` : ""}`;
 
 /** Sections every profile shares (E33-1): the nav tags them "All profiles". */
-export const SHARED_SECTIONS: ReadonlySet<string> = new Set(["basics", "languages", "facts"]);
+export const SHARED_SECTIONS: ReadonlySet<string> = new Set(["basics", "languages", "facts", "answers"]);

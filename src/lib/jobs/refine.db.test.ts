@@ -175,6 +175,21 @@ describe("Ask (E30-10, AP5)", () => {
     expect(sent).toContain("Ledgerly is hiring a Senior Product Designer.");
     expect(sent).not.toContain(resume[0].text);
   });
+
+  it("answers with the saved answers at hand; a change to the documents never gets them (hunt)", async () => {
+    await prisma().answer.create({ data: { question: "Salary expectation", answer: "RWF 1,200,000 a month", sort: 0 } });
+    const asked = new MockProvider({ reply: () => "Give the figure you saved." });
+    provider.current = asked;
+    const message = await prisma().chatMessage.create({ data: { applicationId: "app-1", role: "USER", text: "What do I say about pay?" } });
+    await refineJob.run({ applicationId: "app-1", messageId: message.id, request: "What do I say about pay?", target: null, viewing: "RESUME", mode: "ask" }, context);
+    expect(JSON.stringify(asked.calls[0])).toContain("Salary expectation: RWF 1,200,000 a month");
+
+    // A resume or a cover letter is written from the profile and the facts: what you'd tell a form stays out of them.
+    const changed = reply({ reply: "Trimmed your summary.", edits: [{ document: "RESUME", unitId: "summary", text: "Designer of calm tools." }] });
+    provider.current = changed;
+    await ask("Make the summary shorter");
+    expect(JSON.stringify(changed.calls[0])).not.toContain("RWF 1,200,000");
+  });
 });
 
 describe("the letter's contact details (E8-11)", () => {

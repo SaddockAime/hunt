@@ -64,4 +64,19 @@ describe("writeMessageJob (E30-7, E30-8)", () => {
     expect(sent).toContain("The offer: salary €82,000. The posting said: €75,000–€90,000.");
     expect(sent).toMatch(/Never threaten or invent other offers/);
   });
+
+  it("gives the saved answers along as facts, the filled ones only (hunt)", async () => {
+    await prisma().answer.createMany({
+      data: [
+        { question: "Notice period or earliest start date", answer: "One month,\nfrom the 1st", sort: 0 },
+        { question: "Willing to relocate", answer: "", sort: 1 },
+      ],
+    });
+    const mock = new MockProvider({ reply: () => ({ subject: "Following up", body: "Hi there." }) });
+    provider.current = mock;
+    await writeMessageJob.run({ applicationId: "app-1", kind: "follow-up" }, context);
+    const sent = JSON.stringify(mock.calls[0]);
+    expect(sent).toContain("Notice period or earliest start date: One month, from the 1st");
+    expect(sent).not.toContain("Willing to relocate");
+  });
 });

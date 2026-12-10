@@ -63,8 +63,8 @@ describe("a resume's own headings", () => {
 });
 
 describe("profileRows", () => {
-  it("starts with Basics first and the Facts last, around the resume's order", () => {
-    expect(profileRows(DEFAULT_SECTION_LAYOUT.order)).toEqual(["basics", ...BUILT_IN_SECTIONS, "facts"]);
+  it("starts with Basics first, and the Facts and the answers for forms last, around the resume's order", () => {
+    expect(profileRows(DEFAULT_SECTION_LAYOUT.order)).toEqual(["basics", ...BUILT_IN_SECTIONS, "facts", "answers"]);
   });
 
   it("follows the resume's order, with new custom sections above References", () => {
@@ -74,9 +74,11 @@ describe("profileRows", () => {
   });
 
   it("keeps Basics and the Facts where they were put", () => {
-    const order = withProfileRows(DEFAULT_SECTION_LAYOUT.order, ["summary", "facts", ...BUILT_IN_SECTIONS.slice(1), "basics"]);
+    const order = withProfileRows(DEFAULT_SECTION_LAYOUT.order, ["summary", "facts", ...BUILT_IN_SECTIONS.slice(1), "answers", "basics"]);
     expect(profileRows(order).slice(0, 2)).toEqual(["summary", "facts"]);
-    expect(profileRows(order).at(-1)).toBe("basics");
+    expect(profileRows(order).slice(-2)).toEqual(["answers", "basics"]);
+    // An order saved before the answers for forms (hunt) gets them last.
+    expect(profileRows(withProfileRows(DEFAULT_SECTION_LAYOUT.order, ["summary", "facts", ...BUILT_IN_SECTIONS.slice(1), "basics"])).slice(-2)).toEqual(["basics", "answers"]);
   });
 });
 

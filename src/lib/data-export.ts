@@ -24,10 +24,10 @@ import { workplaceFrom } from "@/lib/profile-workplace";
 // behind: they belong to the server or the mailbox, not the user's data.
 
 export const EXPORT_FORMAT = "dossier-export";
-/** Bump when the file's shape changes; imports refuse versions they don't know. 2 added Find jobs' postings and keys (E14-9), 3 projects (PRO-13) and the job agent (E16), 4 facts (PRO-14, APP-15), 5 publications (#218), the profile photo's theme and application options (#224) and Startups (#222), 6 the line about a role's company (#257), 7 skill groups (#280), 8 certifications (#293) and volunteering (#294), 9 resume section order (#297), custom sections (#298) and what sent applications were sent with (#299), and the board's order (public issue 60), 10 the tailored resume's score (#370), 11 the job agent's recurring searches and which found each candidate (public PR 61), 12 the positions library and the portals (E22, E23), 13 several profiles (E24-1), 14 the gaps the user doesn't have (E30-5), 15 interview rounds, offers and drafted messages (E30-6, E30-7, E30-8), 16 the job agent's coverage per candidate and why it skipped one (E32-2, E32-5), 17 the companies never shown (hunt), 18 each application's record: what the user approved and sent themselves (hunt). */
-export const EXPORT_SCHEMA_VERSION = 18;
+/** Bump when the file's shape changes; imports refuse versions they don't know. 2 added Find jobs' postings and keys (E14-9), 3 projects (PRO-13) and the job agent (E16), 4 facts (PRO-14, APP-15), 5 publications (#218), the profile photo's theme and application options (#224) and Startups (#222), 6 the line about a role's company (#257), 7 skill groups (#280), 8 certifications (#293) and volunteering (#294), 9 resume section order (#297), custom sections (#298) and what sent applications were sent with (#299), and the board's order (public issue 60), 10 the tailored resume's score (#370), 11 the job agent's recurring searches and which found each candidate (public PR 61), 12 the positions library and the portals (E22, E23), 13 several profiles (E24-1), 14 the gaps the user doesn't have (E30-5), 15 interview rounds, offers and drafted messages (E30-6, E30-7, E30-8), 16 the job agent's coverage per candidate and why it skipped one (E32-2, E32-5), 17 the companies never shown (hunt), 18 each application's record: what the user approved and sent themselves (hunt), 19 the saved answers for forms and postings' closing dates (hunt). */
+export const EXPORT_SCHEMA_VERSION = 19;
 /** The versions imports can read. */
-export const EXPORT_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+export const EXPORT_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
 /** The setting that holds the encrypted API key, which only this server can read. */
 const API_KEY_SETTING = "apiKeyEnc";
@@ -193,6 +193,9 @@ const profileRow = z.object({
 });
 /** A fact for the AI (PRO-14, APP-15), the profile's or an application's. */
 const fact = z.object({ id: text, text, sort: int, createdAt: date, updatedAt: date });
+
+/** hunt: an answer kept for application forms (src/lib/answers.ts). */
+const answer = z.object({ id: text, question: text, answer: text, sort: int, createdAt: date, updatedAt: date });
 const theme = z.object({
   id: text,
   name: text,
@@ -358,6 +361,8 @@ const agentCandidate = z.object({
   remote: z.boolean().nullable(),
   salary: text,
   postedAt: optionalDate,
+  /** hunt: the day it closes; absent before version 19. */
+  closesAt: optionalDate.optional(),
   url: text,
   via: text,
   description: text,
@@ -427,6 +432,8 @@ const posting = z.object({
   remote: z.boolean().nullable(),
   salary: text,
   postedAt: optionalDate,
+  /** hunt: the day it closes; absent before version 19. */
+  closesAt: optionalDate.optional(),
   url: text,
   via: text,
   description: text,
@@ -467,7 +474,7 @@ const postingSearch = z.object({
 /** An export file as read back (E10-6). */
 export const exportSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
-  schemaVersion: z.literal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]),
+  schemaVersion: z.literal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]),
   appVersion: text,
   exportedAt: date,
   /** From version 13 (E24-1): every profile; the rows below say whose they are. Before, one profile, made from the headline, summary and Base resume settings. */
@@ -490,6 +497,8 @@ export const exportSchema = z.object({
     references: z.array(reference),
     /** Absent in files before version 4. */
     facts: z.array(fact).default([]),
+    /** hunt: the saved answers for forms; absent in files before version 19. */
+    answers: z.array(answer).default([]),
   }),
   themes: z.array(theme),
   settings: z.array(keyValue),
@@ -603,6 +612,7 @@ export async function buildExport(
       tx.startupBlock.findMany({ orderBy: { createdAt: "asc" } }),
     ]);
     const installedPortals = await tx.installedPortal.findMany({ orderBy: { installedAt: "asc" } });
+    const answers = await tx.answer.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "asc" }] });
     const blockedCompanies = await tx.blockedCompany.findMany({ select: { companyKey: true, name: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { companyKey: "asc" }] });
     // Without their secrets, their failures or whether they're paused: those belong to this install.
     const notificationChannels = await tx.notificationChannel.findMany({
@@ -652,6 +662,7 @@ export async function buildExport(
         publications,
         references,
         facts,
+        answers,
       },
       themes,
       settings: settings.filter((setting) => setting.key !== "agentQuery" && !SECRET_SETTINGS.includes(setting.key) && !INSTALL_SETTINGS.includes(setting.key)),

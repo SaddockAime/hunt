@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
+import { DEFAULT_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
 
 import { addDocumentLanguage, updateSettings } from "./actions";
 import { DocumentsSection, type DocumentSettings } from "./documents-section";
@@ -14,6 +15,7 @@ vi.mock("./actions", () => ({
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 
 const initial: DocumentSettings = {
+  followUpTemplate: null,
   documentsToWrite: "both",
   paper: "A4",
   dateFormat: "DAY_MONTH_YEAR",
@@ -30,6 +32,35 @@ beforeEach(() => {
   vi.mocked(updateSettings).mockClear();
   vi.mocked(addDocumentLanguage).mockClear();
   vi.mocked(toast).mockClear();
+});
+
+describe("the follow-up message (hunt)", () => {
+  it("starts from the default, names its blanks, and saves the user's own as it's typed", async () => {
+    const user = userEvent.setup();
+    open();
+    const box = screen.getByLabelText("Follow-up message");
+    expect(box).toHaveValue(DEFAULT_FOLLOW_UP_TEMPLATE);
+    expect(box).toHaveAccessibleDescription(/fills in the blanks and shows you the draft; you send it yourself.*\{company\}, \{role\}, \{name\}, \{date\}/);
+    expect(screen.queryByRole("button", { name: "Back to the default" })).not.toBeInTheDocument();
+
+    await user.clear(box);
+    await user.type(box, "Any news on {{role}?");
+    await user.tab();
+    expect(updateSettings).toHaveBeenLastCalledWith({ followUpTemplate: "Any news on {role}?" });
+
+    // The default isn't kept as the user's own.
+    await user.click(screen.getByRole("button", { name: "Back to the default" }));
+    expect(box).toHaveValue(DEFAULT_FOLLOW_UP_TEMPLATE);
+    await user.click(box);
+    await user.tab();
+    expect(updateSettings).toHaveBeenLastCalledWith({ followUpTemplate: null });
+  });
+
+  it("shows the user's own template when there is one", () => {
+    render(<DocumentsSection initial={{ ...initial, followUpTemplate: "Hello {name}" }} preview={preview} />);
+    expect(screen.getByLabelText("Follow-up message")).toHaveValue("Hello {name}");
+    expect(screen.getByRole("button", { name: "Back to the default" })).toBeInTheDocument();
+  });
 });
 
 describe("Documents settings (E10-3)", () => {

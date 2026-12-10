@@ -42,6 +42,7 @@ function foundFromCandidate(candidate: AgentCandidate): FoundPosting {
     remote: candidate.remote,
     salary: candidate.salary,
     postedAt: candidate.postedAt?.toISOString() ?? null,
+    ...(candidate.closesAt ? { closesAt: candidate.closesAt.toISOString().slice(0, 10) } : {}),
     url: candidate.url,
     via: candidate.via,
     description: candidate.description,
@@ -220,7 +221,7 @@ export async function approveCandidate(candidateId: string): Promise<string> {
 /** What a dismissed candidate had, for Undo on the toast. */
 export type DismissedCandidate = Pick<
   AgentCandidate,
-  "id" | "place" | "remote" | "salary" | "postedAt" | "url" | "via" | "description" | "complete" | "reasons" | "redFlags"
+  "id" | "place" | "remote" | "salary" | "postedAt" | "closesAt" | "url" | "via" | "description" | "complete" | "reasons" | "redFlags"
 >;
 
 /**
@@ -248,8 +249,8 @@ export async function dismissCandidate(candidateId: string): Promise<{ undo: Dis
     await tx.agentCandidate.update({ where: { id: candidateId }, data: { status: AgentCandidateStatus.DISMISSED, ...DISMISSED_TRIM } });
     await tx.agentCandidateSearch.deleteMany({ where: { candidateId } });
   });
-  const { id, place, remote, salary, postedAt, url, via, description, complete, reasons, redFlags } = candidate;
-  return { undo: hadDraft ? null : { id, place, remote, salary, postedAt, url, via, description, complete, reasons, redFlags } };
+  const { id, place, remote, salary, postedAt, closesAt, url, via, description, complete, reasons, redFlags } = candidate;
+  return { undo: hadDraft ? null : { id, place, remote, salary, postedAt, closesAt, url, via, description, complete, reasons, redFlags } };
 }
 
 /** Undo on a dismissed posting's toast: back in the queue as it was, and out of Find jobs' Dismissed. */

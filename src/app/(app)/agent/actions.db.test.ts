@@ -41,7 +41,7 @@ vi.mock("@/lib/job-search/config", () => ({
 }));
 
 const prisma = () => db.client!;
-const candidate = (data: { status?: "SCORED" | "DRAFTED" | "DRAFTING"; applicationId?: string } = {}) =>
+const candidate = (data: { status?: "SCORED" | "DRAFTED" | "DRAFTING"; applicationId?: string; closesAt?: Date } = {}) =>
   prisma().agentCandidate.create({
     data: { source: "JSEARCH", externalId: `job-${Math.random()}`, dedupeKey: `key-${Math.random()}`, title: "Data Scientist", company: "Ledgerly", url: "https://jobs.example/1", score: 88, reasons: ["Python"], ...data },
   });
@@ -136,6 +136,17 @@ describe("the drafts' actions (E16-5)", () => {
     expect(JSON.stringify(application.documents.find((document) => document.kind === "COVER_LETTER")?.units)).toContain("I'd like to be your Data Scientist.");
     // Asked again, it answers with the same draft.
     expect(await prepareAgentDraft({ candidateId: scored.id })).toEqual({ ok: true, data: { jobId: null, applicationId } });
+  });
+
+  it("gives a draft made without AI the day its posting closes, as the source said it (hunt)", async () => {
+    setup.ai = false;
+    await seedBuiltIns(prisma());
+    const closing = await candidate({ closesAt: new Date("2027-02-03T00:00:00Z") });
+    const result = await prepareAgentDraft({ candidateId: closing.id });
+    const { applicationId } = (result as { data: { applicationId: string } }).data;
+    const application = await prisma().application.findUniqueOrThrow({ where: { id: applicationId } });
+    expect(application.deadline).toEqual(new Date("2027-02-03T00:00:00Z"));
+    expect(application.postingText).toContain("Apply by 2027-02-03");
   });
 
   it("approves a draft into Applications, saying nothing was sent", async () => {

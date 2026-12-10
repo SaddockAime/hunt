@@ -11,6 +11,7 @@ import { credentialsFor, enabledPortals, loadJobSearchConfig, type JobSearchConf
 import { countryName } from "@/lib/job-search/countries";
 import { remoteElsewhere } from "@/lib/job-search/where";
 import { JobSearchError } from "@/lib/job-search/errors";
+import { daysLeft } from "@/lib/closing-date";
 import { isStale, postingKey, type FoundPosting, type JobSource, type SearchPortal } from "@/lib/job-search/search";
 import { sourceCovers, sourceInfo } from "@/lib/job-search/sources";
 import { startJob, type JobContext } from "@/lib/jobs/runner";
@@ -245,13 +246,13 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
     }
     // What the user already had in Positions waits under Skipped (E32-5), saying why.
     await skipKnown(pages.flat());
-    const ordered = roundRobinPostings(freshPages, searches.map((search) => search.query));
+    const ordered = roundRobinPostings(freshPages, searches.map((search) => search.query), now);
     // Each posting is scored with the profile of the first search that found it (E24-6), or every profile (E25-5).
     const profiles = new Map<string, string | null | "all">();
     freshPages.forEach((page, index) => {
       for (const posting of page) if (!profiles.has(postingKey(posting))) profiles.set(postingKey(posting), searches[index].allProfiles ? "all" : searches[index].profileId);
     });
-    const result = await evaluateAgentPostings(ordered, context, settings, (posting) => profiles.get(postingKey(posting)) ?? null);
+    const result = await evaluateAgentPostings(ordered, context, settings, (posting) => profiles.get(postingKey(posting)) ?? null, now);
     result.found = pages.reduce((sum, page) => sum + page.length, 0);
     result.skipped = result.found - result.fresh;
     if (!result.fresh && result.found) result.message = "No new postings this time.";
@@ -332,14 +333,32 @@ export function isLocalTo(posting: Pick<FoundPosting, "place">, query: { place: 
   return words.some((word) => place.includes(` ${word} `));
 }
 
-/** In the searched place first, then open to anyone, then remote ones that seem to hire only in another country; each of those posted long ago after the rest (hunt). */
-const rank = (posting: FoundPosting, query: { place: string; country: string } | undefined, now = new Date()) =>
-  (isLocalTo(posting, query) ? 0 : remoteElsewhere(posting, query?.country ?? "") ? 2 : 1) + (isStale(posting.postedAt, now) ? 3 : 0);
+/**
+ * In the searched place first, then open to anyone, then remote ones that seem to hire only in another country; each of those
+ * posted long ago after the rest (hunt), unless it says it's still open.
+ */
+const rank = (posting: FoundPosting, query: { place: string; country: string } | undefined, left: number | null, now: Date) =>
+  (isLocalTo(posting, query) ? 0 : remoteElsewhere(posting, query?.country ?? "") ? 2 : 1) + (isStale(posting.postedAt, now) && (left === null || left < 0) ? 3 : 0);
 
-/** Within each search, postings in its place first (hunt), then newest first; cycle searches, skipping shared identities. */
-export function roundRobinPostings(pages: readonly (readonly FoundPosting[])[], queries: readonly ({ place: string; country: string } | undefined)[] = []): FoundPosting[] {
+/** hunt: a posting closing within this many days is scored before the others like it, while there's still time to apply. */
+const CLOSING_FIRST_DAYS = 7;
+
+/** Within each search, postings in its place first (hunt), then those about to close, soonest first, then newest first; cycle searches, skipping shared identities. */
+export function roundRobinPostings(
+  pages: readonly (readonly FoundPosting[])[],
+  queries: readonly ({ place: string; country: string } | undefined)[] = [],
+  now = new Date(),
+): FoundPosting[] {
+  const left = new Map(pages.flat().map((posting) => [posting, daysLeft(posting, now)]));
+  // Closing soon: how many days are left. Anything else, closed ones too, comes after.
+  const closing = (posting: FoundPosting) => {
+    const days = left.get(posting) ?? null;
+    return days !== null && days >= 0 && days <= CLOSING_FIRST_DAYS ? days : CLOSING_FIRST_DAYS + 1;
+  };
   const queues = pages.map((page, index) =>
-    page.toSorted((a, b) => rank(a, queries[index]) - rank(b, queries[index]) || newestFirst(a, b)),
+    page.toSorted(
+      (a, b) => rank(a, queries[index], left.get(a) ?? null, now) - rank(b, queries[index], left.get(b) ?? null, now) || closing(a) - closing(b) || newestFirst(a, b),
+    ),
   );
   const seen = new Set<string>();
   const ordered: FoundPosting[] = [];
@@ -371,6 +390,8 @@ async function evaluateAgentPostings(
   settings: SettingsData,
   /** The profile a posting is scored with (E24-6): its search's, "all" for every profile (E25-5); the first when none is given. */
   profileOf: (posting: FoundPosting) => string | null | "all" = () => null,
+  /** Today, for telling which postings have closed. */
+  now = new Date(),
 ): Promise<AgentScanResult> {
   const unseen = await newPostings(postings);
   // hunt: nothing from a blocked company is scored, and neither is a posting that asks for money, bank details or a code.
@@ -378,9 +399,12 @@ async function evaluateAgentPostings(
   const blockedKeys = await blockedCompanyKeys();
   const unwanted = unseen.filter((posting) => blockedKeys.has(companyKey(posting.company)));
   const scams = unseen.filter((posting) => !unwanted.includes(posting) && checkPosting(posting).verdict === "scam");
+  // Nor is one whose closing day has passed: there's nothing left to apply to.
+  const closed = unseen.filter((posting) => !unwanted.includes(posting) && !scams.includes(posting) && (daysLeft(posting, now) ?? 0) < 0);
   if (unwanted.length > 0) await skipCandidates(unwanted, "blocked");
   if (scams.length > 0) await skipCandidates(scams, "scam");
-  const left = new Set([...unwanted, ...scams]);
+  if (closed.length > 0) await skipCandidates(closed, "closed");
+  const left = new Set([...unwanted, ...scams, ...closed]);
   const fresh = left.size > 0 ? unseen.filter((posting) => !left.has(posting)) : unseen;
   const counts = { found: postings.length, fresh: fresh.length, skipped: postings.length - fresh.length, drafted: 0 };
   // The queue's cut-off (E32-2).

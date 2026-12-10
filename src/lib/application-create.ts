@@ -5,6 +5,7 @@ import { ActionError } from "@/lib/action";
 import { summaryText, tailoringSummary } from "@/lib/ai/tailoring-summary";
 import { profileUnits } from "@/lib/ai/tasks/tailor-resume";
 import { calendarDay } from "@/lib/application-documents";
+import { closingDateInText } from "@/lib/closing-date";
 import { SIGN_OFF_UNIT, type Extracted, type Match } from "@/lib/application-data";
 import { documentLabels } from "@/lib/document-labels";
 import { documentLanguage } from "@/lib/document-language";
@@ -25,6 +26,17 @@ import { TONES } from "@/lib/tones";
 // application and the job agent (E16-5): the Draft application, its resume
 // and cover letter in the base theme, and the opening chat message, in one
 // transaction. Nothing is trimmed to a page limit any more (#234).
+
+/**
+ * hunt: the day to apply by. What the user or the AI said, else the closing
+ * day the posting's own text gives (src/lib/closing-date.ts), so an
+ * application made without AI has one too. It can be changed on the
+ * application.
+ */
+function deadlineOf(said: string, posting: string): Date | null {
+  const day = said || closingDateInText(posting);
+  return day ? new Date(`${day}T00:00:00Z`) : null;
+}
 
 export type ApplicationDetails = {
   title: string;
@@ -137,7 +149,7 @@ export async function createApplicationFromDocuments({ reading, documents, match
         location: details.location,
         mode: details.mode,
         salary: details.salary,
-        deadline: details.deadline ? new Date(`${details.deadline}T00:00:00Z`) : null,
+        deadline: deadlineOf(details.deadline, reading.posting),
         postingUrl,
         postingText: reading.posting,
         extracted,
@@ -252,7 +264,7 @@ export async function createDraftApplication(input: DraftApplicationInput): Prom
         location: details.location,
         mode: details.mode,
         salary: details.salary,
-        deadline: details.deadline ? new Date(`${details.deadline}T00:00:00Z`) : null,
+        deadline: deadlineOf(details.deadline, reading.posting),
         postingUrl: input.postingUrl,
         postingText: reading.posting,
         extracted: reading.extracted,
@@ -382,6 +394,7 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
         title: [input.role, input.company].filter(Boolean).join(" · ") || "Untitled application",
         company: input.company,
         role: input.role,
+        deadline: deadlineOf("", input.posting),
         postingUrl: input.postingUrl,
         postingText: input.posting,
         tone: "FORMAL",

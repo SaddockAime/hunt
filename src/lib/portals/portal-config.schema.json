@@ -706,6 +706,9 @@
             "postedAt": {
               "$ref": "#/$defs/__schema0"
             },
+            "closesAt": {
+              "$ref": "#/$defs/__schema0"
+            },
             "url": {
               "$ref": "#/$defs/__schema0"
             },

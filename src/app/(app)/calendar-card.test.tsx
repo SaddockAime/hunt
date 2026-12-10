@@ -56,6 +56,19 @@ describe("the dashboard's calendar (E15-6)", () => {
     expect(screen.getByText("In your time zone (Europe/Berlin).")).toBeInTheDocument();
   });
 
+  it("marks the days a draft has to be sent by, and lists them as all-day rows that open the application (hunt)", () => {
+    const deadline: CalendarItem = { id: "deadline-lg", title: "Apply by · Backend Engineer · Ledgerly", kind: "deadline", href: "/applications/lg", external: false, allDay: true, startDay: "2026-10-22", endDay: "2026-10-23" };
+    const second: CalendarItem = { ...deadline, id: "deadline-nw", title: "Apply by · Designer · Northwind", href: "/applications/nw2" };
+    render(<CalendarCard {...props} items={[...items, deadline, second]} />);
+    const month = screen.getByRole("group", { name: "October 2026" });
+    const day = within(month).getByRole("button", { name: "Thursday 22 October, 2 closing dates" });
+    // The same dark mark as an interview's: a day that needs something done.
+    expect(day.querySelector(".bg-primary")).not.toBeNull();
+    const row = screen.getByRole("link", { name: /Apply by · Backend Engineer · Ledgerly/ });
+    expect(row).toHaveAttribute("href", "/applications/lg");
+    expect(row).toHaveTextContent("All day");
+  });
+
   it("lists the week from today: interviews open their application, events Google Calendar", () => {
     render(<CalendarCard {...props} />);
     expect(screen.getByRole("heading", { level: 3, name: "Next 7 days" })).toBeInTheDocument();

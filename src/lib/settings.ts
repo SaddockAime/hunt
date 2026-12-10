@@ -1,3 +1,4 @@
+import { MAX_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
 import { z } from "zod";
 
 import { AiProvider, Creativity, DateFormat, PaperSize, Tone } from "@/generated/prisma/enums";
@@ -164,6 +165,8 @@ const settingsSchema = z.object({
   docLanguage: z.string().nullable().catch(null),
   /** hunt: the cover letter template for applications made without AI (letter-template.ts); null for the default. */
   letterTemplate: z.string().max(10_000).nullable().catch(null),
+  /** hunt: the follow-up message for applications gone quiet, used without AI (follow-up-template.ts); null for the default. */
+  followUpTemplate: z.string().max(MAX_FOLLOW_UP_TEMPLATE).nullable().catch(null),
   /** Languages added with "Other language…", kept in the list. */
   customLanguages: stringList.catch([]),
   fileNamePattern: z.string().catch("{name} – {company} – {doc}"),

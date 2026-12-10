@@ -14,6 +14,7 @@ import {
   type SearchPortal,
   type ShownPosting,
 } from "@/lib/job-search/search";
+import { closesAtOf } from "@/lib/closing-date";
 import { companyKey, sameJob } from "@/lib/dedupe";
 import { foundFromPosting, postingStates } from "@/lib/postings";
 import { byBestFit, coverageOf, passes } from "@/lib/posting-coverage";
@@ -32,6 +33,8 @@ type Db = Prisma.TransactionClient | typeof prisma;
 const LIBRARY_PAGE = 50;
 
 function fieldsOf(found: FoundPosting) {
+  // hunt: a closing day found once stays when a later, shorter answer doesn't give one.
+  const closesAt = closesAtOf(found);
   return {
     title: found.title,
     company: found.company,
@@ -39,6 +42,7 @@ function fieldsOf(found: FoundPosting) {
     remote: found.remote,
     salary: found.salary,
     postedAt: found.postedAt ? new Date(found.postedAt) : null,
+    ...(closesAt ? { closesAt } : {}),
     url: found.url,
     via: found.via,
   };
@@ -142,13 +146,14 @@ async function sameJobAs(posting: FoundPosting, db: Db): Promise<string | null> 
  * when it was posted), unless it's dismissed.
  */
 async function fillIn(shownId: string, other: FoundPosting, now: Date, db: Db): Promise<void> {
-  const shown = await db.posting.findUnique({ where: { id: shownId }, select: { complete: true, description: true, salary: true, postedAt: true, remote: true, dismissedAt: true, removedAt: true, lastFoundAt: true } });
+  const shown = await db.posting.findUnique({ where: { id: shownId }, select: { complete: true, description: true, salary: true, postedAt: true, closesAt: true, remote: true, dismissedAt: true, removedAt: true, lastFoundAt: true } });
   if (!shown) return;
   const data: Prisma.PostingUpdateInput = shown.lastFoundAt < now ? { lastFoundAt: now } : {};
   if (!shown.dismissedAt && !shown.removedAt) {
     if (!shown.complete && (other.complete || other.description.length > shown.description.length)) Object.assign(data, { description: other.description, complete: other.complete });
     if (!shown.salary && other.salary) data.salary = other.salary;
     if (!shown.postedAt && other.postedAt) data.postedAt = new Date(other.postedAt);
+    if (!shown.closesAt) data.closesAt = closesAtOf(other) ?? undefined;
     if (shown.remote === null && other.remote !== null) data.remote = other.remote;
   }
   if (Object.keys(data).length > 0) await db.posting.update({ where: { id: shownId }, data });
@@ -288,6 +293,15 @@ async function readLibrary(filters: LibraryFilters, now: Date, db: Db): Promise<
     shown = shown
       .map((posting, index) => ({ posting, coverage: coverageFor(posting), at: -index }))
       .sort(byBestFit)
+      .map(({ posting }) => posting);
+  }
+  // hunt: soonest to close first; those already closed after them, and those that don't say last, each in the order read.
+  if (filters.sort === "closing") {
+    const today = now.toISOString().slice(0, 10);
+    const rank = (posting: ShownPosting) => (!posting.closesAt ? 2 : posting.closesAt < today ? 1 : 0);
+    shown = shown
+      .map((posting, index) => ({ posting, index }))
+      .sort((a, b) => rank(a.posting) - rank(b.posting) || (rank(a.posting) === 0 ? a.posting.closesAt!.localeCompare(b.posting.closesAt!) : 0) || a.index - b.index)
       .map(({ posting }) => posting);
   }
   return shown;

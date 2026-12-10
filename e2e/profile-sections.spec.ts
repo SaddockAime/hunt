@@ -25,7 +25,8 @@ const headings = async (page: Page) => {
 test("moves any section on Profile, by button and by dragging, and resumes follow", async ({ page }) => {
   await page.goto("/profile");
   expect((await rows(page))[0]).toBe("Basics");
-  expect((await rows(page)).at(-1)).toBe("Facts about me");
+  // The two that are only on the Profile page come last: the facts, then hunt's answers for forms.
+  expect((await rows(page)).slice(-2)).toEqual(["Facts about me", "Answers for forms"]);
 
   await page.goto("/resume");
   const before = await headings(page);

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
 import { LETTER_BLANKS } from "@/lib/letter-template";
 
+import { AppliedBeforeLine } from "./applied-before-line";
 import { loadLetterTemplate, makeWithoutAi } from "./actions";
 import { EmployerCheck } from "@/components/employer-check";
 import { SafetyNotice } from "@/components/safety-notice";
@@ -65,6 +66,7 @@ export function WithoutAi({
       </div>
       {safety && safety.flags.some((flag) => flag.level !== "good") && <SafetyNotice check={safety} />}
       {safety && <EmployerCheck company={company} url={from.postingUrl} description={from.posting} />}
+      <AppliedBeforeLine company={company} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Company" value={company} onChange={(event) => setCompany(event.target.value)} />
         <Input label="Role" value={role} onChange={(event) => setRole(event.target.value)} />

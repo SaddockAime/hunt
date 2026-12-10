@@ -57,6 +57,12 @@ describe("draftReplyJob", () => {
     expect(await prisma().emailMessage.findUniqueOrThrow({ where: { id: "e1" } })).toMatchObject({ replyDraft: expect.stringContaining("Hi Anna,"), draftedWith: "draft-reply@3" });
   });
 
+  it("gives the saved answers along, so salary and notice aren't left blank (hunt)", async () => {
+    await prisma().answer.create({ data: { question: "Salary expectation", answer: "RWF 1,200,000 a month", sort: 0 } });
+    await draftReplyJob.run({ emailId: "e1", note: "", slots: null }, context);
+    expect(JSON.stringify((provider.current as MockProvider).calls[0])).toContain("Salary expectation: RWF 1,200,000 a month");
+  });
+
   it("offers only the times picked", async () => {
     const result = await draftReplyJob.run({ emailId: "e1", note: "shorter", slots: ["2026-10-21T12:00:00.000Z"] }, context);
     expect(result.slots).toEqual(["2026-10-21T12:00:00.000Z"]);

@@ -5,8 +5,9 @@ import type { CalendarItem } from "@/lib/calendar-view";
 import { cn } from "@/lib/cn";
 import { formatTime } from "@/lib/dates";
 
-/** An agenda row's bar (E28-5): an interview in Interview's colour, another event in a quiet line. */
-export const itemColor = (item: CalendarItem) => (item.kind === "interview" ? "var(--color-status-interview)" : "var(--color-line-strong)");
+/** An agenda row's bar (E28-5): an interview in Interview's colour, a day to apply by (hunt) in the warning colour, another event in a quiet line. */
+export const itemColor = (item: CalendarItem) =>
+  item.kind === "interview" ? "var(--color-status-interview)" : item.kind === "deadline" ? "var(--color-warning)" : "var(--color-line-strong)";
 
 /** "13:00–13:45", or "All day". */
 export const itemTime = (item: CalendarItem, timeZone: string) =>

@@ -163,6 +163,7 @@ export const restoreAgentCandidate = action(
     remote: z.boolean().nullable(),
     salary: z.string().max(500),
     postedAt: z.coerce.date().nullable(),
+    closesAt: z.coerce.date().nullable().default(null),
     // Shown as a link again: only a web address.
     url: z.string().max(4000).transform(safeLink),
     via: z.string().max(500),

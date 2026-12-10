@@ -2,6 +2,7 @@ import "server-only";
 
 import { Agent, fetch as undiciFetch } from "undici";
 
+import { closingDay } from "@/lib/closing-date";
 import { cached, remember } from "@/lib/job-search/cache";
 import { jobSearchError, JobSearchError, type ErrorInfo } from "@/lib/job-search/errors";
 import { readLimited } from "@/lib/job-search/http";
@@ -269,6 +270,8 @@ function postingOf(config: PortalConfig, item: unknown, values: TemplateValues):
   const context: ReadContext = { tables, values: { ...values, id: externalId } };
   const text = (part: keyof PostingSpec, max: number) => textOf(read(item, spec[part] as Parameters<typeof read>[1], context), max);
   const description = text("description", 100_000);
+  // hunt: the day it closes, only when the portal says.
+  const closesAt = closingDay(read(item, spec.closesAt, context));
   return {
     source: config.id,
     externalId,
@@ -278,6 +281,7 @@ function postingOf(config: PortalConfig, item: unknown, values: TemplateValues):
     remote: flag(read(item, spec.remote, context)),
     salary: salaryOf(item, spec.salary, context),
     postedAt: dateOf(read(item, spec.postedAt, context)),
+    ...(closesAt ? { closesAt } : {}),
     url: safeLink(text("url", 2000)).slice(0, 2000),
     via: text("via", 100),
     description,

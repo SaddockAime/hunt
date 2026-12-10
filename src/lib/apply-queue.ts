@@ -1,9 +1,12 @@
 import "server-only";
 
 import { AgentCandidateStatus, ApplicationStatus, DocumentKind } from "@/generated/prisma/enums";
+import type { AnswerItem } from "@/lib/answers";
+import { loadFilledAnswers } from "@/lib/answers-data";
 import { matchSchema, matchScore, unitsSchema } from "@/lib/application-data";
 import { calendarDay, readJson } from "@/lib/application-documents";
 import { applicationFlag } from "@/lib/application-flag";
+import { loadAppliedBefore, type AppliedBefore } from "@/lib/applied-before";
 import { formatShortDate } from "@/lib/dates";
 import { companyKey } from "@/lib/dedupe";
 import { documentLabels } from "@/lib/document-labels";
@@ -33,6 +36,10 @@ export type ApplyItem = {
   deadline: string | null;
   /** Closes within a week, or has passed. */
   deadlineSoon: boolean;
+  /** The day itself, "2026-11-19", to set right in the session; null without one. */
+  deadlineDay: string | null;
+  /** What was already sent to the same company, newest first. */
+  before: AppliedBefore[];
   /** The saved link to the posting, or "". */
   postingUrl: string;
   /** The posting's text, for the employer check. */
@@ -57,6 +64,8 @@ export type ApplyItem = {
 type ApplyWaiting = { candidateId: string; applicationId: string; company: string; role: string; safety: SafetyCheck | null; draftedOn: string };
 
 export type ApplyQueue = {
+  /** The saved answers for forms, the same for every draft. */
+  answers: AnswerItem[];
   ready: ApplyItem[];
   waiting: ApplyWaiting[];
   /** Approved drafts left out because they have no resume or letter yet. */
@@ -110,9 +119,11 @@ export async function loadApplyQueue(now = new Date()): Promise<ApplyQueue> {
   ]);
 
   const profileIds = [...new Set(rows.map((row) => row.profileId))];
-  const [profiles, employers] = await Promise.all([
+  const [profiles, employers, before, answers] = await Promise.all([
     Promise.all(profileIds.map(async (id) => [id, (await loadProfile(id)).basics] as const)),
     loadEmployerChecks(rows.map((row) => row.company), now),
+    loadAppliedBefore(rows.map((row) => row.company)),
+    loadFilledAnswers(),
   ]);
   const basicsOf = new Map(profiles);
 
@@ -132,6 +143,8 @@ export async function loadApplyQueue(now = new Date()): Promise<ApplyQueue> {
         location: row.location.trim(),
         deadline: flag?.text ?? null,
         deadlineSoon: flag?.soon ?? false,
+        deadlineDay: row.deadline?.toISOString().slice(0, 10) ?? null,
+        before: before.get(companyKey(row.company)) ?? [],
         postingUrl: /^https?:\/\//i.test(row.postingUrl) ? row.postingUrl : "",
         description: row.postingText,
         hasResume: row.documents.some((document) => document.kind === DocumentKind.RESUME),
@@ -146,6 +159,7 @@ export async function loadApplyQueue(now = new Date()): Promise<ApplyQueue> {
     });
 
   return {
+    answers,
     ready,
     waiting: drafts.flatMap(({ id, application }) =>
       application ? [{ candidateId: id, applicationId: application.id, company: application.company.trim(), role: roleOf(application), safety: safetyOf(application), draftedOn: formatShortDate(application.createdAt, now) }] : [],

@@ -27,6 +27,7 @@ import { TONES } from "@/lib/tones";
 import { ApplicationHeader } from "../applications/[id]/application-header";
 import { FitColumn, FitPanel, type GapActions } from "../applications/[id]/fit-column";
 
+import { AppliedBeforeLine } from "./applied-before-line";
 import type { Details } from "./new-application";
 
 const TONE_OPTIONS = Object.values(Tone).map((tone) => ({ value: tone, label: TONES[tone].label }));
@@ -279,6 +280,7 @@ export function ReviewStep({
                     </p>
                   </section>
 
+                  <AppliedBeforeLine company={details.company} />
                   {safety && <SafetyNotice check={safety} />}
                   {safety && <EmployerCheck company={details.company} url={postingUrl} description={posting} />}
 

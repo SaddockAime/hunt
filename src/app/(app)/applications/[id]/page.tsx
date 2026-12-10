@@ -5,6 +5,8 @@ import { activityTimeline } from "@/lib/activity";
 import { isAiConfigured } from "@/lib/ai/config";
 import { editsSchema, matchSchema } from "@/lib/application-data";
 import { loadRecord, pendingSuggestion, recordLines } from "@/lib/application-events";
+import { loadFilledAnswers } from "@/lib/answers-data";
+import { appliedBefore } from "@/lib/applied-before";
 import { applicationFlag, latestContact } from "@/lib/application-flag";
 import { loadApplication, loadDocuments, readJson } from "@/lib/application-documents";
 import { formatShortDate } from "@/lib/dates";
@@ -253,6 +255,15 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       initialTab={tabFrom(tab)}
       aiReady={aiReady}
       employerCheck={await loadEmployerCheck(company)}
+      applyHelp={
+        status === "DRAFT"
+          ? {
+              deadline: { day: application.deadline?.toISOString().slice(0, 10) ?? null, text: flag?.kind === "apply-by" ? flag.text : null, soon: flag?.kind === "apply-by" && flag.soon },
+              answers: await loadFilledAnswers(),
+              before: await appliedBefore(company, [application.id]),
+            }
+          : undefined
+      }
       rewriting={rewriting}
       messages={messages}
       history={history}

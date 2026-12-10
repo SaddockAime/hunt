@@ -2,7 +2,7 @@
   "format": 1,
   "id": "RELIEFWEB",
   "name": "ReliefWeb",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Jobs at NGOs, UN agencies and development organisations in every country, from ReliefWeb's official API. Strong in Rwanda and across Africa.",
   "tag": "Every country · NGO and UN jobs · free app name",
   "termsUrl": "https://reliefweb.int/terms-conditions",
@@ -337,6 +337,10 @@
       },
       "postedAt": {
         "path": "fields.date.created",
+        "as": "iso"
+      },
+      "closesAt": {
+        "path": "fields.date.closing",
         "as": "iso"
       },
       "url": {

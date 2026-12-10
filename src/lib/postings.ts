@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Posting, Prisma } from "@/generated/prisma/client";
+import { closesAtOf } from "@/lib/closing-date";
 import { breakdownOf, isOlderScore } from "@/lib/fit";
 import { bestFit, linkKey, postingKey, type FoundPosting, type PostingState, type ProfileFit } from "@/lib/job-search/search";
 import { stringsOf } from "@/lib/agent/candidates";
@@ -19,6 +20,8 @@ type PostingRef = { source: string; externalId: string };
 const whereRef = ({ source, externalId }: PostingRef) => ({ source_externalId: { source, externalId } });
 
 function fieldsOf(found: FoundPosting) {
+  // hunt: a closing day found once stays when a later, shorter answer doesn't give one.
+  const closesAt = closesAtOf(found);
   return {
     title: found.title,
     company: found.company,
@@ -26,6 +29,7 @@ function fieldsOf(found: FoundPosting) {
     remote: found.remote,
     salary: found.salary,
     postedAt: found.postedAt ? new Date(found.postedAt) : null,
+    ...(closesAt ? { closesAt } : {}),
     url: found.url,
     via: found.via,
     description: found.description,
@@ -44,6 +48,7 @@ export function foundFromPosting(posting: Posting): FoundPosting {
     remote: posting.remote,
     salary: posting.salary,
     postedAt: posting.postedAt?.toISOString() ?? null,
+    ...(posting.closesAt ? { closesAt: posting.closesAt.toISOString().slice(0, 10) } : {}),
     url: posting.url,
     via: posting.via,
     description: posting.description,

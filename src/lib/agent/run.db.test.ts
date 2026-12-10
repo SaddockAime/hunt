@@ -501,6 +501,26 @@ describe("runAgentScan (E16-3)", () => {
     expect(await prisma().agentCandidate.count({ where: { externalId: "scam" } })).toBe(1);
   });
 
+  it("never scores a posting whose closing date has passed, and scores what closes soon first (hunt)", async () => {
+    await saveSettings({ agentMaxScores: 2 });
+    fake.postings = [
+      ...page,
+      posting("closed", "Senior Product Designer", "2026-10-19T12:00:00Z", { description: "Senior Product Designer wanted. Applications closed on 1 October 2026." }),
+      // Older than the rest, but it closes in two days: scored before them.
+      posting("closing", "Senior Product Designer", "2026-10-01T00:00:00Z", { closesAt: new Date(now.getTime() + 2 * 24 * hour).toISOString().slice(0, 10) }),
+    ];
+    const scoredTitles: string[] = [];
+    fake.onScore = (title) => scoredTitles.push(title);
+    const result = await runAgentScan({ manual: true }, context(), now);
+    expect(result).toMatchObject({ found: 5, fresh: 4, scored: 2 });
+    expect(await prisma().agentCandidate.findMany({ where: { skipReason: "closed" }, select: { externalId: true, applicationId: true } })).toEqual([{ externalId: "closed", applicationId: null }]);
+    expect(await prisma().postingScore.count({ where: { externalId: "closed" } })).toBe(0);
+    expect(await prisma().postingScore.count({ where: { externalId: "closing" } })).toBe(1);
+    // Its closing day is kept with the candidate, for the queue to show.
+    const kept = await prisma().agentCandidate.findFirstOrThrow({ where: { externalId: "closing" } });
+    expect(kept.closesAt?.toISOString().slice(0, 10)).toBe(new Date(now.getTime() + 2 * 24 * hour).toISOString().slice(0, 10));
+  });
+
   it("looks up the employers of its best finds: each once, a few a run, without the AI model, and a site that fails stops nothing (hunt)", async () => {
     employers.known = ["known co"];
     const senior = (id: string, company: string) => posting(id, `Senior Product Designer ${id}`, "2026-10-19T00:00:00Z", { company });

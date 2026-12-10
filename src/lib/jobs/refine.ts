@@ -11,6 +11,7 @@ import { updateDocuments } from "@/lib/document-units";
 import { withoutPrivateParts } from "@/lib/letter-frame";
 import { prisma } from "@/lib/prisma";
 import { profileOfApplication } from "@/lib/frozen-copy";
+import { loadAnswerFacts } from "@/lib/answers-data";
 import { loadFactTexts } from "@/lib/profile-data";
 import { unitName } from "@/lib/unit-text";
 
@@ -85,7 +86,8 @@ export const refineJob = defineJob({
       // An answer changes nothing and makes no version; the notes never go along.
       const { data, promptVersion } = await answerQuestion(
         provider,
-        { question: request, history, profile, extracted: extractedOf(application), facts, posting: application.postingText },
+        // hunt: Ask knows the saved answers for forms too; Change never does, so they stay out of the documents.
+        { question: request, history, profile, extracted: extractedOf(application), facts: [...facts, ...(await loadAnswerFacts())], posting: application.postingText },
         { ...options, language: application.language || options.language, signal },
       );
       const reply = await prisma.chatMessage.create({ data: { applicationId, role: ChatRole.AI, text: data, writtenWith: promptVersion }, select: { id: true } });

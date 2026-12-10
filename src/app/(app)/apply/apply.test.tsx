@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { archiveApplication } from "@/components/application-lifecycle";
 import { changeStatus } from "@/components/change-status";
 import type { ApplyItem, ApplyQueue } from "@/lib/apply-queue";
+import { answerFormQuestions, checkPostingOpen, saveDeadline } from "@/lib/apply-actions";
 import { copyText } from "@/lib/copy-text";
 import type { Basics } from "@/lib/profile";
 
@@ -23,6 +24,11 @@ vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("@/lib/safety/actions", () => ({ checkEmployerNow: vi.fn() }));
 vi.mock("../agent/actions", () => ({ approveAgentDraft: vi.fn(async () => ({ ok: true, data: { applicationId: "agent-app" } })) }));
 vi.mock("../applications/[id]/actions", () => ({ savePostingLink: vi.fn(), setInterviewDate: vi.fn() }));
+vi.mock("@/lib/apply-actions", () => ({
+  saveDeadline: vi.fn(async ({ deadline }: { deadline: string }) => ({ ok: true, data: { deadline: deadline || null } })),
+  checkPostingOpen: vi.fn(async () => ({ ok: true, data: { state: "open" } })),
+  answerFormQuestions: vi.fn(async () => ({ ok: true, data: { answers: [{ question: "Why us?", answer: "Because I build ledgers." }] } })),
+}));
 
 const basics = { name: "Jane Doe", email: "jane@example.com", phone: "", city: "Kigali", country: "Rwanda", linkedin: "", website: "", headline: "Designer", summary: "", showAge: false } as unknown as Basics;
 
@@ -33,6 +39,8 @@ const item = (id: string, extra: Partial<ApplyItem> = {}): ApplyItem => ({
   location: "Amsterdam",
   deadline: "Apply by Thu 15 Oct · 18 days",
   deadlineSoon: false,
+  deadlineDay: "2026-10-15",
+  before: [],
   postingUrl: "https://ledgerly.example/jobs/1",
   description: "",
   hasResume: true,
@@ -53,6 +61,9 @@ beforeEach(() => {
   vi.mocked(archiveApplication).mockClear();
   vi.mocked(approveAgentDraft).mockClear();
   vi.mocked(copyText).mockClear();
+  vi.mocked(checkPostingOpen).mockClear();
+  vi.mocked(saveDeadline).mockClear();
+  vi.mocked(answerFormQuestions).mockClear();
   router.refresh.mockClear();
 });
 
@@ -147,8 +158,95 @@ describe("the apply session (hunt)", () => {
   });
 });
 
+describe("less typing in the apply session (hunt)", () => {
+  const answers = [
+    { id: "s", question: "Salary expectation", answer: "RWF 1,200,000 a month" },
+    { id: "n", question: "Notice period", answer: "One month" },
+  ];
+
+  it("copies a saved answer with a click, and points to the Profile page while there are none", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<ApplySession items={[item("a")]} answers={answers} onClose={vi.fn()} />);
+    const list = screen.getByRole("list", { name: "Copy a saved answer" });
+    await user.click(within(list).getByRole("button", { name: "Copy Salary expectation" }));
+    expect(copyText).toHaveBeenCalledWith("RWF 1,200,000 a month");
+    expect(within(list).getByRole("button", { name: "Salary expectation copied" })).toBeInTheDocument();
+    unmount();
+
+    render(<ApplySession items={[item("a")]} onClose={vi.fn()} />);
+    expect(screen.queryByRole("list", { name: "Copy a saved answer" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Save your answers once" })).toHaveAttribute("href", "/profile?section=answers");
+  });
+
+  it("asks the posting's page once as an application comes up, and warns when it has closed", async () => {
+    vi.mocked(checkPostingOpen).mockResolvedValueOnce({ ok: true, data: { state: "closed", why: "The posting's page is gone (the site answered 404). It has probably closed." } });
+    render(<ApplySession items={[item("a"), item("b", { postingUrl: "" })]} onClose={vi.fn()} />);
+    expect(await screen.findByText("This posting may have closed.")).toBeInTheDocument();
+    expect(screen.getByText(/the site answered 404/)).toBeInTheDocument();
+    expect(checkPostingOpen).toHaveBeenCalledTimes(1);
+    expect(checkPostingOpen).toHaveBeenCalledWith({ id: "a" });
+  });
+
+  it("says nothing when the page looks open, couldn't be checked, or there's no link to ask", async () => {
+    const user = userEvent.setup();
+    vi.mocked(checkPostingOpen).mockResolvedValueOnce({ ok: true, data: { state: "unknown", why: "The site didn't let hunt read the page." } });
+    render(<ApplySession items={[item("a"), item("b", { postingUrl: "" })]} onClose={vi.fn()} />);
+    await screen.findByText("1 of 2");
+    expect(screen.queryByText("This posting may have closed.")).not.toBeInTheDocument();
+    await user.keyboard("l");
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    expect(checkPostingOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what was already sent to the same company", () => {
+    render(<ApplySession items={[item("a", { before: [{ id: "old-1", role: "Product Designer", on: "3 Oct 2026" }, { id: "old-0", role: "Intern", on: "1 Feb 2025" }] })]} onClose={vi.fn()} />);
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("You applied to Ledgerly before: for Product Designer on 3 Oct 2026, and once before that. Make sure this isn't the same job twice.");
+    expect(within(note).getByRole("link", { name: "Product Designer" })).toHaveAttribute("href", "/applications/old-1");
+  });
+
+  it("shows the day to apply by, and lets it be set right or cleared", async () => {
+    const user = userEvent.setup();
+    render(<ApplySession items={[item("a", { deadlineSoon: true })]} onClose={vi.fn()} />);
+    const steps = screen.getByRole("region", { name: "What you need to apply" });
+    expect(within(steps).getByText("Apply by Thu 15 Oct · 18 days")).toBeInTheDocument();
+    await user.click(within(steps).getByRole("button", { name: "Change date" }));
+    const field = within(steps).getByLabelText("Apply by");
+    expect(field).toHaveValue("2026-10-15");
+    await user.clear(field);
+    await user.type(field, "2026-10-20");
+    await user.click(within(steps).getByRole("button", { name: "Save date" }));
+    expect(saveDeadline).toHaveBeenCalledWith({ id: "a", deadline: "2026-10-20" });
+    expect(await within(steps).findByText("Apply by 20 Oct 2026")).toBeInTheDocument();
+
+    await user.click(within(steps).getByRole("button", { name: "Change date" }));
+    await user.click(within(steps).getByRole("button", { name: "No closing date" }));
+    expect(saveDeadline).toHaveBeenLastCalledWith({ id: "a", deadline: "" });
+    expect(await within(steps).findByText("No closing date saved.")).toBeInTheDocument();
+    expect(within(steps).getByRole("button", { name: "Add one" })).toBeInTheDocument();
+  });
+
+  it("drafts answers to a pasted form's questions with AI, each to copy, and offers none of that without it", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<ApplySession items={[item("a")]} onClose={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /Paste its questions/ })).not.toBeInTheDocument();
+    unmount();
+
+    render(<ApplySession items={[item("a")]} aiReady onClose={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: /Paste its questions/ }));
+    await user.type(screen.getByLabelText("The form's questions"), "Why us?");
+    await user.click(screen.getByRole("button", { name: "Draft answers" }));
+    const drafts = await screen.findByRole("list", { name: "Draft answers" });
+    expect(answerFormQuestions).toHaveBeenCalledWith({ id: "a", questions: "Why us?" });
+    expect(within(drafts).getByText("Because I build ledgers.")).toBeInTheDocument();
+    await user.click(within(drafts).getByRole("button", { name: "Copy answer 1" }));
+    expect(copyText).toHaveBeenLastCalledWith("Because I build ledgers.");
+  });
+});
+
 describe("To apply (hunt)", () => {
   const queue: ApplyQueue = {
+    answers: [],
     ready: [item("a", { deadlineSoon: true, approvedOn: "3 Oct" }), item("b", { company: "Kestrel Maps", role: "Mobile Designer", deadline: null, fit: null, safety: scam })],
     waiting: [{ candidateId: "cand-1", applicationId: "agent-app", company: "Northwind", role: "Data Analyst", safety: null, draftedOn: "1 Oct" }],
     unwritten: 2,
@@ -200,7 +298,7 @@ describe("To apply (hunt)", () => {
 
   it("says where to find work when nothing waits", async () => {
     const user = userEvent.setup();
-    render(<ApplyScreen queue={{ ready: [], waiting: [], unwritten: 0 }} />);
+    render(<ApplyScreen queue={{ answers: [], ready: [], waiting: [], unwritten: 0 }} />);
     expect(screen.getByText(/Nothing is waiting to go out/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Positions" })).toHaveAttribute("href", "/jobs");
     expect(screen.queryByRole("region", { name: "Waiting for your yes" })).not.toBeInTheDocument();

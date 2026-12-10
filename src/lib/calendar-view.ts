@@ -79,11 +79,11 @@ export const dayLabel = (day: Day) => format(day, { weekday: "long", day: "numer
 /** "Mon 19 Oct", for the agenda. */
 export const shortDayLabel = (day: Day) => format(day, { weekday: "short", day: "numeric", month: "short" });
 
-/** Something on the calendar: an event from Google, or an interview. */
+/** Something on the calendar: an event from Google, an interview, or (hunt) the day a draft has to be sent by. */
 export type CalendarItem = {
   id: string;
   title: string;
-  kind: "interview" | "event";
+  kind: "interview" | "event" | "deadline";
   /** Where it opens: the application, or the event in Google Calendar. */
   href: string | null;
   external: boolean;

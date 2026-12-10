@@ -39,6 +39,8 @@ export type EventData = {
   "interview.tomorrow": { applicationId: string; title: string; company: string; time: string };
   /** Applications with no news for a while (E26-7). */
   "followup.due": { applications: { id: string; title: string; company: string; days: number }[] };
+  /** hunt: drafts whose day to apply by is close; `days` is 0 on the day itself. */
+  "deadline.soon": { applications: { id: string; title: string; company: string; days: number }[] };
   /** A new version of Dossier (E26-7). */
   "version.new": { version: string; url: string };
 };
@@ -144,6 +146,18 @@ export const EVENTS: { [N in EventName]: EventDefinition<N> } = {
       title: `${plural(data.applications.length, "application has", "applications have")} had no news for a while`,
       text: data.applications.map((application) => `${application.title}${application.company ? ` at ${application.company}` : ""}: ${plural(application.days, "day", "days")}`).join("\n"),
       path: "/applications",
+    }),
+  },
+  "deadline.soon": {
+    label: "A closing date is near",
+    hint: "Drafts you haven't sent whose closing date is within 3 days. At 18:00 in your time zone.",
+    on: false,
+    message: (data) => ({
+      title: `${plural(data.applications.length, "draft closes", "drafts close")} soon`,
+      text: data.applications
+        .map((application) => `${application.title}${application.company ? ` at ${application.company}` : ""}: ${application.days === 0 ? "today" : application.days === 1 ? "tomorrow" : `in ${application.days} days`}`)
+        .join("\n"),
+      path: "/apply",
     }),
   },
   "version.new": {

@@ -101,7 +101,7 @@ describe("importExport (E10-6)", () => {
     await prisma().agentSearch.create({ data: { id: "go-search", name: "Go", query: { keywords: "Go", place: "", country: "nl", radiusKm: 50, remoteOnly: false, postedWithin: "any" }, profileId: "backend" } });
     await prisma().startup.create({ data: { id: "go-startup", source: "HN", externalId: "go", company: "Gopher", roles: [], emails: [], links: [], reasons: [], profileId: "backend" } });
     const file = await asFile();
-    expect(file.schemaVersion).toBe(18);
+    expect(file.schemaVersion).toBe(19);
     expect(file.profiles?.map((profile) => profile.name)).toEqual(["Senior Product Designer", "Backend"]);
     await prisma().profile.deleteMany({ where: { id: "backend" } });
 
@@ -428,6 +428,41 @@ describe("importExport (E10-6)", () => {
     if (!parsed.ok) return;
     await importExport(prisma(), parsed.data);
     expect(await prisma().blockedCompany.count()).toBe(0);
+  });
+
+  it("restores the saved answers for forms and each posting's closing day, and reads older files as having none (hunt)", async () => {
+    await prisma().answer.createMany({
+      data: [
+        { id: "salary", question: "Salary expectation", answer: "RWF 1,200,000 a month", sort: 1 },
+        { id: "notice", question: "Notice period", answer: "", sort: 0 },
+      ],
+    });
+    await prisma().posting.create({ data: { id: "closing", source: "RELIEFWEB", externalId: "77", title: "Programme Officer", closesAt: new Date("2026-12-20T00:00:00Z") } });
+    await prisma().agentCandidate.create({ data: { id: "cand", source: "RELIEFWEB", externalId: "78", title: "Field Officer", dedupeKey: "k78", closesAt: new Date("2026-12-24T00:00:00Z") } });
+    const file = await asFile();
+    expect(file.profile.answers.map(({ id, question, answer, sort }) => ({ id, question, answer, sort }))).toEqual([
+      { id: "notice", question: "Notice period", answer: "", sort: 0 },
+      { id: "salary", question: "Salary expectation", answer: "RWF 1,200,000 a month", sort: 1 },
+    ]);
+
+    // What this install had is replaced by the file's.
+    await prisma().answer.create({ data: { question: "Only here", answer: "x" } });
+    await importExport(prisma(), file);
+    expect((await prisma().answer.findMany({ orderBy: { sort: "asc" }, select: { id: true } })).map((entry) => entry.id)).toEqual(["notice", "salary"]);
+    expect((await prisma().posting.findUniqueOrThrow({ where: { id: "closing" } })).closesAt).toEqual(new Date("2026-12-20T00:00:00Z"));
+    expect((await prisma().agentCandidate.findUniqueOrThrow({ where: { id: "cand" } })).closesAt).toEqual(new Date("2026-12-24T00:00:00Z"));
+
+    const older = JSON.parse(JSON.stringify(file));
+    delete older.profile.answers;
+    for (const row of [...older.postings, ...older.agentCandidates]) delete row.closesAt;
+    older.schemaVersion = 18;
+    const parsed = parseExport(JSON.stringify(older));
+    expect(parsed).toMatchObject({ ok: true, data: { profile: { answers: [] } } });
+    if (!parsed.ok) return;
+    await importExport(prisma(), parsed.data);
+    expect(await prisma().answer.count()).toBe(0);
+    expect((await prisma().posting.findUniqueOrThrow({ where: { id: "closing" } })).closesAt).toBeNull();
+    expect((await prisma().agentCandidate.findUniqueOrThrow({ where: { id: "cand" } })).closesAt).toBeNull();
   });
 
   it("restores Startups with what the user did with them, and reads files from before them as having none (#222)", async () => {

@@ -232,6 +232,19 @@ const answers: Record<string, (messages: Message[]) => unknown> = {
     ],
   }),
 
+  // hunt: a pasted form's questions, each answered from what the prompt carried (the saved answers among it).
+  form_answers: (messages) => {
+    const prompt = messages.at(-1)?.content ?? "";
+    const questions = (/<form>\n([\s\S]*?)\n<\/form>/.exec(prompt)?.[1] ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+    const saved = (topic: RegExp) => prompt.split("\n").find((line) => topic.test(line) && line.includes(": "))?.split(": ").slice(1).join(": ");
+    return {
+      answers: questions.map((question) => ({
+        question,
+        answer: /salary|pay/i.test(question) ? (saved(/Salary expectation/) ?? "[…]") : /notice|start/i.test(question) ? (saved(/Notice period/) ?? "[…]") : "Because I've built design systems for payments teams.",
+      })),
+    };
+  },
+
   message: (messages) => {
     const system = messages[0]?.content ?? "";
     return /follow-up/.test(system)

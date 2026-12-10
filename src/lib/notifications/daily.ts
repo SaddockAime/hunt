@@ -2,7 +2,9 @@ import "server-only";
 
 import { ApplicationStatus } from "@/generated/prisma/enums";
 import { dayOf } from "@/lib/calendar-view";
+import { CLOSING_SOON_DAYS } from "@/lib/closing-date";
 import { quietApplications } from "@/lib/dashboard";
+import { daysUntilCalendarDate } from "@/lib/dates";
 import { loadDashboardApplications } from "@/lib/dashboard-data";
 import { logServerError } from "@/lib/log";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
@@ -13,7 +15,7 @@ import { emit } from "./notify";
 
 // The daily notification check (E26-7, #422): once a day at 18:00 in the
 // user's time zone, like the agent's schedule, the events that come with a
-// date: an interview tomorrow, follow-ups due ("No news for N days", as the
+// date: an interview tomorrow, closing dates near (hunt), follow-ups due ("No news for N days", as the
 // dashboard counts them) and a new version of Dossier, which the server
 // checks for itself while "Check for updates daily" is on. A server that
 // starts after 18:00 runs it then; one that's off all evening skips the day.
@@ -61,6 +63,16 @@ export async function runDailyCheck(now = new Date(), { checkUpdate = () => chec
   if (quiet.length > 0) {
     await emit("followup.due", { applications: quiet.map(({ application, days }) => ({ id: application.id, title: application.role, company: application.company, days })) }, now);
   }
+
+  // hunt: drafts whose closing date is near, soonest first, in one message.
+  const closing = applications
+    .flatMap((application) => {
+      if (application.status !== ApplicationStatus.DRAFT || !application.deadline) return [];
+      const days = daysUntilCalendarDate(application.deadline, now, timeZone);
+      return days >= 0 && days <= CLOSING_SOON_DAYS ? [{ id: application.id, title: application.role, company: application.company, days }] : [];
+    })
+    .sort((a, b) => a.days - b.days);
+  if (closing.length > 0) await emit("deadline.soon", { applications: closing }, now);
 
   // A new version, once per version, while the daily update check is on.
   if (settings.updateCheck) {

@@ -342,6 +342,19 @@ model Fact {
 // ─── Themes and settings (E2-2) ──────────────────────────────────────────────
 
 /// Serifs, then sans, then mono: the order the theme builder lists them.
+/// hunt: an answer kept for application forms ("Salary expectation"), shared by every profile like the basics.
+/// Copied with a click where the user applies, and given to the AI when it drafts a message. Never on a resume.
+model Answer {
+  id        String   @id @default(cuid())
+  question  String   @default("")
+  answer    String   @default("")
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sort])
+}
+
 enum ThemeFont {
   NEWSREADER
   GARAMOND
@@ -868,6 +881,8 @@ model Posting {
   /// As the source writes it.
   salary        String        @default("")
   postedAt      DateTime?
+  /// hunt: the day applications close, from the source or read from the text (src/lib/closing-date.ts); null when neither says.
+  closesAt      DateTime?    
   /// Where to read it or apply; always http(s).
   url           String        @default("")
   /// Where the source found it, e.g. "LinkedIn".
@@ -1031,6 +1046,8 @@ model AgentCandidate {
   remote        Boolean?
   salary        String                 @default("")
   postedAt      DateTime?
+  /// hunt: the day applications close, as on Posting.
+  closesAt      DateTime?             
   /// Where to read it or apply; always http(s).
   url           String                 @default("")
   via           String                 @default("")

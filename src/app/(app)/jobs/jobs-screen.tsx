@@ -328,7 +328,7 @@ function LibraryBar({
             )}
             <FilterChip label="Covers" value={filters.covers} options={COVERS.map((value) => ({ value, label: value === "any" ? "any" : COVERS_LABELS[value].toLowerCase() }))} onChange={(value) => go({ covers: value })} />
           </FilterChips>
-          <FilterChip label="Sort" value={filters.sort} options={[{ value: "fit", label: "Best fit" }, { value: "new", label: "Newest" }]} onChange={(value) => go({ sort: value })} />
+          <FilterChip label="Sort" value={filters.sort} options={[{ value: "fit", label: "Best fit" }, { value: "new", label: "Newest" }, { value: "closing", label: "Closing soonest" }]} onChange={(value) => go({ sort: value })} />
         </div>
       </div>
       {(filters.tab === "archive" || (counts.new > 0 && filters.show !== "dismissed")) && (

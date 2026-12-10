@@ -13,6 +13,7 @@ export { classifyReply } from "./classify-reply";
 export { draftReply } from "./draft-reply";
 export { scorePosting } from "./score-posting";
 export { answerQuestion } from "./answer-question";
+export { answerForm } from "./answer-form";
 export { prepareInterview } from "./prepare-interview";
 export { writeMessage } from "./write-message";
 export { employerBrief } from "./employer-brief";

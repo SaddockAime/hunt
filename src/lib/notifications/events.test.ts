@@ -35,6 +35,20 @@ describe("the events (E26-1)", () => {
     expect(EVENTS["agent.run.finished"].hasNews!({ ...data, newCount: 0, failed: [] })).toBe(false);
   });
 
+  it("say which drafts close soon and when, with the way to send them (hunt)", () => {
+    expect(
+      EVENTS["deadline.soon"].message({
+        applications: [
+          { id: "a", title: "Designer", company: "Ledgerly", days: 0 },
+          { id: "b", title: "Researcher", company: "", days: 1 },
+          { id: "c", title: "Engineer", company: "Oaken", days: 3 },
+        ],
+      }),
+    ).toEqual({ title: "3 drafts close soon", text: "Designer at Ledgerly: today\nResearcher: tomorrow\nEngineer at Oaken: in 3 days", path: "/apply" });
+    expect(EVENTS["deadline.soon"].message({ applications: [{ id: "a", title: "Designer", company: "Ledgerly", days: 2 }] }).title).toBe("1 draft closes soon");
+    expect(EVENTS["deadline.soon"].on).toBe(false);
+  });
+
   it("say who replied about which application, never what the mail says", () => {
     expect(EVENTS["reply.arrived"].message({ applicationId: "a1", from: "Jane at Ledgerly", title: "Senior Product Designer", company: "Ledgerly" })).toEqual({
       title: "A reply from Jane at Ledgerly",

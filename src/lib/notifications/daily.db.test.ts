@@ -53,6 +53,36 @@ describe("the daily notification check (E26-7)", () => {
     expect(sent.events[1].data).toEqual({ applications: [{ id: expect.any(String), title: "Quiet", company: "Hush", days: 15 }] });
   });
 
+  it("says which drafts close within three days, soonest first, in one message (hunt)", async () => {
+    const day = (date: string) => new Date(`${date}T00:00:00Z`);
+    await prisma().application.createMany({
+      data: [
+        { id: "in-3", title: "Three", role: "Researcher", company: "Oaken", deadline: day("2026-11-19") },
+        { id: "today", title: "Today", role: "Designer", company: "Ledgerly", deadline: day("2026-11-16") },
+        { id: "tomorrow", title: "Tomorrow", role: "", company: "", deadline: day("2026-11-17") },
+        // Not said: further off, passed, sent already, archived, or without a day.
+        { id: "in-4", title: "Four", deadline: day("2026-11-20") },
+        { id: "passed", title: "Passed", deadline: day("2026-11-15") },
+        { id: "sent", title: "Sent", status: "SENT", sentAt: evening, deadline: day("2026-11-17") },
+        { id: "archived", title: "Archived", archivedAt: evening, deadline: day("2026-11-17") },
+        { id: "open-ended", title: "No day" },
+      ],
+    });
+    await runDailyCheck(evening);
+    expect(sent.events).toEqual([
+      {
+        name: "deadline.soon",
+        data: {
+          applications: [
+            { id: "today", title: "Designer", company: "Ledgerly", days: 0 },
+            { id: "tomorrow", title: "Tomorrow", company: "", days: 1 },
+            { id: "in-3", title: "Researcher", company: "Oaken", days: 3 },
+          ],
+        },
+      },
+    ]);
+  });
+
   it("announces a new version once, while the daily update check is on", async () => {
     await saveSettings({ updateCheck: true });
     const checkUpdate = vi.fn(async () => saveSettings({ latestVersion: "99.0.0", latestVersionUrl: "https://github.com/SaddockAime/hunt/releases/tag/v99.0.0" }));

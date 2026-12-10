@@ -6,12 +6,15 @@ import { useTrackSave } from "@/components/save-tracker";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { controlClassName } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
 import { DocumentKind, type DateFormat, type PaperSize, type Tone } from "@/generated/prisma/enums";
 import { DOCUMENT_LANGUAGES } from "@/lib/document-language";
+import { cn } from "@/lib/cn";
 import { FILE_NAME_TOKENS, resolveFileName } from "@/lib/file-name";
+import { DEFAULT_FOLLOW_UP_TEMPLATE, FOLLOW_UP_BLANKS, MAX_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
 import { DATE_FORMATS, DOCUMENTS_TO_WRITE, DOCUMENTS_TO_WRITE_LABELS, type DocumentsToWrite } from "@/lib/settings";
 import { PAPER_SIZES } from "@/lib/themes";
 import { TONES } from "@/lib/tones";
@@ -30,6 +33,8 @@ export type DocumentSettings = {
   fileNamePattern: string;
   includeRefs: boolean;
   documentsToWrite: DocumentsToWrite;
+  /** hunt: the follow-up message used without AI; null for the default. */
+  followUpTemplate: string | null;
 };
 
 const POSTING_LANGUAGE = "__posting";
@@ -218,6 +223,55 @@ export function DocumentsSection({
           onCheckedChange={(includeRefs) => change({ includeRefs })}
         />
       </Card>
+
+      <FollowUpTemplate initial={initial.followUpTemplate} />
     </>
+  );
+}
+
+/**
+ * hunt: the follow-up message for an application gone quiet, used when
+ * there's no AI provider: "Draft a follow-up" fills in its blanks. It saves
+ * as it's typed; the default comes back with a click.
+ */
+function FollowUpTemplate({ initial }: { initial: string | null }) {
+  const track = useTrackSave();
+  const [text, setText] = useState(initial ?? DEFAULT_FOLLOW_UP_TEMPLATE);
+  // The default isn't kept as the user's own, so a better default reaches them later.
+  const { flush } = useAutosave(text, (value) => track(updateSettings({ followUpTemplate: value.trim() && value.trim() !== DEFAULT_FOLLOW_UP_TEMPLATE ? value : null })));
+  const isDefault = text.trim() === DEFAULT_FOLLOW_UP_TEMPLATE;
+  return (
+    <Card padding="none" className="flex flex-col gap-2.5 px-7 py-[26px]">
+      <label htmlFor="follow-up-template" className="text-[15px] font-medium text-ink">
+        Follow-up message
+      </label>
+      <p id="follow-up-template-hint" className="text-meta text-muted">
+        Used when you draft a follow-up without an AI provider. hunt fills in the blanks and shows you the draft; you send it yourself. Blanks:{" "}
+        {FOLLOW_UP_BLANKS.map((blank, index) => (
+          <span key={blank}>
+            {index > 0 && ", "}
+            <code className="font-mono text-label text-ink">{`{${blank}}`}</code>
+          </span>
+        ))}{" "}
+        (the day you applied).
+      </p>
+      <textarea
+        id="follow-up-template"
+        aria-describedby="follow-up-template-hint"
+        rows={9}
+        maxLength={MAX_FOLLOW_UP_TEMPLATE}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={flush}
+        className={cn(controlClassName, "min-h-[200px] px-3 py-[9px] leading-[1.5]")}
+      />
+      {!isDefault && (
+        <div>
+          <Button variant="text" size="sm" onClick={() => setText(DEFAULT_FOLLOW_UP_TEMPLATE)}>
+            Back to the default
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }

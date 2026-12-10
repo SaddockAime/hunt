@@ -154,6 +154,8 @@ const postingSpecSchema = z.strictObject({
   remote: valueSpecSchema.optional(),
   salary: salarySchema.optional(),
   postedAt: valueSpecSchema.optional(),
+  /** hunt: the day applications close, when the portal says. */
+  closesAt: valueSpecSchema.optional(),
   url: valueSpecSchema.optional(),
   /** Where the portal got it from, e.g. "LinkedIn". */
   via: valueSpecSchema.optional(),

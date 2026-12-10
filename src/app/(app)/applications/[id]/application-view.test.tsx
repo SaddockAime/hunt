@@ -9,6 +9,7 @@ import { DEFAULT_SECTION_LAYOUT } from "@/lib/resume-sections";
 import { BUILT_IN_THEMES } from "@/lib/themes";
 
 import { retry } from "@/lib/jobs/actions";
+import { checkPostingOpen, draftFollowUpFromTemplate } from "@/lib/apply-actions";
 import { removeLogged } from "@/lib/journey-actions";
 import type { JobView } from "@/lib/jobs/runner";
 
@@ -106,6 +107,12 @@ function report(job: Partial<JobView>) {
 }
 vi.mock("@/components/change-status", () => ({ changeStatus: vi.fn() }));
 vi.mock("@/lib/journey-actions", () => ({ removeLogged: vi.fn(async () => ({ ok: true, data: null })), logReply: vi.fn(), logFollowUp: vi.fn(), readPastedReply: vi.fn() }));
+vi.mock("@/lib/apply-actions", () => ({
+  draftFollowUpFromTemplate: vi.fn(async () => ({ ok: true, data: { kind: "follow-up", to: "", subject: "Following up", body: "Dear hiring team,", writtenWith: "hunt-follow-up-template@1", at: "2026-11-16T09:00:00.000Z" } })),
+  saveDeadline: vi.fn(async ({ deadline }: { deadline: string }) => ({ ok: true, data: { deadline: deadline || null } })),
+  checkPostingOpen: vi.fn(async () => ({ ok: true, data: null })),
+  answerFormQuestions: vi.fn(),
+}));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 
 const theme = (id: string) => BUILT_IN_THEMES.find((entry) => entry.id === id)!;
@@ -1472,6 +1479,58 @@ describe("a follow-up (E30-8)", () => {
     render(<ApplicationView {...props} application={{ ...props.application, status: "SENT" }} flag={quiet} start="follow-up" />);
     await waitFor(() => expect(startWritingMessage).toHaveBeenCalledWith({ id: "app-1", kind: "follow-up" }));
     expect(screen.getByRole("tab", { name: /^Email/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("fills in the user's template when there's no AI provider, instead of asking for one (hunt)", async () => {
+    vi.mocked(draftFollowUpFromTemplate).mockClear();
+    vi.mocked(toast).mockClear();
+    router.refresh.mockClear();
+    const user = userEvent.setup();
+    render(<ApplicationView {...props} aiReady={false} application={{ ...props.application, status: "SENT" }} flag={quiet} />);
+    await user.click(screen.getByRole("button", { name: "Draft a follow-up" }));
+    expect(draftFollowUpFromTemplate).toHaveBeenCalledWith({ id: "app-1" });
+    expect(startWritingMessage).not.toHaveBeenCalled();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Drafted from your template. Read it through before it goes."));
+    expect(router.refresh).toHaveBeenCalled();
+    expect(screen.getByRole("tab", { name: /^Email/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("does the same when a Follow up button elsewhere opened the page, and says why when it can't (hunt)", async () => {
+    vi.mocked(draftFollowUpFromTemplate).mockClear();
+    vi.mocked(toast).mockClear();
+    vi.mocked(draftFollowUpFromTemplate).mockResolvedValueOnce({ ok: false, error: "Mark it as sent first: a follow-up is for an application that went out." });
+    render(<ApplicationView {...props} aiReady={false} application={{ ...props.application, status: "SENT" }} flag={quiet} start="follow-up" />);
+    await waitFor(() => expect(draftFollowUpFromTemplate).toHaveBeenCalledWith({ id: "app-1" }));
+    expect(startWritingMessage).not.toHaveBeenCalled();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Mark it as sent first: a follow-up is for an application that went out."));
+  });
+});
+
+describe("less typing in Ready to send (hunt)", () => {
+  const help = {
+    deadline: { day: "2026-10-15", text: "Apply by Thu 15 Oct · in 3 days", soon: true },
+    answers: [{ id: "s", question: "Salary expectation", answer: "RWF 1,200,000 a month" }],
+    before: [{ id: "old-1", role: "Product Designer", on: "3 Oct 2025" }],
+  };
+
+  it("shows the day to apply by, the saved answers to copy, and what was already sent to the company", async () => {
+    const user = userEvent.setup();
+    render(<ApplicationView {...props} applyHelp={help} />);
+    const panel = within(screen.getByRole("region", { name: "Ready to send" }));
+    expect(panel.getByText("Apply by Thu 15 Oct · in 3 days")).toHaveClass("text-warning");
+    expect(panel.getByRole("note")).toHaveTextContent(/You applied to .+ before: for Product Designer on 3 Oct 2025\./);
+    await user.click(panel.getByRole("button", { name: "Copy Salary expectation" }));
+    expect(copyText).toHaveBeenLastCalledWith("RWF 1,200,000 a month");
+    // On the application's own page the posting isn't asked whether it's still open: that's the apply session's.
+    expect(checkPostingOpen).not.toHaveBeenCalled();
+  });
+
+  it("offers to paste a form's questions only with an AI provider", () => {
+    const { unmount } = render(<ApplicationView {...props} applyHelp={help} />);
+    expect(screen.getByRole("button", { name: /Paste its questions/ })).toBeInTheDocument();
+    unmount();
+    render(<ApplicationView {...props} aiReady={false} applyHelp={help} />);
+    expect(screen.queryByRole("button", { name: /Paste its questions/ })).not.toBeInTheDocument();
   });
 });
 

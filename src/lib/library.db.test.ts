@@ -158,6 +158,62 @@ describe("the positions library (E22-5)", () => {
   });
 });
 
+describe("closing dates (hunt)", () => {
+  const closesAt = (id: string) => prisma().posting.findFirstOrThrow({ where: { externalId: id } }).then((row) => row.closesAt?.toISOString().slice(0, 10) ?? null);
+
+  it("keeps the source's closing day, else the one the text gives, and none when neither says", async () => {
+    const { id } = await search();
+    await keepFound(id, "JSEARCH", [
+      posting("source", { closesAt: "2026-12-01", description: "Apply by 20 November 2026." }),
+      posting("text", { description: "Send your CV. Closing date: 20 November 2026." }),
+      posting("silent"),
+    ], { now });
+    expect(await closesAt("source")).toBe("2026-12-01");
+    expect(await closesAt("text")).toBe("2026-11-20");
+    expect(await closesAt("silent")).toBeNull();
+    // Shown with each posting, in the shape search results have.
+    const shown = (await listLibrary({ ...DEFAULT_FILTERS, sort: "new" }, { now })).postings;
+    expect(Object.fromEntries(shown.map((entry) => [entry.externalId, entry.closesAt ?? null]))).toEqual({ source: "2026-12-01", text: "2026-11-20", silent: null });
+  });
+
+  it("keeps a closing day found once when a later, shorter answer doesn't give one, and takes a new one", async () => {
+    const { id } = await search();
+    await keepFound(id, "JSEARCH", [posting("a", { description: "Deadline: 20 November 2026." })], { now });
+    await keepFound(id, "JSEARCH", [posting("a", { description: "The start…", complete: false })], { now: new Date("2026-11-16T10:00:00Z") });
+    expect(await closesAt("a")).toBe("2026-11-20");
+    await keepFound(id, "JSEARCH", [posting("a", { closesAt: "2026-11-27" })], { now: new Date("2026-11-17T10:00:00Z") });
+    expect(await closesAt("a")).toBe("2026-11-27");
+  });
+
+  it("gives the posting that shows the closing day of the same job found on another portal", async () => {
+    const { id } = await search();
+    await keepFound(id, "JSEARCH", [posting("a", { title: "Senior Designer", url: "https://northwind.example/careers/7" })], { now });
+    await keepFound(id, "ADZUNA", [posting("b", { source: "ADZUNA", title: "Senior Designer", url: "https://northwind.example/careers/7", closesAt: "2026-12-05" })], { now });
+    expect(await closesAt("a")).toBe("2026-12-05");
+  });
+
+  it("sorts by what closes soonest: open ones first, then those already closed, then those that don't say", async () => {
+    const { id } = await search();
+    await keepFound(id, "JSEARCH", [
+      posting("silent"),
+      posting("december", { closesAt: "2026-12-10" }),
+      posting("closed", { closesAt: "2026-11-01" }),
+      posting("today", { closesAt: "2026-11-15" }),
+      posting("next-week", { closesAt: "2026-11-22" }),
+    ], { now });
+    expect(ids((await listLibrary({ ...DEFAULT_FILTERS, sort: "closing" }, { now })).postings)).toEqual(["today", "next-week", "december", "closed", "silent"]);
+    expect(libraryFromParams({ sort: "closing" }).sort).toBe("closing");
+    expect(libraryFromParams({ sort: "soonest" }).sort).toBe("fit");
+  });
+
+  it("is kept with a saved posting too", async () => {
+    await savePosting(posting("saved", { description: "Applications close on 3 December 2026." }));
+    expect(await closesAt("saved")).toBe("2026-12-03");
+    await savePosting(posting("saved", { description: "Shorter." }));
+    expect(await closesAt("saved")).toBe("2026-12-03");
+  });
+});
+
 describe("the same job on several portals (E22-6)", () => {
   const job = (source: string, id: string, extra: Partial<FoundPosting> = {}) =>
     posting(id, { source, company: "Northwind GmbH", title: "Product Designer (m/w/d)", place: "10115 Berlin", url: `https://${source.toLowerCase()}.example/${id}`, ...extra });

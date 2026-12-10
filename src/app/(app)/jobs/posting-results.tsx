@@ -24,6 +24,7 @@ import { companyKey, isBoardLink } from "@/lib/dedupe";
 import type { JobView } from "@/lib/jobs/runner";
 import { neverShowCompany } from "@/lib/safety/actions";
 import { checkPosting, type SafetyVerdict } from "@/lib/safety/rules";
+import { closing } from "@/lib/closing-date";
 import { postedAgo, postingKey, type FoundPosting, type LibraryFilters, type PostingState, type ProfileFit, type ShownPosting } from "@/lib/job-search/search";
 import { portalNames, postingPage, sourceInfo } from "@/lib/job-search/sources";
 
@@ -500,6 +501,8 @@ function PostingList({
               tag={<StateBadges state={posting.state} now={now} verdict={verdicts.get(key) ?? "clear"} />}
               sub={[posting.company, whereLine(posting, home)].filter(Boolean).join(" · ")}
               meta={[
+                // hunt: when it stops taking applications, where the source or the text says.
+                closingText(posting.closesAt, now),
                 postedAgo(posting.postedAt, now),
                 // Where it was listed: every portal that found it, else the board its portal found it on.
                 posting.state.foundOn.length > 1 ? portalNames(posting.state.foundOn.map((entry) => entry.portal)) : posting.via || portalNames([posting.source]),
@@ -521,6 +524,13 @@ function PostingList({
       })}
     </ul>
   );
+}
+
+/** "Closes in 3 days" for a posting's closing day, or "" when it doesn't say; `bare` leaves the verb to a label: "in 3 days". */
+function closingText(closesAt: string | null | undefined, now: Date, bare = false): string {
+  if (!closesAt) return "";
+  const { text } = closing(new Date(`${closesAt}T00:00:00Z`), now);
+  return bare ? text.replace(/^Closes /, "").replace(/^Closed /, "closed ") : text;
 }
 
 function StateBadges({ state, now, verdict }: { state: PostingState; now: Date; verdict: SafetyVerdict }) {
@@ -623,6 +633,7 @@ function PostingDetail({
   // Only what the portal gave (U2): nothing is read into the posting for these.
   const facts = [
     { label: "Posted", value: ago },
+    { label: "Closes", value: closingText(posting.closesAt, now, true) },
     { label: "Where", value: posting.remote === false ? [shortPlace(posting.place, home), "On-site or hybrid"].filter(Boolean).join(" · ") : whereLine(posting, home) },
     { label: "Salary", value: posting.salary },
     { label: "Via", value: posting.via },

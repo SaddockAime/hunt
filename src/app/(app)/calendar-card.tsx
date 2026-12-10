@@ -115,7 +115,9 @@ export function CalendarCard({
           {days.map((day) => {
             const list = itemsOnDay(items, day, timeZone);
             const interviews = list.filter((item) => item.kind === "interview").length;
-            const others = list.length - interviews;
+            // hunt: the days drafts have to be sent by.
+            const deadlines = list.filter((item) => item.kind === "deadline").length;
+            const others = list.length - interviews - deadlines;
             const isPicked = day === picked;
             return (
               <button
@@ -125,7 +127,14 @@ export function CalendarCard({
                 tabIndex={day === (days.includes(picked) ? picked : startOfMonth(month)) ? 0 : -1}
                 aria-pressed={isPicked}
                 aria-current={day === today ? "date" : undefined}
-                aria-label={[dayLabel(day), interviews > 0 && plural(interviews, "interview", "interviews"), others > 0 && plural(others, "event", "events")].filter(Boolean).join(", ")}
+                aria-label={[
+                  dayLabel(day),
+                  interviews > 0 && plural(interviews, "interview", "interviews"),
+                  deadlines > 0 && plural(deadlines, "closing date", "closing dates"),
+                  others > 0 && plural(others, "event", "events"),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
                 onClick={() => pick(day)}
                 className="flex flex-col items-center gap-0.5 rounded-control py-1 hover:bg-hover"
               >
@@ -138,9 +147,9 @@ export function CalendarCard({
                 >
                   {Number(day.slice(8))}
                 </span>
-                {/* One 4px mark when something's on (E28-5), dark for an interview; the label says it in words. */}
+                {/* One 4px mark when something's on (E28-5), dark for an interview or a closing date; the label says it in words. */}
                 <span aria-hidden="true" className="flex h-1">
-                  {list.length > 0 && <span className={cn("size-1 rounded-full", interviews > 0 ? "bg-primary" : "bg-faint")} />}
+                  {list.length > 0 && <span className={cn("size-1 rounded-full", interviews > 0 || deadlines > 0 ? "bg-primary" : "bg-faint")} />}
                 </span>
               </button>
             );

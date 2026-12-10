@@ -5,6 +5,8 @@ import { isAiConfigured } from "@/lib/ai/config";
 import { formatDateTime } from "@/lib/dates";
 import { companyKey } from "@/lib/dedupe";
 import { loadJobSearchConfig } from "@/lib/job-search/config";
+import { appliedBeforeLine, loadAppliedBefore } from "@/lib/applied-before";
+import { closing } from "@/lib/closing-date";
 import { postedAgo } from "@/lib/job-search/search";
 import { sourceInfo } from "@/lib/job-search/sources";
 import { prisma } from "@/lib/prisma";
@@ -57,6 +59,8 @@ export type AgentCandidateView = {
   safety: SafetyCheck;
   /** hunt: what "Check this employer" found for its company in the last month, if it was looked up (safety/employer.ts). */
   employer: EmployerFindings | null;
+  /** hunt: "You applied to Ledgerly for Backend Engineer on 3 Oct 2026", when something was already sent to its company; "" otherwise. */
+  appliedBefore: string;
   /** Under Skipped (E32-5): why it was left out. */
   why?: string;
 };
@@ -142,6 +146,8 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
 
   const setupProblem = await agentSetupProblem();
   const employers = await loadEmployerChecks([...candidates, ...scored, ...skippedRows].map((candidate) => candidate.company), now);
+  // hunt: what the user already sent to each company, so a second application there is no surprise.
+  const sentBefore = await loadAppliedBefore([...candidates, ...scored, ...skippedRows].map((candidate) => candidate.company));
 
   const view = (candidate: (typeof candidates)[number]): AgentCandidateView => ({
     searches: candidate.searches,
@@ -150,6 +156,8 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
     company: candidate.company.trim(),
     facts: [shortPlace(candidate.place), candidate.remote ? "Remote" : "", candidate.salary].filter(Boolean).join(" · "),
     origin: [
+      // hunt: when it stops taking applications, first, since that's what decides whether to hurry.
+      candidate.closesAt ? closing(candidate.closesAt, now).text : "",
       candidate.postedAt ? `Posted ${posted(postedAgo(candidate.postedAt.toISOString(), now))}` : "",
       [candidate.via ? `via ${candidate.via}` : "", `on ${sourceInfo(candidate.source).name}`].filter(Boolean).join(" "),
     ]
@@ -166,6 +174,7 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
     description: candidate.description,
     safety: checkPosting(candidate),
     employer: employers.get(companyKey(candidate.company)) ?? null,
+    appliedBefore: appliedBeforeLine(candidate.company, sentBefore.get(companyKey(candidate.company)) ?? []),
   });
   const last = settings.agentRuns[0];
   const slots = planSlots(agentPlan(searches, config));

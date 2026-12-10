@@ -155,6 +155,7 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
         tx.publication.deleteMany(),
         tx.reference.deleteMany(),
         tx.fact.deleteMany(),
+        tx.answer.deleteMany(),
         tx.theme.deleteMany({ where: { builtIn: false } }),
         tx.setting.deleteMany({ where: { key: { notIn: keptKeys } } }),
       ]);
@@ -186,6 +187,7 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       await tx.publication.createMany({ data: profile.publications.map(own) });
       await tx.reference.createMany({ data: profile.references.map(own) });
       await tx.fact.createMany({ data: profile.facts });
+      await tx.answer.createMany({ data: profile.answers });
       await tx.theme.createMany({ data: themes.map((theme) => ({ ...theme, builtIn: false })) });
       await tx.setting.createMany({
         data: settings.filter(

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/toast";
 import type { JobView } from "@/lib/jobs/runner";
 
+import { lookUpAppliedBefore } from "@/lib/apply-actions";
 import { cancel } from "@/lib/jobs/actions";
 
 import { addGapSkill, addSentApplication, fetchPostingText, handOffToClaude, savePostingForLater, startReadingPosting, startScoringPosting, startWritingApplication } from "./actions";
@@ -22,6 +23,8 @@ vi.mock("./actions", () => ({
   loadLetterTemplate: vi.fn(async () => ({ ok: true, data: "" })),
   makeWithoutAi: vi.fn(),
 }));
+// hunt: the review asks what was already sent to the company; nothing was, unless a test says so.
+vi.mock("@/lib/apply-actions", () => ({ lookUpAppliedBefore: vi.fn(async () => ({ ok: true, data: { line: "", latestId: null } })) }));
 vi.mock("@/lib/jobs/actions", () => ({ retry: vi.fn(async () => ({ ok: true, data: null })), cancel: vi.fn(async () => ({ ok: true, data: null })) }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 // Jobs follow whatever the test says, as the real hook would: new state, then onChange.
@@ -308,6 +311,16 @@ describe("the review (E31-3)", () => {
     await userEvent.type(screen.getByLabelText("Apply by"), "2026-10-15");
     await userEvent.click(readOut.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("heading", { level: 1, name: "Designer at Ledgerly B.V." })).toBeInTheDocument();
+  });
+
+  it("says what was already sent to the company, with a way to open it (hunt)", async () => {
+    vi.mocked(lookUpAppliedBefore).mockResolvedValue({ ok: true, data: { line: "You applied to Ledgerly for Product Designer on 3 Oct 2026.", latestId: "old-1" } });
+    await review();
+    const note = await screen.findByRole("note");
+    expect(lookUpAppliedBefore).toHaveBeenCalledWith({ company: "Ledgerly" });
+    expect(note).toHaveTextContent("You applied to Ledgerly for Product Designer on 3 Oct 2026. Open it (opens in a new tab) Make sure this isn't the same job twice.");
+    expect(within(note).getByRole("link", { name: /Open it/ })).toHaveAttribute("href", "/applications/old-1");
+    vi.mocked(lookUpAppliedBefore).mockResolvedValue({ ok: true, data: { line: "", latestId: null } });
   });
 
   it("fills the Fit column from the reading: coverage, each requirement, and the score folded away", async () => {

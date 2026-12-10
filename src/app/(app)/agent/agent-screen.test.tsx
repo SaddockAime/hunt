@@ -28,6 +28,7 @@ vi.mock("./actions", () => ({
 
 const card = (id: string, score: number, extra: Partial<AgentCandidateView> = {}): AgentCandidateView => ({
   searches: [],
+  appliedBefore: "",
   id,
   title: `Posting ${id}`,
   company: `Company ${id}`,

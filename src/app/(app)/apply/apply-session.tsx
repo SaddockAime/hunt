@@ -9,8 +9,8 @@ import { ScoreRing } from "@/components/score-ring";
 import { toast } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
 import type { SentVia } from "@/generated/prisma/enums";
+import type { AnswerItem } from "@/lib/answers";
 import type { ApplyItem } from "@/lib/apply-queue";
-import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 
 import { ReadyToSend } from "../applications/[id]/ready-to-send";
@@ -35,12 +35,18 @@ export function recordedLine(company: string, via?: SentVia): string {
 export function ApplySession({
   items,
   start = 0,
+  answers = [],
+  aiReady = false,
   onClose,
 }: {
   /** The queue as it was when the session started; it doesn't shift while the page refreshes. */
   items: readonly ApplyItem[];
   /** Where in the queue to begin. */
   start?: number;
+  /** The saved answers for forms, to copy into each one. */
+  answers?: readonly AnswerItem[];
+  /** With AI, a form's own questions can be pasted for draft answers. */
+  aiReady?: boolean;
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(start);
@@ -109,13 +115,8 @@ export function ApplySession({
                   <h3 className="text-lg font-medium break-words text-ink">{item.role}</h3>
                   <p className="text-sm break-words text-muted">{[item.company, item.location].filter(Boolean).join(" · ")}</p>
                   <p className="text-meta text-muted">
+                    {/* The day to apply by is with the posting's link below, where it can be set right. */}
                     {item.fit ? `${item.fit.hit} of ${item.fit.total} requirements covered` : "Requirements not checked"}
-                    {item.deadline && (
-                      <>
-                        {" · "}
-                        <span className={cn(item.deadlineSoon && "text-warning")}>{item.deadline}</span>
-                      </>
-                    )}
                   </p>
                 </div>
               </div>
@@ -133,6 +134,11 @@ export function ApplySession({
                 }}
                 safety={item.safety}
                 employer={item.description.trim() ? { company: item.company, description: item.description, found: item.employer } : null}
+                company={item.company}
+                deadline={{ day: item.deadlineDay, text: item.deadline, soon: item.deadlineSoon }}
+                answers={answers}
+                before={item.before}
+                aiReady={aiReady}
               />
 
               <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">

@@ -129,6 +129,18 @@ describe("the Agent screen's data (E16-6)", () => {
     expect(await countAgentQueue()).toBe(1);
   });
 
+  it("says when a find closes, and what was already sent to its company (hunt)", async () => {
+    await prisma().application.create({ data: { company: "Ledgerly GmbH", role: "Backend Engineer", status: "SENT", sentAt: new Date("2026-10-03T09:00:00Z") } });
+    await candidate("soon", 90, { covered: 3, requirements: 3, closesAt: new Date("2026-10-23T00:00:00Z") });
+    await candidate("elsewhere", 80, { covered: 2, requirements: 3, company: "Northwind" });
+
+    const view = await loadAgentView(now);
+    expect(view.finds.map((entry) => [entry.title, entry.origin, entry.appliedBefore])).toEqual([
+      ["Posting soon", "Closes in 3 days · Posted 2 days ago · via LinkedIn on JSearch", "You applied to Ledgerly for Backend Engineer on 3 Oct 2026."],
+      ["Posting elsewhere", "Posted 2 days ago · via LinkedIn on JSearch", ""],
+    ]);
+  });
+
   it("says what's missing, and when the day's runs are used up", async () => {
     await prisma().agentSearch.deleteMany();
     await saveSettings({

@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Copy, Download, ExternalLink } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
@@ -9,12 +10,15 @@ import { SafetyNotice } from "@/components/safety-notice";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { AnswerItem } from "@/lib/answers";
+import type { AppliedBefore } from "@/lib/applied-before";
 import { copyText } from "@/lib/copy-text";
 import type { Basics } from "@/lib/profile";
 import type { EmployerFindings } from "@/lib/safety/employer";
 import type { SafetyCheck } from "@/lib/safety/rules";
 
 import { savePostingLink } from "./actions";
+import { AppliedBeforeNotice, ApplyBy, CopyChip, FormQuestions, StillOpenNotice, type ApplyByDay } from "./apply-helpers";
 import { MarkAsSent } from "./status-control";
 
 // Ready to send (hunt, C9): everything a Draft needs to go out, in one
@@ -45,6 +49,11 @@ export function ReadyToSend({
   safety,
   employer = null,
   inSession = false,
+  company = "",
+  deadline,
+  answers = [],
+  before = [],
+  aiReady = false,
 }: {
   applicationId: string;
   /** The saved link to the posting, or "". */
@@ -59,6 +68,16 @@ export function ReadyToSend({
   employer?: { company: string; description: string; found: EmployerFindings | null } | null;
   /** In the apply session (/apply): the session has its own title and its own "I applied", so only the steps show. */
   inSession?: boolean;
+  /** The employer's name, for "You applied to … before". */
+  company?: string;
+  /** The day to apply by, which can be set right here; left out where it isn't shown. */
+  deadline?: ApplyByDay;
+  /** The saved answers for forms (Profile → Answers for forms), each a click to copy. */
+  answers?: readonly AnswerItem[];
+  /** What was already sent to the same company, newest first. */
+  before?: readonly AppliedBefore[];
+  /** With AI, a form's own questions can be pasted for draft answers. */
+  aiReady?: boolean;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   const fields = FIELDS.flatMap(({ key, label }) => {
@@ -88,12 +107,15 @@ export function ReadyToSend({
       )}
 
       {/* Before anything goes out: what to look at first, when there's something. */}
+      {inSession && <StillOpenNotice applicationId={applicationId} hasLink={Boolean(postingUrl)} />}
+      <AppliedBeforeNotice company={company} before={before} />
       {safety && safety.flags.some((flag) => flag.level !== "good") && <SafetyNotice check={safety} />}
       {employer && <EmployerCheck company={employer.company} url={postingUrl} description={employer.description} initial={employer.found} />}
 
       <ol className="flex flex-col gap-3.5 text-sm">
         <Step n={1} title="Open where to apply">
           <PostingLink applicationId={applicationId} initial={postingUrl} />
+          {deadline && <ApplyBy applicationId={applicationId} deadline={deadline} />}
         </Step>
 
         {(hasResume || hasLetter) && (
@@ -137,6 +159,25 @@ export function ReadyToSend({
             )}
           </ul>
           {fields.length === 0 && <p className="text-meta text-muted">Fill in your basics on the Profile page to copy them from here.</p>}
+          {/* What forms ask every time, written once on the Profile page. */}
+          {answers.length > 0 ? (
+            <ul aria-label="Copy a saved answer" className="flex flex-wrap gap-1.5">
+              {answers.map((entry) => (
+                <li key={entry.id} className="max-w-full">
+                  <CopyChip label={entry.question} title={entry.answer} done={copied === `answer:${entry.id}`} onClick={() => void copy(`answer:${entry.id}`, entry.question, entry.answer)} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-meta text-muted">
+              Forms ask for your salary expectation or notice period every time.{" "}
+              <Link href="/profile?section=answers" className="underline underline-offset-2 hover:text-ink">
+                Save your answers once
+              </Link>{" "}
+              to copy them from here.
+            </p>
+          )}
+          {aiReady && <FormQuestions applicationId={applicationId} />}
         </Step>
 
         {!inSession && (
@@ -223,20 +264,5 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
         {children}
       </div>
     </li>
-  );
-}
-
-function CopyChip({ label, title, done, onClick }: { label: string; title: string; done: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={done ? `${label} copied` : `Copy ${label}`}
-      onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-full border border-line-card px-2.5 py-1 text-meta text-ink hover:bg-track"
-    >
-      {done ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-      {label}
-    </button>
   );
 }

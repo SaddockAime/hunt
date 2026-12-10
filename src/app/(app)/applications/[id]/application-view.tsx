@@ -93,7 +93,11 @@ import { PostingTab, type PostingData } from "./posting-tab";
 import { Composer, type ComposerMode } from "./composer";
 import { LatestReply, type ChatEntry } from "./latest-reply";
 import { LanguageMenu, ToneMenu } from "./letter-menus";
+import type { ApplyByDay } from "./apply-helpers";
 import { ReadyToSend } from "./ready-to-send";
+import type { AnswerItem } from "@/lib/answers";
+import { draftFollowUpFromTemplate } from "@/lib/apply-actions";
+import type { AppliedBefore } from "@/lib/applied-before";
 import type { EmployerFindings } from "@/lib/safety/employer";
 import type { Journey } from "@/lib/journey";
 import { checkPosting } from "@/lib/safety/rules";
@@ -275,6 +279,8 @@ export type ApplicationViewProps = {
   aiReady: boolean;
   /** hunt: what "Check this employer" found for the company in the last month, if it was looked up. */
   employerCheck?: EmployerFindings | null;
+  /** hunt: less typing in Ready to send: the day to apply by, the saved answers for forms, and what was already sent to this company. */
+  applyHelp?: { deadline: ApplyByDay; answers: AnswerItem[]; before: AppliedBefore[] };
   /** Units being rewritten in the background (E8-4), e.g. since before a reload. */
   rewriting: { jobId: string; document: DocumentKind; unitId: string }[];
   /** Every change across the documents, and the questions answered, newest first (E30-11). */
@@ -339,6 +345,7 @@ export function ApplicationView({
   initialTab,
   aiReady,
   employerCheck = null,
+  applyHelp,
   rewriting: rewritingAtLoad,
   messages,
   history = [],
@@ -721,6 +728,17 @@ export function ApplicationView({
    * follow-up (E30-8): drafted on this click, shown where it can be sent.
    */
   const draftMessage = (kind: MessageKind) => {
+    // hunt: a follow-up needs no AI. Without it, the template from Settings → Documents is filled in.
+    if (!aiReady && kind === "follow-up") {
+      if (messageJob) return;
+      selectTab(messageTab);
+      void draftFollowUpFromTemplate({ id: application.id }).then((result) => {
+        if (!result.ok) return void toast(result.error);
+        startTransition(() => router.refresh());
+        toast("Drafted from your template. Read it through before it goes.");
+      });
+      return;
+    }
     if (!aiReady) return needsAi();
     if (messageJob) return;
     setMessageJob({ jobId: "", revision: 0 });
@@ -782,8 +800,8 @@ export function ApplicationView({
     const url = new URL(window.location.href);
     url.searchParams.delete("start");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    if (!aiReady) return;
     if (start === "prepare") {
+      if (!aiReady) return;
       void startPreparing({ id: application.id }).then((result) => {
         if (!result.ok) return void toast(result.error);
         setFitOpen(true);
@@ -795,12 +813,21 @@ export function ApplicationView({
     const where = threadReady ? "conversation" : "email";
     url.searchParams.set("tab", where);
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    // hunt: without AI, the follow-up comes from the user's template.
+    if (!aiReady) {
+      void draftFollowUpFromTemplate({ id: application.id }).then((result) => {
+        if (!result.ok) return void toast(result.error);
+        setTab(where);
+        startTransition(() => router.refresh());
+      });
+      return;
+    }
     void startWritingMessage({ id: application.id, kind: "follow-up" }).then((result) => {
       if (!result.ok) return void toast(result.error);
       setTab(where);
       setMessageJob({ jobId: result.data, revision: 0 });
     });
-  }, [start, aiReady, application.id, threadReady]);
+  }, [start, aiReady, application.id, threadReady, router]);
 
   /** Another tone or language on the letter's toolbar (E30-9): the letter is written again in it. */
   const rewriteInLetter = (change: { tone?: Tone; language?: string }) => {
@@ -1236,7 +1263,21 @@ export function ApplicationView({
           </button>
         )}
         {application.status === "DRAFT" && !writingApp && (resume || letter) && (
-          <ReadyToSend applicationId={application.id} postingUrl={posting.url} basics={profile.basics} hasResume={Boolean(resume)} hasLetter={Boolean(letter)} onCopyLetter={copyLetter} safety={safety} employer={posting.text.trim() ? { company: application.company, description: posting.text, found: employerCheck } : null} />
+          <ReadyToSend
+            applicationId={application.id}
+            postingUrl={posting.url}
+            basics={profile.basics}
+            hasResume={Boolean(resume)}
+            hasLetter={Boolean(letter)}
+            onCopyLetter={copyLetter}
+            safety={safety}
+            employer={posting.text.trim() ? { company: application.company, description: posting.text, found: employerCheck } : null}
+            company={application.company}
+            deadline={applyHelp?.deadline}
+            answers={applyHelp?.answers}
+            before={applyHelp?.before}
+            aiReady={aiReady}
+          />
         )}
         <FitPanel
           summary={

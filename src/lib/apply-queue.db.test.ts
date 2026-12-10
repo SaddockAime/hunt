@@ -53,6 +53,23 @@ describe("To apply (hunt)", () => {
     expect(queue.ready[0].letter).toMatch(/Warm regards,\nJane Doe$/);
   });
 
+  it("brings what the session needs to type less: the day itself, the saved answers, and what was already sent there (hunt)", async () => {
+    await prisma().answer.createMany({
+      data: [
+        { id: "s", question: "Salary expectation", answer: "EUR 80,000", sort: 0 },
+        { id: "blank", question: "Right to work", answer: "", sort: 1 },
+      ],
+    });
+    await prisma().application.create({ data: { id: "before", company: "Ledgerly BV", role: "Product Designer", status: "REJECTED", sentAt: new Date("2025-03-04T12:00:00Z") } });
+    const queue = await loadApplyQueue(now);
+    expect(queue.answers).toEqual([{ id: "s", question: "Salary expectation", answer: "EUR 80,000" }]);
+    expect(queue.ready[0]).toMatchObject({ deadlineDay: "2026-10-15", before: [{ id: "before", role: "Product Designer", on: "4 Mar 2025" }] });
+
+    await prisma().application.updateMany({ where: { id: { not: "before" } }, data: { deadline: null } });
+    const without = await loadApplyQueue(now);
+    expect(without.ready[0]).toMatchObject({ deadline: null, deadlineDay: null });
+  });
+
   it("puts the soonest closing date first, then drafts without one, the newest first", async () => {
     await prisma().application.create({ data: { id: "soon", company: "Soon Co", role: "Designer", deadline: new Date(Date.UTC(2026, 8, 30)), documents: { create: { kind: "RESUME", units } } } });
     await prisma().application.create({ data: { id: "old", company: "Old Co", createdAt: new Date(2026, 8, 1), documents: { create: { kind: "COVER_LETTER", units: [{ id: "p1", label: "Paragraph", text: "Hello." }] } } } });

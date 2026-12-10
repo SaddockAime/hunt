@@ -279,6 +279,16 @@ describe("makeWithoutAi (hunt)", () => {
     expect(application.messages[0].text).toMatch(/^Made without AI/);
   });
 
+  it("reads the day to apply by from the posting's own words, so the draft has one without the AI", async () => {
+    const result = await makeWithoutAi({ ...made, posting: `${made.posting}\n\nClosing date: 15 January 2027.`, template: "Hello {company}." });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect((await prisma().application.findUniqueOrThrow({ where: { id: result.data } })).deadline).toEqual(new Date("2027-01-15T00:00:00Z"));
+    // A posting that doesn't say leaves it open; it can be added on the application.
+    const silent = await makeWithoutAi({ ...made, template: "Hello {company}." });
+    expect(silent.ok && (await prisma().application.findUniqueOrThrow({ where: { id: silent.data } })).deadline).toBeNull();
+  });
+
   it("keeps the template for next time, and starts from the default until there's one", async () => {
     expect(await loadLetterTemplate({})).toEqual({ ok: true, data: DEFAULT_LETTER_TEMPLATE });
     await makeWithoutAi({ ...made, template: "Hello {company}." });

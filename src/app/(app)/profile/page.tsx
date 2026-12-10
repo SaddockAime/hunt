@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { loadAnswers } from "@/lib/answers-data";
 import { loadProfile } from "@/lib/profile-data";
 import { COUNTRIES } from "@/lib/job-search/countries";
 import { loadDemand } from "@/lib/demand";
@@ -18,8 +19,9 @@ export const metadata: Metadata = { title: "Profile" };
 export default async function ProfilePage({ searchParams }: PageProps<"/profile">) {
   const { section, profile: asked } = await searchParams;
   const profileId = await openProfileId(typeof asked === "string" ? asked : null);
-  const [profile, settings, profiles, levels, workplace, roleUsage, demand] = await Promise.all([
+  const [profile, answers, settings, profiles, levels, workplace, roleUsage, demand] = await Promise.all([
     loadProfile(profileId),
+    loadAnswers(),
     loadProfileSettings(profileId),
     listProfiles(),
     loadProfileLevels(profileId),
@@ -36,6 +38,7 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
       workplace={workplace}
       countries={COUNTRIES}
       initial={profile}
+      initialAnswers={answers}
       section={sectionFromParam(section, profile.customSections)}
       order={{ experience: settings.experienceOrder, projects: settings.projectOrder, education: settings.educationOrder, skills: settings.skillOrder }}
       sections={settings.resumeSections}

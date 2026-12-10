@@ -73,6 +73,7 @@ describe("deleteEverything (E10-8)", () => {
     // hunt: the companies never shown, and what was found about employers.
     await prisma().blockedCompany.create({ data: { companyKey: "shady deals", name: "Shady Deals" } });
     await prisma().employerCheck.create({ data: { companyKey: "acme", findings: {}, checkedWith: "hunt-employer@1" } });
+    await prisma().answer.create({ data: { question: "Salary expectation", answer: "RWF 1,200,000 a month" } });
     // A posting pasted for Claude chat, and the connector, which goes off (#221).
     await prisma().claudePaste.create({ data: { text: "A posting", expiresAt: new Date(Date.now() + 60_000) } });
     await prisma().setting.create({ data: { key: "connectorEnabledAt", value: "2026-10-23T09:00:00.000Z" } });
@@ -110,6 +111,8 @@ describe("deleteEverything (E10-8)", () => {
     expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(await prisma().agentSearch.count()).toBe(0);
     expect(await prisma().agentCandidateSearch.count()).toBe(0);
+    // hunt: the saved answers for forms.
+    expect(await prisma().answer.count()).toBe(0);
     expect(await prisma().theme.count({ where: { builtIn: true } })).toBe(12);
     expect(await readdir(dataDir.path)).toEqual([]);
   });

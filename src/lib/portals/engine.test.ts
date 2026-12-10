@@ -94,6 +94,16 @@ describe("a JSON portal", () => {
     expect(page.next).toBe("page:2");
   });
 
+  it("reads the day a posting closes when the portal says, as written there, and leaves it out otherwise (hunt)", async () => {
+    const config = portalConfigSchema.parse(jsonSample);
+    const closing = portalAdapter({ ...config, search: { ...config.search, posting: { ...config.search.posting!, closesAt: "closes" } } });
+    const [first] = answer.results;
+    stubFetch(() => json({ ...answer, results: [{ ...first, closes: "2026-12-01T23:59:00+02:00" }, { ...first, id: 18, closes: "soon" }, { ...first, id: 19 }] }));
+    const page = await closing.search(query, fields, null);
+    expect(page.postings.map((posting) => posting.closesAt)).toEqual(["2026-12-01", undefined, undefined]);
+    expect("closesAt" in page.postings[2]).toBe(false);
+  });
+
   it("stops paging at the total", async () => {
     stubFetch(() => json(answer));
     expect((await board.search(query, fields, "page:2")).next).toBeNull();

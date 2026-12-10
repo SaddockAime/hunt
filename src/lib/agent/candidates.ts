@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { Prisma } from "@/generated/prisma/client";
+import { closesAtOf } from "@/lib/closing-date";
 import { linkKey, type FoundPosting } from "@/lib/job-search/search";
 import type { Breakdown } from "@/lib/scoring/factors";
 import { coverageOf, type Coverage } from "@/lib/posting-coverage";
@@ -43,6 +44,7 @@ export function candidateData(posting: FoundPosting, score: { score: number; rea
     remote: posting.remote,
     salary: posting.salary,
     postedAt: posting.postedAt ? new Date(posting.postedAt) : null,
+    closesAt: closesAtOf(posting),
     url: posting.url,
     via: posting.via,
     description: posting.description,
@@ -66,6 +68,7 @@ export const DISMISSED_TRIM = {
   remote: null,
   salary: "",
   postedAt: null,
+  closesAt: null,
   url: "",
   via: "",
   description: "",
@@ -89,7 +92,7 @@ export const candidateCoverage = (candidate: { covered: number; requirements: nu
 });
 
 /** Why a run left a posting unscored (E32-5, PL3). Under the cut-off isn't kept: it follows the cut-off as it is now. */
-export type SkipReason = "budget" | "known" | "dismissed" | "scam" | "blocked";
+export type SkipReason = "budget" | "known" | "dismissed" | "scam" | "blocked" | "closed";
 
 /** A skip as the Skipped tab says it. */
 export const SKIP_WORDS: Record<SkipReason, string> = {
@@ -99,4 +102,6 @@ export const SKIP_WORDS: Record<SkipReason, string> = {
   // hunt: the safety check (safety/rules.ts) found a danger sign, so it isn't scored or drafted.
   scam: "Looks like a scam: it asks for money, bank details or a code",
   blocked: "From a company you blocked",
+  // hunt: its closing day has passed (closing-date.ts), so there's nothing to apply to.
+  closed: "Closed already: its closing date has passed",
 };

@@ -89,5 +89,24 @@ export async function loadCalendar(days: readonly Day[]): Promise<CalendarData> 
       end: new Date(start.getTime() + hours.slotMinutes * 60_000),
     });
   }
+  // hunt: the day each draft has to go out by, all day, so a closing date is seen coming. Sent ones have none to meet.
+  const drafts = await prisma.application.findMany({
+    where: { archivedAt: null, status: "DRAFT", deadline: { gte: new Date(`${days[0]}T00:00:00Z`), lte: new Date(`${days[days.length - 1]}T00:00:00Z`) } },
+    select: { id: true, company: true, role: true, title: true, deadline: true },
+    orderBy: [{ deadline: "asc" }, { createdAt: "asc" }],
+  });
+  for (const application of drafts) {
+    const day = application.deadline!.toISOString().slice(0, 10);
+    items.push({
+      id: `deadline-${application.id}`,
+      title: `Apply by · ${[application.role || application.title, application.company].filter(Boolean).join(" · ") || "application"}`,
+      kind: "deadline",
+      href: `/applications/${application.id}`,
+      external: false,
+      allDay: true,
+      startDay: day,
+      endDay: addDays(day, 1),
+    });
+  }
   return { items, timeZone, source };
 }

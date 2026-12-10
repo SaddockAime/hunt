@@ -23,7 +23,7 @@ const row = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line py
 
 const name = (item: { company: string; role: string }) => [item.company, item.role].filter(Boolean).join(", ");
 
-export function ApplyScreen({ queue }: { queue: ApplyQueue }) {
+export function ApplyScreen({ queue, aiReady = false }: { queue: ApplyQueue; /** With AI, a form's own questions can be pasted in the session for draft answers. */ aiReady?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   /** The session's queue, as it was when it started, and where it begins. */
@@ -139,6 +139,8 @@ export function ApplyScreen({ queue }: { queue: ApplyQueue }) {
         <ApplySession
           items={session.items}
           start={session.start}
+          answers={queue.answers}
+          aiReady={aiReady}
           onClose={() => {
             setSession(null);
             router.refresh();

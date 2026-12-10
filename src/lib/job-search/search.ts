@@ -117,6 +117,8 @@ export const foundPostingSchema = z.object({
   /** As the source writes it, e.g. "EUR 60,000–75,000 a year"; empty when there's none. */
   salary: z.string().max(200),
   postedAt: z.iso.datetime().nullable(),
+  /** hunt: the day applications close, "2026-10-15", when the source says; left out or null when it doesn't. */
+  closesAt: z.iso.date().nullish(),
   /** Where to read it or apply: always http(s), or empty. */
   url: z
     .string()
@@ -352,11 +354,11 @@ export type LibraryFilters = {
   covers: Covers;
   /** "Fits" (E25-5): a profile whose coverage the Covers filter and the order go by, or null for each posting's best. */
   fits: string | null;
-  /** "Best fit" (E32-2), or the newest found first. */
+  /** "Best fit" (E32-2), the newest found first, or (hunt) the soonest to close first. */
   sort: LibrarySort;
 };
 
-export const LIBRARY_SORTS = ["fit", "new"] as const;
+export const LIBRARY_SORTS = ["fit", "new", "closing"] as const;
 type LibrarySort = (typeof LIBRARY_SORTS)[number];
 
 /** "Found by the agent": what any of the job agent's searches found, best score first (E22-8). */
@@ -387,7 +389,7 @@ export function libraryFromParams(params: Record<string, string | string[] | und
     age: POSTED_VALUES.find((value) => value === one(params.age)) ?? "any",
     covers,
     fits: one(params.fits).trim().slice(0, 100) || null,
-    sort: one(params.sort) === "new" ? "new" : "fit",
+    sort: one(params.sort) === "new" ? "new" : one(params.sort) === "closing" ? "closing" : "fit",
   };
 }
 
@@ -401,7 +403,7 @@ export function libraryHref(filters: Partial<LibraryFilters>): string {
   if (filters.age && filters.age !== "any") params.set("age", filters.age);
   if (filters.covers && filters.covers !== "any") params.set("covers", filters.covers);
   if (filters.fits) params.set("fits", filters.fits);
-  if (filters.sort === "new") params.set("sort", "new");
+  if (filters.sort === "new" || filters.sort === "closing") params.set("sort", filters.sort);
   const query = params.toString();
   return query ? `/jobs?${query}` : "/jobs";
 }
@@ -483,8 +485,9 @@ export function postedAgo(postedAt: string | null, now: Date): string {
  * facts, then the description, laid out like a fetched posting
  * (src/lib/posting-fetch.ts).
  */
-export function postingText(posting: Pick<FoundPosting, "title" | "company" | "place" | "remote" | "salary" | "description">): string {
-  const facts = [posting.place, posting.remote ? "Remote" : "", posting.salary].filter(Boolean);
+export function postingText(posting: Pick<FoundPosting, "title" | "company" | "place" | "remote" | "salary" | "description"> & Pick<Partial<FoundPosting>, "closesAt">): string {
+  // hunt: the source's closing day goes along as a fetched page says it, so the application gets its "Apply by".
+  const facts = [posting.place, posting.remote ? "Remote" : "", posting.salary, posting.closesAt ? `Apply by ${posting.closesAt}` : ""].filter(Boolean);
   return [[posting.company, posting.title].filter(Boolean).join(": "), facts.join(" · "), posting.description.trim()]
     .filter(Boolean)
     .join("\n\n");

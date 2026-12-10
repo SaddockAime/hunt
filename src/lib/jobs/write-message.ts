@@ -12,6 +12,7 @@ import { formatCalendarDate, formatDay } from "@/lib/dates";
 import { profileOfApplication } from "@/lib/frozen-copy";
 import { MESSAGE_KINDS, messageDraftSchema } from "@/lib/message-draft";
 import { prisma } from "@/lib/prisma";
+import { loadAnswerFacts } from "@/lib/answers-data";
 import { loadFactTexts } from "@/lib/profile-data";
 import { lastKnownTimeZone } from "@/lib/time-zone";
 
@@ -39,7 +40,8 @@ export const writeMessageJob = defineJob({
       getAiProvider(),
       loadTaskOptions(),
       profileOfApplication(application.frozen, application.profileId),
-      loadFactTexts(applicationId),
+      // hunt: with the saved answers for forms, so a message can say a notice period or a start date.
+      Promise.all([loadFactTexts(applicationId), loadAnswerFacts()]).then((lists) => lists.flat()),
       lastKnownTimeZone(),
     ]);
     const { offer } = application;

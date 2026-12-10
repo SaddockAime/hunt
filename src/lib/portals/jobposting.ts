@@ -62,6 +62,7 @@ export const JOBPOSTING_SPEC: PostingSpec = {
     periods: PERIODS,
   },
   postedAt: { path: "datePosted", as: "iso" },
+  closesAt: { path: "validThrough", as: "iso" },
   url: { first: [{ path: "url", link: true }, { path: "sameAs", link: true }] },
   description: { path: "description", clean: "html" },
   complete: "description",

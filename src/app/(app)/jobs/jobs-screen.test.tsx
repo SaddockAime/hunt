@@ -265,6 +265,20 @@ describe("the results", () => {
     expect(screen.getByRole("link", { name: /Open posting/ })).toHaveAttribute("rel", "noopener noreferrer");
   });
 
+  it("says when a posting closes, where its source or its text says, and can sort by that (hunt)", async () => {
+    // Today is 3 October: one closes in three days, one closed two days ago, one doesn't say.
+    renderScreen({ ...found([posting("a", { closesAt: "2026-10-06" }), posting("b", { closesAt: "2026-10-01" }), posting("c")]) });
+    const items = within(screen.getByRole("list", { name: "Postings" })).getAllByRole("button", { name: /^Designer/ });
+    expect(items[0]).toHaveTextContent("Closes in 3 days · 3 days ago · LinkedIn");
+    expect(items[1]).toHaveTextContent("Closed 1 Oct · 3 days ago");
+    expect(items[2]).not.toHaveTextContent(/Close[sd]/);
+    // The posting that's open says it among its facts, the verb left to the label.
+    const facts = screen.getByText("Closes").closest("div")!;
+    expect(facts).toHaveTextContent("Closesin 3 days");
+    await choose("Sort", "Closing soonest");
+    expect(router.push).toHaveBeenLastCalledWith("/jobs?found=run-1&sort=closing", { scroll: false });
+  });
+
   it("shows another posting when it's picked, and moves with the arrow keys", async () => {
     renderScreen({ ...found([posting("a"), posting("b"), posting("c")]) });
     await userEvent.click(screen.getByRole("button", { name: /^Designer b/ }));
