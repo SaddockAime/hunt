@@ -1,22 +1,17 @@
 name: Desktop app
 
-# Builds the desktop app's downloads from a release's tagged commit, attaches
-# them to that release with SHA256SUMS.txt, and publishes it. release.yml calls
-# it for each version tag, once the image is tagged and the release made as a
-# draft. When it fails there, start it again by hand for that tag (Actions →
-# Desktop app → Run workflow), so a release can be finished without a new tag.
+# Builds the desktop app for Linux (AppImage, .deb) and Windows (installer)
+# when a version tag (v1.16.0) is pushed, and publishes them as that tag's
+# GitHub release with SHA256SUMS.txt. hunt's update check reads these releases (src/lib/releases.ts).
+# To build a tag again: Actions → Desktop app → Run workflow.
 
 on:
-  workflow_call:
-    inputs:
-      tag:
-        description: The release's tag, e.g. v1.12.0
-        type: string
-        required: true
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: The release's tag, e.g. v1.12.0
+        description: The release's tag, e.g. v1.16.0
         type: string
         required: true
 
@@ -24,7 +19,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: desktop-${{ inputs.tag }}
+  group: desktop-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -33,14 +28,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ inputs.tag || github.ref_name }}
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       NEXT_TELEMETRY_DISABLED: "1"
       BUILDER: electronuserland/builder:wine@sha256:f3a8d451994c881d0972e7b1846ee4d4fdc15eb41fc6b1f350b38cbf99ca90fe
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - uses: actions/setup-node@v7
         with:
@@ -57,7 +52,7 @@ jobs:
             [ "$actual" = "$version" ] || { echo "::error file=$file::$file says $actual, not $version."; exit 1; }
           done
 
-      # Dossier itself, built as for the image: what "On this computer" runs.
+      # hunt itself, built as for the image: what "On this computer" runs.
       - run: yarn install --immutable
       - run: yarn generate
       - run: yarn build
@@ -101,19 +96,21 @@ jobs:
       - name: Checksums
         working-directory: desktop/release
         run: |
-          ls -l Dossier-*
-          sha256sum Dossier-*.AppImage Dossier-*.deb Dossier-*.exe > SHA256SUMS.txt
+          ls -l hunt-*
+          sha256sum hunt-*.AppImage hunt-*.deb hunt-*.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Attach them, and publish the release
+      - name: Publish the release
         working-directory: desktop/release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release upload "$TAG" Dossier-*.AppImage Dossier-*.deb Dossier-*.exe SHA256SUMS.txt --clobber
-          gh release edit "$TAG" --draft=false --latest
-
-      - name: Say what's left when it fails
-        if: failure()
-        run: echo "::error::The desktop app's downloads failed, so the release $TAG is still a draft and the update notice doesn't offer it yet. The image is released. Fix the build and start this workflow again for $TAG (Actions → Desktop app → Run workflow), or publish the draft from the Releases page without downloads."
+          files=(hunt-*.AppImage hunt-*.deb hunt-*.exe SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            # An annotated tag's message is the notes; a plain tag gets GitHub's list of changes.
+            gh release create "$TAG" "${files[@]}" --verify-tag --notes-from-tag --title "hunt ${TAG#v}" --latest \
+              || gh release create "$TAG" "${files[@]}" --verify-tag --generate-notes --title "hunt ${TAG#v}" --latest
+          fi

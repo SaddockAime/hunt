@@ -836,20 +836,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dossier-desktop@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "dossier-desktop@workspace:."
-  dependencies:
-    "@types/node": "npm:^24"
-    electron: "npm:45.6.1"
-    electron-builder: "npm:^26"
-    typescript: "npm:^5"
-  dependenciesMeta:
-    electron:
-      built: true
-  languageName: unknown
-  linkType: soft
-
 "dotenv-expand@npm:^11.0.6":
   version: 11.0.7
   resolution: "dotenv-expand@npm:11.0.7"
@@ -1378,6 +1364,20 @@ __metadata:
   checksum: 10c0/f729219bc735edb621fa30e6e84e60ee5d00802b8247aac0d7b79b0bd6d4b3294737a337b93b86a0bd9e68099d031858a39260c976dc14cdbba238ba1f8779ac
   languageName: node
   linkType: hard
+
+"hunt-desktop@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "hunt-desktop@workspace:."
+  dependencies:
+    "@types/node": "npm:^24"
+    electron: "npm:45.6.1"
+    electron-builder: "npm:^26"
+    typescript: "npm:^5"
+  dependenciesMeta:
+    electron:
+      built: true
+  languageName: unknown
+  linkType: soft
 
 "inflight@npm:^1.0.4":
   version: 1.0.6
