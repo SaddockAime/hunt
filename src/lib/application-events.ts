@@ -3,18 +3,19 @@ import "server-only";
 import { z } from "zod";
 
 import type { Prisma } from "@/generated/prisma/client";
-import { ApplicationStatus, SentVia } from "@/generated/prisma/enums";
+import { ApplicationStatus, ReplyKind, SentVia } from "@/generated/prisma/enums";
 import type { RecordLine } from "@/lib/activity";
 import { prisma } from "@/lib/prisma";
 
 // hunt: the record of an application (ApplicationEvent): what the user did or
-// confirmed themselves, each with its date, and what was only suggested to
-// them. hunt never sends an application, so "sent" is always the user's word:
+// confirmed themselves, each with its date, what was only suggested to
+// them, and what they logged by hand: a reply that came outside Gmail, a
+// follow-up they sent themselves. hunt never sends an application, so "sent" is always the user's word:
 // this is where that word is kept.
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
-const EVENT_KINDS = ["APPROVED", "SENT_CONFIRMED", "SENT_SUGGESTED", "SAFETY_ACKNOWLEDGED"] as const;
+const EVENT_KINDS = ["APPROVED", "SENT_CONFIRMED", "SENT_SUGGESTED", "SAFETY_ACKNOWLEDGED", "REPLY_LOGGED", "FOLLOW_UP_SENT"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 const details = {
@@ -25,6 +26,12 @@ const details = {
   /** The status asked for, and by which app. */
   SENT_SUGGESTED: z.object({ status: z.enum(ApplicationStatus).catch(ApplicationStatus.SENT), by: z.string().catch("") }).catch({ status: ApplicationStatus.SENT, by: "" }),
   SAFETY_ACKNOWLEDGED: z.object({}).nullable().catch(null),
+  /** A reply the user logged by hand: what it was, its text when they pasted it, and the AI's line on it when it read it. */
+  REPLY_LOGGED: z
+    .object({ kind: z.enum(ReplyKind).catch(ReplyKind.OTHER), text: z.string().catch(""), summary: z.string().catch("") })
+    .catch({ kind: ReplyKind.OTHER, text: "", summary: "" }),
+  /** The user followed up themselves, outside hunt. */
+  FOLLOW_UP_SENT: z.object({}).nullable().catch(null),
 } satisfies Record<EventKind, z.ZodType>;
 
 export type EventDetail<K extends EventKind> = z.output<(typeof details)[K]>;
@@ -60,6 +67,10 @@ export function recordLines(record: readonly ApplicationRecord[], { sent }: { se
     if (row.kind === "APPROVED") return sentAt.has(row.at.getTime()) ? [] : [{ id: row.id, kind: row.kind, at: row.at }];
     // A suggestion left behind on a sent application was answered by the send.
     if (row.kind === "SENT_SUGGESTED") return sent ? [] : [{ id: row.id, kind: row.kind, at: row.at }];
+    if (row.kind === "REPLY_LOGGED") {
+      const { kind, text, summary } = eventDetail("REPLY_LOGGED", row.detail);
+      return [{ id: row.id, kind: row.kind, at: row.at, reply: kind, text, summary }];
+    }
     return [{ id: row.id, kind: row.kind, at: row.at }];
   });
 }

@@ -261,3 +261,38 @@ describe("an app says it was sent (hunt)", () => {
   });
 });
 
+describe("What's working (hunt)", () => {
+  it("counts the sent applications by source, by who started them and by how they went out", () => {
+    const { working } = dashboardFigures(
+      [
+        app("a", { source: "ReliefWeb", furthestStage: "INTERVIEW", status: "INTERVIEW", sentVia: "PORTAL" }),
+        app("b", { source: "ReliefWeb", sentVia: "PORTAL" }),
+        app("c", { source: "ReliefWeb", furthestStage: "SCREENING", status: "REJECTED", byAgent: true, sentVia: "EMAIL" }),
+        app("d", { furthestStage: "OFFER", status: "OFFER" }),
+        // Never sent: it counts nowhere.
+        app("draft", { source: "ReliefWeb", status: "DRAFT", furthestStage: null, sentAt: null }),
+      ],
+      now,
+    );
+    expect(working.bySource).toEqual([
+      { label: "ReliefWeb", sent: 3, heardBack: 2, interviews: 1 },
+      { label: "Added by hand", sent: 1, heardBack: 1, interviews: 1 },
+    ]);
+    expect(working.byOrigin).toEqual([
+      { label: "Started by you", sent: 3, heardBack: 2, interviews: 2 },
+      { label: "Prepared by the job agent", sent: 1, heardBack: 1, interviews: 0 },
+    ]);
+    expect(working.byWay).toEqual([
+      { label: "On their site or a job portal", sent: 2, heardBack: 1, interviews: 1 },
+      { label: "By email", sent: 1, heardBack: 1, interviews: 0 },
+      { label: "Not said", sent: 1, heardBack: 1, interviews: 1 },
+    ]);
+  });
+
+  it("follows the period, and is empty before anything was sent", () => {
+    const applications = [app("old", { source: "Adzuna", createdAt: daysAgo(60) }), app("new", { source: "ReliefWeb" })];
+    expect(dashboardFigures(applications, now, { period: "30d" }).working.bySource).toEqual([{ label: "ReliefWeb", sent: 1, heardBack: 0, interviews: 0 }]);
+    expect(dashboardFigures([], now).working).toEqual({ bySource: [], byOrigin: [], byWay: [] });
+  });
+});
+

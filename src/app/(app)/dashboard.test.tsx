@@ -32,6 +32,17 @@ const figures: DashboardFigures = {
   ],
   weeks: [],
   overall: { sent: 7, heardBack: 5 },
+  working: {
+    bySource: [
+      { label: "ReliefWeb", sent: 4, heardBack: 3, interviews: 2 },
+      { label: "Added by hand", sent: 3, heardBack: 2, interviews: 1 },
+    ],
+    byOrigin: [
+      { label: "Started by you", sent: 6, heardBack: 5, interviews: 3 },
+      { label: "Prepared by the job agent", sent: 1, heardBack: 0, interviews: 0 },
+    ],
+    byWay: [{ label: "Not said", sent: 7, heardBack: 5, interviews: 3 }],
+  },
 };
 const props = { figures, firstName: "Jane", period: "afternoon" as const, empty: false };
 
@@ -177,5 +188,27 @@ describe("the dashboard (E9-7)", () => {
     // A new user has the calendar too.
     rerender(<Dashboard {...props} empty calendar={calendar} />);
     expect(screen.getByRole("region", { name: "Calendar" })).toBeInTheDocument();
+  });
+});
+
+describe("What's working (hunt)", () => {
+  it("counts what was sent by where it was found, and by hand and way on a click", async () => {
+    const user = userEvent.setup();
+    render(<Dashboard {...props} />);
+    const card = screen.getByRole("region", { name: "What's working" });
+    const rows = () => within(card).getAllByRole("row").slice(1).map((row) => row.textContent);
+    expect(within(card).getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Found on", "Sent", "Heard back", "Interviews"]);
+    expect(rows()).toEqual(["ReliefWeb43 75%2 50%", "Added by hand32 67%1 33%"]);
+
+    await user.click(within(card).getByRole("radio", { name: "Who started it" }));
+    expect(rows()).toEqual(["Started by you65 83%3 50%", "Prepared by the job agent10 0%0 0%"]);
+    await user.click(within(card).getByRole("radio", { name: "How you sent it" }));
+    expect(rows()).toEqual(["Not said75 71%3 43%"]);
+    expect(within(card).getByText(/a difference here can be chance/)).toBeInTheDocument();
+  });
+
+  it("isn't shown before anything was sent", () => {
+    render(<Dashboard {...props} figures={{ ...figures, sent: 0, working: { bySource: [], byOrigin: [], byWay: [] } }} />);
+    expect(screen.queryByRole("region", { name: "What's working" })).not.toBeInTheDocument();
   });
 });

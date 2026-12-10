@@ -12,6 +12,7 @@ import { profileUnits } from "@/lib/ai/tasks/tailor-resume";
 import { addableSkill, editsSchema, extractedSchema, matchSchema, trimmedSchema, unitsSchema, withSkillAdded } from "@/lib/application-data";
 import { loadDocuments, readJson } from "@/lib/application-documents";
 import { WRITTEN_EMAIL_UNITS } from "@/lib/application-email";
+import { recordEvent } from "@/lib/application-events";
 import { documentLabels } from "@/lib/document-labels";
 import { frozenCopySchema, frozenProfile, readFrozenCopy, withSectionFromProfile } from "@/lib/frozen-copy";
 import { updateDocuments } from "@/lib/document-units";
@@ -611,8 +612,14 @@ export const saveMessageDraft = action(
 
 /** "I sent it": sent some other way, so it's let go and "Quiet for" starts again (decided 17 November). */
 export const markMessageSent = action(z.object({ id: z.string().min(1) }), async ({ id }) => {
-  const { count } = await prisma.application.updateMany({ where: { id }, data: { messageDraft: Prisma.DbNull, contactedAt: new Date() } });
-  if (count === 0) throw new ActionError(GONE);
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    const application = await tx.application.findUnique({ where: { id }, select: { messageDraft: true } });
+    if (!application) throw new ActionError(GONE);
+    await tx.application.update({ where: { id }, data: { messageDraft: Prisma.DbNull, contactedAt: now } });
+    // hunt: a follow-up the user sent themselves goes on the application's record.
+    if (messageDraftSchema.safeParse(application.messageDraft).data?.kind === "follow-up") await recordEvent(tx, id, "FOLLOW_UP_SENT", null, now);
+  });
   refresh(id);
   revalidatePath("/applications");
   revalidatePath("/");

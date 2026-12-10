@@ -60,4 +60,47 @@ describe("activityTimeline (E8-9)", () => {
     expect(recordText({ id: "r", kind: "SENT_SUGGESTED", at: at(1) })).toBe("An app connected to hunt said you sent it. Waiting for your answer");
     expect(recordText({ id: "r", kind: "SAFETY_ACKNOWLEDGED", at: at(1) })).toBe("You marked it as sent after the scam warning");
   });
+
+  it("has the whole journey: mail either way, logged replies and follow-ups, interviews and the offer (hunt)", () => {
+    const timeline = activityTimeline({
+      notes: [],
+      events: [],
+      record: [
+        { id: "r1", kind: "REPLY_LOGGED", at: at(3), reply: "INTERVIEW", text: "Can you do Thursday at 10?", summary: "" },
+        { id: "r2", kind: "FOLLOW_UP_SENT", at: at(2) },
+      ],
+      emails: [
+        { id: "m1", incoming: true, who: "Dana at Ledgerly", subject: "Your application", sentAt: at(2, 8) },
+        { id: "m2", incoming: false, who: "", subject: "Re: Your application", sentAt: at(2, 9) },
+      ],
+      interviews: [
+        { id: "i1", round: 1, at: at(4) },
+        { id: "i2", round: 2, at: at(9) },
+      ],
+      offer: { at: at(4, 15), salary: " €82,000 a year " },
+      createdAt: at(1, 9),
+      now: at(5),
+    });
+    expect(timeline).toEqual([
+      { kind: "record", id: "interview:i2", text: "Interview, round 2", date: "9 Oct", upcoming: true },
+      { kind: "record", id: "offer", text: "Offer written down: €82,000 a year", date: "4 Oct" },
+      { kind: "record", id: "interview:i1", text: "Interview", date: "4 Oct" },
+      { kind: "record", id: "r1", text: "They replied: an interview invitation", date: "3 Oct", body: "Can you do Thursday at 10?", removable: "r1" },
+      { kind: "record", id: "r2", text: "You followed up", date: "2 Oct", removable: "r2" },
+      { kind: "email", id: "m2", incoming: false, who: "", subject: "Re: Your application", date: "2 Oct" },
+      { kind: "email", id: "m1", incoming: true, who: "Dana at Ledgerly", subject: "Your application", date: "2 Oct" },
+      { kind: "created", id: "created", date: "1 Oct" },
+    ]);
+  });
+
+  it("shows the AI's line on a logged reply rather than its text, and cuts a long one", () => {
+    const body = (text: string, summary = "") =>
+      activityTimeline({ notes: [], events: [], record: [{ id: "r", kind: "REPLY_LOGGED", at: at(2), reply: "OTHER", text, summary }], createdAt: at(1), now: at(5) })[0];
+    expect(body("Long words.", "Asks about your notice period.")).toMatchObject({ text: "They replied", body: "Asks about your notice period." });
+    expect(body("")).not.toHaveProperty("body");
+    const long = body("word ".repeat(200));
+    expect(long).toMatchObject({ body: expect.stringMatching(/…$/) });
+    expect((long as { body: string }).body.length).toBeLessThanOrEqual(400);
+    expect(activityTimeline({ notes: [], events: [], offer: { at: at(2), salary: "" }, createdAt: at(1), now: at(5) })[0]).toMatchObject({ text: "Offer written down" });
+  });
 });

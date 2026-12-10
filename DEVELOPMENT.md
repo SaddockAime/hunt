@@ -303,6 +303,13 @@ hunt never sends an application: the user applies on the employer's page and say
 
 Only call `applyStatusChange` for something the user did or confirmed. A new kind needs its detail's schema in `application-events.ts` and its wording in `recordText` (`src/lib/activity.ts`), which draws the record on the application's timeline; no wording may say hunt sent an application.
 
+Two more kinds are logged by hand on an application that was sent (`src/lib/journey-actions.ts`), so its journey is whole without Gmail:
+
+- **`REPLY_LOGGED`** `{ kind, text, summary }`: "They replied" (`journey-strip.tsx`): the kind of reply (`ReplyKind`), dated the day it came, with its text when the user pastes it. `logReply` changes no status: it returns the one that reply leads to (`SUGGESTED_STATUS`, when `worthSuggesting`), and the dialog offers it. "Read it for me" (`readPastedReply`) runs the `classify-reply` task on the pasted text and saves nothing.
+- **`FOLLOW_UP_SENT`**: "I followed up" (`logFollowUp`), and "I sent it" on a drafted follow-up (`markMessageSent`).
+
+Both set `contactedAt`, which restarts "Quiet for"; `removeLogged` takes one out again and puts `contactedAt` back to the one before. `journey()` (`src/lib/journey.ts`) reads the stages and their dates from the status history for the strip across the application's page, and `activityTimeline()` merges notes, status changes, the record, the application's mail, its interviews and its offer into the Notes tab's timeline. The dashboard's **What's working** (`whatsWorking()` in `src/lib/dashboard.ts`, `working-card.tsx`) counts the period's sent applications by source (the posting's or the agent find's portal, Startups, or "Added by hand"), by origin and by `sentVia`, with heard back and interviews counted like the funnel. `e2e/journey.spec.ts` covers all three.
+
 **To apply** (`/apply`, `src/lib/apply-queue.ts`) lists the drafts that are approved and have a resume or a letter, the soonest closing date first, with the job agent's drafts still waiting for review above them. Its session (`apply/apply-session.tsx`) shows one at a time and reuses Ready to send's steps (`ready-to-send.tsx` with `inSession`) and `MarkAsSent`, labelled "I applied". **Where I applied** is the Applications list with `?sent=1`, and `GET /api/applied` (`src/lib/applied-list.ts`) is the same as a CSV; cells that start like a formula get a leading apostrophe. Exports carry each application's record since version 18. `e2e/apply.spec.ts` covers the session, the CSV and an app's suggestion.
 
 ## Notifications

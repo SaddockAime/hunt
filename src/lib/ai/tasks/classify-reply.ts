@@ -75,7 +75,7 @@ export const emailForPrompt = ({ from, subject, body, sentAt }: Pick<ClassifyInp
   `<email>\nFrom: ${from}\nDate: ${isoInZone(sentAt, timeZone)}\nSubject: ${subject}\n\n${body.trim().slice(0, MAX_EMAIL_CHARACTERS)}\n</email>`;
 
 /** What each kind of reply suggests for the application's status. */
-const SUGGESTED_STATUS: Record<ReplyKind, ApplicationStatus | null> = {
+export const SUGGESTED_STATUS: Record<ReplyKind, ApplicationStatus | null> = {
   REJECTION: ApplicationStatus.REJECTED,
   INTERVIEW: ApplicationStatus.INTERVIEW,
   QUESTION: ApplicationStatus.SCREENING,

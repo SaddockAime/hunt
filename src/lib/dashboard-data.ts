@@ -1,8 +1,10 @@
 import "server-only";
 
-import { dashboardFigures, type DashboardApplication, type DashboardFigures, type DashboardOptions } from "@/lib/dashboard";
+import { ApplicationOrigin } from "@/generated/prisma/enums";
+import { dashboardFigures, HAND_SOURCE, type DashboardApplication, type DashboardFigures, type DashboardOptions } from "@/lib/dashboard";
 import { pendingSuggestions } from "@/lib/application-events";
 import { latestContact } from "@/lib/application-flag";
+import { sourceInfo } from "@/lib/job-search/sources";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -32,6 +34,12 @@ export async function loadDashboardApplications(): Promise<DashboardApplication[
       sentAt: true,
       nextInterviewAt: true,
       contactedAt: true,
+      // hunt: where it came from and how it went out, for "What's working".
+      origin: true,
+      sentVia: true,
+      posting: { select: { source: true } },
+      agentCandidate: { select: { source: true } },
+      startup: { select: { id: true } },
       offer: { select: { decideBy: true } },
       createdAt: true,
       updatedAt: true,
@@ -54,7 +62,17 @@ export async function loadDashboardApplications(): Promise<DashboardApplication[
       lastContactAt: latestContact(application.emails[0]?.sentAt, application.contactedAt),
       decideBy: application.offer?.decideBy ?? null,
       sentSuggested: suggested.has(application.id),
+      source: sourceOf(application),
+      byAgent: application.origin === ApplicationOrigin.AGENT,
+      sentVia: application.sentVia,
       createdAt: application.createdAt,
       updatedAt: application.updatedAt,
     }));
+}
+
+/** Where an application's job was found: the portal of its posting, or of the agent's find; Startups; or the user's own hand. */
+function sourceOf(application: { posting: { source: string } | null; agentCandidate: { source: string } | null; startup: { id: string } | null }): string {
+  const portal = application.posting?.source ?? application.agentCandidate?.source;
+  if (portal) return sourceInfo(portal).name;
+  return application.startup ? "Startups" : HAND_SOURCE;
 }

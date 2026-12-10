@@ -15,6 +15,7 @@ import { FunnelChart } from "./funnel-chart";
 import { Greeting } from "./greeting";
 import { NeedsYou } from "./needs-you";
 import { PeriodControl, PeriodProvider, PeriodScoped } from "./period-filter";
+import { WorkingCard } from "./working-card";
 
 const card = "flex flex-col rounded-panel border border-line-card bg-card";
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -97,6 +98,8 @@ export function Dashboard({
                     <ActivityChart weeks={figures.weeks} />
                     <WhereThingsStand byStatus={figures.byStatus} />
                   </div>
+                  {/* hunt: which sources and ways of applying lead somewhere. */}
+                  {figures.sent > 0 && <WorkingCard working={figures.working} />}
                 </PeriodScoped>
               </section>
             </PeriodProvider>

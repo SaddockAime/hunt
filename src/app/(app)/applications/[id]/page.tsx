@@ -9,6 +9,7 @@ import { applicationFlag, latestContact } from "@/lib/application-flag";
 import { loadApplication, loadDocuments, readJson } from "@/lib/application-documents";
 import { formatShortDate } from "@/lib/dates";
 import { resolveFileName } from "@/lib/file-name";
+import { journey } from "@/lib/journey";
 import { refineJobKey } from "@/lib/jobs/refine";
 import { regenerateUnitJob, unitJobKey } from "@/lib/jobs/regenerate-unit";
 import { findUnfinishedJobs } from "@/lib/jobs/runner";
@@ -150,6 +151,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       }}
       timeZone={timeZone}
       sentSuggestion={suggestion && !application.awaitingReview ? { status: suggestion.status } : null}
+      journey={journey({ status, furthestStage: application.furthestStage, sentAt: application.sentAt, createdAt: application.createdAt, events: application.events })}
+      wasSent={application.sentAt !== null}
       flag={flag}
       posting={{
         text: application.postingText,
@@ -188,7 +191,16 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       threadReady={application.emailThreadId !== null && google.status === "connected" && google.canSend}
       start={start === "prepare" || start === "follow-up" ? start : null}
       roles={liveProfile.experience.map((entry) => ({ id: entry.id, label: roleLabel(entry) }))}
-      activity={activityTimeline({ notes: application.notes, events: application.events, record: recordLines(record, { sent: application.sentAt !== null }), createdAt: application.createdAt })}
+      activity={activityTimeline({
+        notes: application.notes,
+        events: application.events,
+        record: recordLines(record, { sent: application.sentAt !== null }),
+        // hunt: the whole journey in one list: its mail, its interviews and its offer too.
+        emails: emails.map((mail) => ({ id: mail.id, incoming: mail.direction === "INCOMING", who: mail.fromName.trim() || mail.fromAddress, subject: mail.subject, sentAt: mail.sentAt })),
+        interviews: application.interviews.flatMap((round) => (round.at ? [{ id: round.id, round: round.round, at: round.at }] : [])),
+        offer: application.offer && { at: application.offer.createdAt, salary: application.offer.salary },
+        createdAt: application.createdAt,
+      })}
       meta={metaLine(application, profiles.length > 1 ? (profiles.find((entry) => entry.id === application.profileId) ?? profiles[0]).name : "", { timeZone })}
       resume={resume}
       letter={letter}

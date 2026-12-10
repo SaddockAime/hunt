@@ -9,6 +9,7 @@ import { DEFAULT_SECTION_LAYOUT } from "@/lib/resume-sections";
 import { BUILT_IN_THEMES } from "@/lib/themes";
 
 import { retry } from "@/lib/jobs/actions";
+import { removeLogged } from "@/lib/journey-actions";
 import type { JobView } from "@/lib/jobs/runner";
 
 import {
@@ -104,6 +105,7 @@ function report(job: Partial<JobView>) {
   act(() => jobs.listeners.get(view.id)?.(view));
 }
 vi.mock("@/components/change-status", () => ({ changeStatus: vi.fn() }));
+vi.mock("@/lib/journey-actions", () => ({ removeLogged: vi.fn(async () => ({ ok: true, data: null })), logReply: vi.fn(), logFollowUp: vi.fn(), readPastedReply: vi.fn() }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 
 const theme = (id: string) => BUILT_IN_THEMES.find((entry) => entry.id === id)!;
@@ -1057,6 +1059,34 @@ describe("notes and activity (E8-9)", () => {
       "Moved to Sent1 Oct",
       "Created28 Sep",
     ]);
+  });
+
+  it("shows the rest of the journey in it, and takes a logged line out again (hunt)", async () => {
+    const user = userEvent.setup();
+    render(
+      <ApplicationView
+        {...props}
+        initialTab="notes"
+        activity={[
+          { kind: "record", id: "interview:i1", text: "Interview, round 2", date: "9 Oct", upcoming: true },
+          { kind: "record", id: "r1", text: "They replied: an interview invitation", date: "3 Oct", body: "Can you do Thursday at 10?", removable: "r1" },
+          { kind: "email", id: "m1", incoming: true, who: "Dana at Ledgerly", subject: "Your application", date: "2 Oct" },
+          { kind: "email", id: "m2", incoming: false, who: "", subject: " ", date: "2 Oct" },
+          { kind: "record", id: "r0", text: "You approved it", date: "1 Oct" },
+          { kind: "created", id: "created", date: "28 Sep" },
+        ]}
+      />,
+    );
+    expect(within(timeline()).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Interview, round 2 · planned9 Oct",
+      "They replied: an interview invitation3 OctCan you do Thursday at 10?Remove",
+      "Email from Dana at Ledgerly: Your application2 Oct",
+      "You sent an email2 Oct",
+      "You approved it1 Oct",
+      "Created28 Sep",
+    ]);
+    await user.click(within(timeline()).getByRole("button", { name: "Remove “They replied: an interview invitation” from 3 Oct" }));
+    expect(removeLogged).toHaveBeenCalledWith({ id: "app-1", eventId: "r1" });
   });
 
   it("adds a note", async () => {

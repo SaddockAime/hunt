@@ -81,4 +81,20 @@ describe("loadDashboard against the demo seed (E9-6)", () => {
     // It's still a draft: nothing was counted as sent.
     expect(figures.sent).toBe(7);
   });
+
+  it("knows where each sent application's job was found, who started it and how it went out (hunt)", async () => {
+    const [kestrel, northstar, oaken] = await Promise.all(["Kestrel Maps", "Northstar Health", "Oaken Studio"].map((company) => prisma().application.findFirstOrThrow({ where: { company } })));
+    await prisma().posting.create({ data: { source: "JSEARCH", externalId: "k1", title: "Designer", company: "Kestrel Maps", applicationId: kestrel.id } });
+    await prisma().application.update({ where: { id: northstar.id }, data: { origin: "AGENT", sentVia: "PORTAL" } });
+    await prisma().agentCandidate.create({ data: { source: "ADZUNA", externalId: "n1", dedupeKey: "n1", status: "APPROVED", applicationId: northstar.id } });
+    await prisma().startup.create({ data: { source: "HN", externalId: "o1", company: "Oaken Studio", roles: [], emails: [], links: [], reasons: [], applicationId: oaken.id } });
+
+    const { working } = await loadDashboard({}, now);
+    expect(Object.fromEntries(working.bySource.map((row) => [row.label, row.sent]))).toEqual({ "Added by hand": 4, JSearch: 1, Adzuna: 1, Startups: 1 });
+    expect(working.byOrigin).toEqual([
+      { label: "Started by you", sent: 6, heardBack: 4, interviews: 2 },
+      { label: "Prepared by the job agent", sent: 1, heardBack: 1, interviews: 1 },
+    ]);
+    expect(working.byWay.find((row) => row.label === "On their site or a job portal")).toMatchObject({ sent: 1 });
+  });
 });

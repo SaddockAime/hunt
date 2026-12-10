@@ -95,10 +95,12 @@ import { LatestReply, type ChatEntry } from "./latest-reply";
 import { LanguageMenu, ToneMenu } from "./letter-menus";
 import { ReadyToSend } from "./ready-to-send";
 import type { EmployerFindings } from "@/lib/safety/employer";
+import type { Journey } from "@/lib/journey";
 import { checkPosting } from "@/lib/safety/rules";
 import { MarkAsSent, StatusControl } from "./status-control";
 import { SectionsMenu } from "./sections-menu";
 import { ThemeMenu } from "./theme-menu";
+import { JourneyStrip } from "./journey-strip";
 import { SentSuggestion } from "./sent-suggestion";
 import { TrimmedNotice } from "./trimmed-notice";
 
@@ -195,6 +197,10 @@ export type ApplicationViewProps = {
   timeZone?: string;
   /** hunt: an app connected to hunt says it was sent; the user hasn't answered yet. */
   sentSuggestion?: { status: ApplicationStatus } | null;
+  /** hunt: how far it got and when, across the top. */
+  journey?: Journey | null;
+  /** hunt: it went out, so a reply or a follow-up can be logged by hand. */
+  wasSent?: boolean;
   /** What it needs next (E27-2), in the breadcrumb (E30-2). */
   flag?: ApplicationFlag | null;
   posting: PostingData;
@@ -289,6 +295,8 @@ export function ApplicationView({
   application,
   timeZone,
   sentSuggestion = null,
+  journey = null,
+  wasSent = false,
   flag = null,
   meta,
   posting,
@@ -1186,6 +1194,15 @@ export function ApplicationView({
       />
 
       {sentSuggestion && <SentSuggestion id={application.id} status={sentSuggestion.status} />}
+      {journey && (
+        <JourneyStrip
+          id={application.id}
+          journey={journey}
+          sent={wasSent && !application.archived}
+          open={application.status === "SENT" || application.status === "SCREENING" || application.status === "INTERVIEW" || application.status === "OFFER"}
+          aiReady={aiReady}
+        />
+      )}
       <div className="flex min-h-0 flex-1">
       <FitColumn match={match} open={fitOpen} onOpenChange={setFitOpen}>
         {application.status === "OFFER" && !showFit ? (

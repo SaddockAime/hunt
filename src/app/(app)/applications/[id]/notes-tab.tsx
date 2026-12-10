@@ -2,10 +2,11 @@
 
 import { useId, useState, useTransition } from "react";
 
-import { toast } from "@/components/toast";
+import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import type { ActivityEntry } from "@/lib/activity";
+import { removeLogged } from "@/lib/journey-actions";
 import { statusInfo } from "@/lib/status";
 
 import { addNote, deleteNote, restoreNote, updateNote } from "./actions";
@@ -13,13 +14,20 @@ import { addNote, deleteNote, restoreNote, updateNote } from "./actions";
 /**
  * The Notes tab (E8-9, APP-14): private notes, each dated, with the
  * application's status changes and creation in one timeline, newest first.
- * Notes never go to the AI.
+ * hunt: its whole journey is in it: what the user approved and sent, replies
+ * and follow-ups, its mail, interviews and offer. Notes never go to the AI.
  */
 export function NotesTab({ applicationId, activity }: { applicationId: string; activity: ActivityEntry[] }) {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const draftId = useId();
+
+  // hunt: a reply or follow-up logged by hand comes out again here.
+  const removeLine = (eventId: string) =>
+    startTransition(async () => {
+      toastResult(await removeLogged({ id: applicationId, eventId }));
+    });
 
   const add = () => {
     if (!draft.trim() || pending) return;
@@ -93,7 +101,9 @@ export function NotesTab({ applicationId, activity }: { applicationId: string; a
                 ) : entry.kind === "created" ? (
                   <span className="size-2 rounded-full border border-faint" />
                 ) : entry.kind === "record" ? (
-                  <span className="size-2 rounded-sm bg-primary" />
+                  <span className={entry.upcoming ? "size-2 rounded-sm border border-primary" : "size-2 rounded-sm bg-primary"} />
+                ) : entry.kind === "email" ? (
+                  <span className="size-2 rotate-45 bg-muted" />
                 ) : (
                   <span className="size-2 rounded-full bg-ink" />
                 )}
@@ -155,9 +165,36 @@ export function NotesTab({ applicationId, activity }: { applicationId: string; a
                     </>
                   )}
                 </div>
+              ) : entry.kind === "record" ? (
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <p className="flex flex-wrap justify-between gap-x-3 text-sm">
+                    <span>
+                      {entry.text}
+                      {entry.upcoming && <span className="text-muted"> · planned</span>}
+                    </span>
+                    <span className="text-label text-muted">{entry.date}</span>
+                  </p>
+                  {entry.body && <p className="text-meta leading-[1.6] whitespace-pre-wrap text-muted">{entry.body}</p>}
+                  {entry.removable && (
+                    <button
+                      type="button"
+                      aria-label={`Remove “${entry.text}” from ${entry.date}`}
+                      className="self-start text-label text-muted underline underline-offset-2 hover:text-ink"
+                      onClick={() => removeLine(entry.removable!)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               ) : (
                 <p className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3 text-sm">
-                  <span>{entry.kind === "status" ? `Moved to ${statusInfo(entry.status).label}` : entry.kind === "record" ? entry.text : "Created"}</span>
+                  <span className="min-w-0 break-words">
+                    {entry.kind === "status"
+                      ? `Moved to ${statusInfo(entry.status).label}`
+                      : entry.kind === "email"
+                        ? `${entry.incoming ? `Email from ${entry.who}` : "You sent an email"}${entry.subject.trim() ? `: ${entry.subject.trim()}` : ""}`
+                        : "Created"}
+                  </span>
                   <span className="text-label text-muted">{entry.date}</span>
                 </p>
               )}

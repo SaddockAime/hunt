@@ -706,6 +706,9 @@ describe("the offer and drafted messages (E30-7, E30-8)", () => {
     const after = await application();
     expect(after.messageDraft).toBeNull();
     expect(after.contactedAt).toBeInstanceOf(Date);
+    // hunt: a follow-up sent by hand is on the application's record, at the same moment.
+    expect(await prisma().applicationEvent.findMany({ where: { applicationId: "app-1" }, select: { kind: true, at: true } })).toEqual([{ kind: "FOLLOW_UP_SENT", at: after.contactedAt }]);
+    expect(await markMessageSent({ id: "gone" })).toMatchObject({ ok: false });
   });
 });
 

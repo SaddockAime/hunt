@@ -1,4 +1,4 @@
-import { ApplicationStatus, FunnelStage } from "@/generated/prisma/enums";
+import { ApplicationStatus, FunnelStage, type SentVia } from "@/generated/prisma/enums";
 import { applicationFlag, daysQuiet, flagInLine } from "@/lib/application-flag";
 import { dayOf } from "@/lib/calendar-view";
 import { daysBetween, formatDay, formatShortCalendarDate } from "@/lib/dates";
@@ -28,6 +28,12 @@ export type DashboardApplication = {
   decideBy?: Date | null;
   /** hunt: an app connected to hunt says it was sent, and the user hasn't answered. */
   sentSuggested?: boolean;
+  /** hunt: where its job was found, as "What's working" names it: a portal's name, "Startups", or "Added by hand". */
+  source?: string;
+  /** hunt: the job agent prepared it; otherwise the user started it. */
+  byAgent?: boolean;
+  /** hunt: how it went out, when the user said. */
+  sentVia?: SentVia | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -68,6 +74,19 @@ export type NeedsYouItem = {
   action: "Answer" | "Review offer" | "Prepare" | "Finish draft" | "Follow up" | "Update" | "Add the date" | "Confirm";
   /** Where the button opens, when not the application's first tab. */
   tab?: "conversation";
+};
+
+/** hunt: one line of "What's working": the applications sent from one place, by one hand or one way, and how they did. */
+export type WorkingRow = { label: string; sent: number; heardBack: number; interviews: number };
+
+/** hunt: "What's working": the period's sent applications, counted three ways. */
+export type Working = {
+  /** By where the job was found. */
+  bySource: WorkingRow[];
+  /** By who started the application: the user, or the job agent. */
+  byOrigin: WorkingRow[];
+  /** By how it went out. */
+  byWay: WorkingRow[];
 };
 
 /** One week of the activity chart (E9-8): applications started and sent in it. */
@@ -121,6 +140,8 @@ export type DashboardFigures = {
   overall: { sent: number; heardBack: number };
   /** The period's applications by the week they were started and sent, oldest first. */
   weeks: WeekActivity[];
+  /** hunt: which sources, hands and ways of sending lead somewhere, over the period's sent applications. */
+  working: Working;
 };
 
 /** A Sent or Screening application quiet for this many days deserves a follow-up, unless the settings say otherwise (E9-9). */
@@ -193,6 +214,37 @@ export function dashboardFigures(
       heardBack: all.filter((application) => rank(application.furthestStage) >= rank(FunnelStage.SCREENING)).length,
     },
     weeks: weeklyActivity(applications, now, since, timeZone),
+    working: whatsWorking(applications),
+  };
+}
+
+export const HAND_SOURCE = "Added by hand";
+const WAY_LABELS: Record<SentVia, string> = { GMAIL: "With Gmail", EMAIL: "By email", PORTAL: "On their site or a job portal", OTHER: "Another way" };
+
+/**
+ * "What's working" (hunt): every sent application counted by where its job
+ * was found, by who started it and by how it went out, each with how many
+ * heard back and reached an interview, as the funnel counts them (by the
+ * furthest stage reached). The most sent first.
+ */
+function whatsWorking(applications: readonly DashboardApplication[]): Working {
+  const sent = applications.filter((application) => rank(application.furthestStage) >= rank(FunnelStage.SENT));
+  const group = (label: (application: DashboardApplication) => string): WorkingRow[] => {
+    const rows = new Map<string, WorkingRow>();
+    for (const application of sent) {
+      const key = label(application);
+      const row = rows.get(key) ?? { label: key, sent: 0, heardBack: 0, interviews: 0 };
+      row.sent += 1;
+      if (rank(application.furthestStage) >= rank(FunnelStage.SCREENING)) row.heardBack += 1;
+      if (rank(application.furthestStage) >= rank(FunnelStage.INTERVIEW)) row.interviews += 1;
+      rows.set(key, row);
+    }
+    return [...rows.values()].sort((a, b) => b.sent - a.sent || a.label.localeCompare(b.label));
+  };
+  return {
+    bySource: group((application) => application.source?.trim() || HAND_SOURCE),
+    byOrigin: group((application) => (application.byAgent ? "Prepared by the job agent" : "Started by you")),
+    byWay: group((application) => (application.sentVia ? WAY_LABELS[application.sentVia] : "Not said")),
   };
 }
 
