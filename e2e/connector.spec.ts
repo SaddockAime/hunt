@@ -85,7 +85,7 @@ test("connects Claude through Settings and the consent page, serves its tools, a
   await page.goto(`/oauth/authorize?${query}`);
   await expect(page.getByRole("heading", { name: "Connect Claude to hunt" })).toBeVisible();
   await expect(page.getByText("Once you allow it, it can:", { exact: false })).toBeVisible();
-  await expect(page.getByText("It can never send an application or an email, or delete anything.", { exact: false })).toBeVisible();
+  await expect(page.getByText("It can never send an application or an email, say for you that one was sent, or delete anything.", { exact: false })).toBeVisible();
   await expectAccessible(page);
   await page.getByRole("button", { name: "Allow" }).click();
   await page.waitForURL((url) => url.href.startsWith(`${CALLBACK}?`));

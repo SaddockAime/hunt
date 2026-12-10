@@ -3,7 +3,7 @@
 import { useOptimistic, useRef, useState, useTransition } from "react";
 
 import { changeStatus } from "@/components/change-status";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   DropdownMenu,
@@ -110,6 +110,38 @@ export function StatusControl({
 }
 
 /**
+ * A button that asks how the application went out before anything is
+ * recorded: Mark as sent, the answer to an app's "sent" and the apply
+ * session's "I applied" all ask the same way.
+ */
+export function SentWayButton({
+  children,
+  onChoose,
+  ...button
+}: Omit<ButtonProps, "onClick"> & {
+  /** The way picked; none for "Just mark it as sent". */
+  onChoose: (value?: SentVia) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="secondary" {...button}>
+          {children}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" overDialogs>
+        <DropdownMenuLabel>How did you send it?</DropdownMenuLabel>
+        {SENT_WAYS.map(({ value, label }) => (
+          <DropdownMenuItem key={label} onSelect={() => onChoose(value)}>
+            {label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
  * "Mark as sent" while the application is a draft (E29-7), asking how it
  * went out, which is optional: the last item just marks it. With the email
  * since E30-2, where sending finishes.
@@ -117,38 +149,37 @@ export function StatusControl({
 export function MarkAsSent({
   id,
   variant = "secondary",
+  size,
+  label = "Mark as sent",
   warning,
+  onSent,
 }: {
   id: string;
   variant?: "primary" | "secondary";
+  size?: ButtonProps["size"];
+  /** What the button says; "I applied" in the apply session. */
+  label?: string;
   /** hunt: the posting shows signs of a scam (safety/rules.ts), so it asks before recording the send. */
   warning?: boolean;
+  /** Once it's recorded as sent, with the way picked. */
+  onSent?: (via?: SentVia) => void;
 }) {
   const [, startTransition] = useTransition();
   const trigger = useRef<HTMLButtonElement>(null);
   /** The way chosen, while the warning asks. */
   const [asking, setAsking] = useState<{ value?: SentVia } | null>(null);
-  const mark = (value?: SentVia) =>
+  const mark = (value?: SentVia, acknowledgedScam = false) =>
     startTransition(async () => {
-      await (value ? changeStatus(id, ApplicationStatus.SENT, value) : changeStatus(id, ApplicationStatus.SENT));
+      const sent = acknowledgedScam
+        ? await changeStatus(id, ApplicationStatus.SENT, value, { acknowledgedScam })
+        : await (value ? changeStatus(id, ApplicationStatus.SENT, value) : changeStatus(id, ApplicationStatus.SENT));
+      if (sent) onSent?.(value);
     });
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button ref={trigger} variant={variant}>
-            Mark as sent
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuLabel>How did you send it?</DropdownMenuLabel>
-          {SENT_WAYS.map(({ value, label }) => (
-            <DropdownMenuItem key={label} onSelect={() => (warning ? setAsking({ value }) : mark(value))}>
-              {label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <SentWayButton ref={trigger} variant={variant} size={size} onChoose={(value) => (warning ? setAsking({ value }) : mark(value))}>
+        {label}
+      </SentWayButton>
       {warning && (
         <ConfirmDialog
           open={asking !== null}
@@ -157,7 +188,7 @@ export function MarkAsSent({
           description="It asks for money, bank details or a code, which a real employer never does to hire you. If you sent your application anyway, don't pay anything or send documents."
           confirmLabel="I've checked, mark as sent"
           onConfirm={() => {
-            mark(asking?.value);
+            mark(asking?.value, true);
             setAsking(null);
           }}
           returnFocusTo={trigger}

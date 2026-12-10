@@ -26,12 +26,15 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   // The URL wins; without it, the view and sort last used (LST-7), per status for the view (LB1).
   const params = resolveListParams(await searchParams, settings);
 
-  const [all, archived] = await Promise.all([
+  const [all, archived, sent] = await Promise.all([
     loadApplicationRows({ archived: params.archived, sort: params.sort }, { timeZone, quietDays: settings.quietDays, replies }),
     prisma.application.count({ where: { archivedAt: { not: null }, awaitingReview: false } }),
+    prisma.application.count({ where: { sentAt: { not: null } } }),
   ]);
   const q = params.q.toLocaleLowerCase();
-  const found = q ? all.filter((row) => `${row.company} ${row.role}`.toLocaleLowerCase().includes(q)) : all;
+  const searched = q ? all.filter((row) => `${row.company} ${row.role}`.toLocaleLowerCase().includes(q)) : all;
+  // hunt: "Where I applied" keeps what was sent, whatever its status now.
+  const found = params.sent ? searched.filter((row) => row.sent !== null) : searched;
   const current = all.filter((row) => !row.archived);
   const counts = new Map<(typeof current)[number]["status"], number>();
   for (const row of current) counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
@@ -45,6 +48,7 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
       summary={params.status ? statusSummary(params.status, current) : listSummary(current.map((row) => row.status))}
       empty={current.length === 0 && all.length === 0 && archived === 0}
       archivedCount={archived}
+      sentCount={sent}
       laneNotes={laneNotes(current)}
       calendar={calendar !== null}
     />

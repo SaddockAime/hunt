@@ -292,6 +292,19 @@ hunt checks every posting for the signs of a fake job, and can look an employer 
 
 The job agent (`src/lib/agent/run.ts`) never scores or drafts a likely scam, and after a run looks up the employers of up to `AGENT_EMPLOYER_CHECKS_PER_RUN` best finds, without the AI model. The MCP connector's `get_posting`, `search_jobs` and `more_jobs` answers carry the verdict. `e2e/safety.spec.ts` covers the flow from a pasted posting to Mark as sent, and blocking a company; there, **Check this employer** reads a site the fake job sources serve (`portside.example`) and asks the same fake for its registration date, so no test goes to a real website or registry.
 
+## Apply queue and the record
+
+hunt never sends an application: the user applies on the employer's page and says so. What they said is kept, with its date, in `ApplicationEvent` (`src/lib/application-events.ts`), the application's record, next to `StatusEvent`, which stays the status history with its Undo:
+
+- **`APPROVED`**: the user approved a job agent draft (`approveCandidate`), or sent an application nothing had approved before.
+- **`SENT_CONFIRMED`** `{ via }`: the first send, written by `applyStatusChange` (`src/lib/status-changes.ts`) in the same transaction as the status change, whichever screen it came from: Mark as sent, the apply session, the board, or Send with Gmail (`via: "GMAIL"`, which goes out on the user's click). Undoing that status change deletes it.
+- **`SAFETY_ACKNOWLEDGED`**: the user marked it as sent past the scam warning.
+- **`SENT_SUGGESTED`** `{ status, by }`: an app connected through the MCP connector said it was sent. The connector's `set_application_status` never applies a status that would mean "sent" to an application whose `sentAt` is empty, and never approves or moves a draft with `awaitingReview`: it calls `suggestSent()` and tells the app to send the user to hunt. The user answers with `answerSentSuggestion` (`src/lib/status-actions.ts`) from the notice on the application (`sent-suggestion.tsx`) or from the dashboard's Needs you ("Confirm"); yes goes through `applyStatusChange` like any send of their own, no deletes the suggestion.
+
+Only call `applyStatusChange` for something the user did or confirmed. A new kind needs its detail's schema in `application-events.ts` and its wording in `recordText` (`src/lib/activity.ts`), which draws the record on the application's timeline; no wording may say hunt sent an application.
+
+**To apply** (`/apply`, `src/lib/apply-queue.ts`) lists the drafts that are approved and have a resume or a letter, the soonest closing date first, with the job agent's drafts still waiting for review above them. Its session (`apply/apply-session.tsx`) shows one at a time and reuses Ready to send's steps (`ready-to-send.tsx` with `inSession`) and `MarkAsSent`, labelled "I applied". **Where I applied** is the Applications list with `?sent=1`, and `GET /api/applied` (`src/lib/applied-list.ts`) is the same as a CSV; cells that start like a formula get a leading apostrophe. Exports carry each application's record since version 18. `e2e/apply.spec.ts` covers the session, the CSV and an app's suggestion.
+
 ## Notifications
 
 Settings → Notifications (E26) sends events to the user's channels: an email over SMTP (`nodemailer`), a webhook, or an ntfy topic. Each type formats the same message its own way (`src/lib/notifications/send.ts`): an email gets a subject, the text and the link; a webhook the whole event as JSON, signed with the channel's secret in `X-Dossier-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`; ntfy the title, the text and the link as the tap action, through its JSON publishing. Addresses on the local network are allowed, since the user sets them. Each channel's secret (the SMTP password, the webhook's signing secret, which Dossier makes, or the ntfy token) is encrypted with `DOSSIER_SECRET`, never exported, and kept on import by the channel's id.

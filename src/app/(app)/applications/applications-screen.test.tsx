@@ -121,4 +121,23 @@ describe("the Applications screen (E9-1)", () => {
     expect(router.replace).toHaveBeenCalledWith("/applications?q=ledg", { scroll: false });
     expect(rememberListView).not.toHaveBeenCalled();
   });
+
+  it("has “Where I applied” with its download once something was sent (hunt)", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ApplicationsScreen {...props} params={{ ...params, view: "list" }} />);
+    expect(screen.queryByRole("button", { name: /Where I applied/ })).not.toBeInTheDocument();
+
+    rerender(<ApplicationsScreen {...props} params={{ ...params, view: "list" }} sentCount={7} />);
+    const toggle = screen.getByRole("button", { name: "Where I applied 7" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("link", { name: "Download as CSV" })).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(router.push).toHaveBeenLastCalledWith("/applications?view=list&sent=1", { scroll: false });
+
+    rerender(<ApplicationsScreen {...props} params={{ ...params, view: "list", sent: true }} sentCount={7} />);
+    expect(screen.getByRole("button", { name: "Where I applied 7" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("link", { name: "Download as CSV" })).toHaveAttribute("href", "/api/applied");
+    // A tab keeps it.
+    expect(within(screen.getByRole("navigation", { name: "Statuses" })).getByRole("link", { name: /Sent/ })).toHaveAttribute("href", "/applications?status=sent&view=list&sent=1");
+  });
 });

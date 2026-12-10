@@ -237,6 +237,8 @@ describe("drafts waiting for review (#195)", () => {
     expect(await approveCandidate(id)).toBe(applicationId);
     expect(await prisma().agentCandidate.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "APPROVED" });
     expect(await prisma().application.findUniqueOrThrow({ where: { id: applicationId } })).toMatchObject({ awaitingReview: false, status: "DRAFT" });
+    // hunt: the approval is on the application's record, with its date.
+    expect(await prisma().applicationEvent.findMany({ where: { applicationId } })).toMatchObject([{ kind: "APPROVED", at: expect.any(Date) }]);
     expect((await loadApplicationRows({ archived: false, sort: DEFAULT_SORT })).map((row) => row.id)).toEqual([applicationId]);
     expect((await postingStates([posting])).get("JSEARCH:ledgerly-1")).toMatchObject({ applicationId });
     await expect(approveCandidate(id)).rejects.toThrow("That draft isn't ready to approve.");

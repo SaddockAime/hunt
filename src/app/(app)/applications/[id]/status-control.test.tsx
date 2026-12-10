@@ -111,7 +111,7 @@ describe("the status control (E8-1)", () => {
     await user.click(screen.getByRole("button", { name: "Mark as sent" }));
     await user.click(screen.getByRole("menuitem", { name: "By email" }));
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "I've checked, mark as sent" }));
-    expect(changeStatus).toHaveBeenCalledWith("app-1", "SENT", "EMAIL");
+    expect(changeStatus).toHaveBeenCalledWith("app-1", "SENT", "EMAIL", { acknowledgedScam: true });
   });
 });
 

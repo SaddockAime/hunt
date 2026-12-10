@@ -51,6 +51,10 @@ const SCREENS = [
   "/jobs?show=dismissed",
   "/startups",
   "/agent",
+  // hunt: the drafts waiting to go out.
+  "/apply",
+  // hunt: "Where I applied".
+  "/applications?view=list&sent=1",
   "/inbox",
   "/usage",
   // The dashboard's calendar on another month.

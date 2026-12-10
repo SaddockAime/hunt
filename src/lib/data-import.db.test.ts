@@ -101,7 +101,7 @@ describe("importExport (E10-6)", () => {
     await prisma().agentSearch.create({ data: { id: "go-search", name: "Go", query: { keywords: "Go", place: "", country: "nl", radiusKm: 50, remoteOnly: false, postedWithin: "any" }, profileId: "backend" } });
     await prisma().startup.create({ data: { id: "go-startup", source: "HN", externalId: "go", company: "Gopher", roles: [], emails: [], links: [], reasons: [], profileId: "backend" } });
     const file = await asFile();
-    expect(file.schemaVersion).toBe(17);
+    expect(file.schemaVersion).toBe(18);
     expect(file.profiles?.map((profile) => profile.name)).toEqual(["Senior Product Designer", "Backend"]);
     await prisma().profile.deleteMany({ where: { id: "backend" } });
 
@@ -374,6 +374,37 @@ describe("importExport (E10-6)", () => {
     await importExport(prisma(), parsed.data);
     expect(await prisma().agentCandidate.count()).toBe(0);
     expect(await prisma().application.findUniqueOrThrow({ where: { id: draft.id } })).toMatchObject({ origin: "MANUAL", awaitingReview: false });
+  });
+
+  it("restores each application's record, and reads older files as having none (hunt)", async () => {
+    const ledgerly = await prisma().application.findFirstOrThrow({ where: { company: "Ledgerly" } });
+    const at = new Date("2026-12-01T10:00:00Z");
+    await prisma().applicationEvent.createMany({
+      data: [
+        { id: "r1", applicationId: ledgerly.id, kind: "APPROVED", at },
+        { id: "r2", applicationId: ledgerly.id, kind: "SENT_CONFIRMED", at, detail: { via: "PORTAL" } },
+      ],
+    });
+    const file = await asFile();
+    expect(file.applications.find((application) => application.id === ledgerly.id)?.record).toEqual([
+      { id: "r1", kind: "APPROVED", at, detail: null },
+      { id: "r2", kind: "SENT_CONFIRMED", at, detail: { via: "PORTAL" } },
+    ]);
+
+    await prisma().applicationEvent.deleteMany();
+    await importExport(prisma(), file);
+    expect(await prisma().applicationEvent.findMany({ orderBy: { id: "asc" }, select: { id: true, applicationId: true, kind: true, at: true, detail: true } })).toEqual([
+      { id: "r1", applicationId: ledgerly.id, kind: "APPROVED", at, detail: null },
+      { id: "r2", applicationId: ledgerly.id, kind: "SENT_CONFIRMED", at, detail: { via: "PORTAL" } },
+    ]);
+
+    const older = JSON.parse(JSON.stringify(file));
+    for (const application of older.applications) delete application.record;
+    older.schemaVersion = 17;
+    const parsed = parseExport(JSON.stringify(older));
+    if (!parsed.ok) throw new Error(parsed.error);
+    await importExport(prisma(), parsed.data);
+    expect(await prisma().applicationEvent.count()).toBe(0);
   });
 
   it("restores the companies never shown, drops what was found about employers, and reads older files as having none (hunt)", async () => {

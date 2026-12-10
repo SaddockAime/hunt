@@ -138,14 +138,50 @@ describe("the Claude connector's tools (#221)", () => {
     expect(await tool("get_application", { id: "gone" })).toMatchObject({ isError: true, text: "That application no longer exists." });
   });
 
-  it("moves an application along, approving a job agent draft first", async () => {
+  it("moves a sent application along, and only suggests that one was sent (hunt)", async () => {
     const ledgerly = await prisma().application.findFirstOrThrow({ where: { company: "Ledgerly" } });
-    await prisma().application.update({ where: { id: ledgerly.id }, data: { status: "DRAFT", awaitingReview: true } });
-    await prisma().agentCandidate.create({ data: { source: "JSEARCH", externalId: "agent-1", dedupeKey: "agent-1", status: "DRAFTED", applicationId: ledgerly.id } });
-    expect((await tool("set_application_status", { id: ledgerly.id, status: "SENT" })).json).toEqual({ id: ledgerly.id, status: "Sent", changed: true });
-    expect(await prisma().application.findUniqueOrThrow({ where: { id: ledgerly.id } })).toMatchObject({ status: "SENT", awaitingReview: false });
-    expect((await tool("set_application_status", { id: ledgerly.id, status: "SENT" })).json).toMatchObject({ changed: false });
+    await prisma().application.update({ where: { id: ledgerly.id }, data: { status: "DRAFT", sentAt: null, furthestStage: null } });
+    await prisma().statusEvent.deleteMany({ where: { applicationId: ledgerly.id } });
+
+    // Never sent: "sent" is the user's word, so it waits for them in hunt.
+    const suggested = await tool("set_application_status", { id: ledgerly.id, status: "SENT" });
+    expect(suggested.json).toEqual({
+      id: ledgerly.id,
+      status: "Draft",
+      changed: false,
+      suggested: "Sent",
+      next: expect.stringContaining("only the user can say an application was sent"),
+      link: `https://dossier.example/applications/${ledgerly.id}`,
+    });
+    expect(await prisma().application.findUniqueOrThrow({ where: { id: ledgerly.id } })).toMatchObject({ status: "DRAFT", sentAt: null });
+    // A second ask replaces the first; a later status is no different.
+    await tool("set_application_status", { id: ledgerly.id, status: "INTERVIEW" });
+    const waiting = await prisma().applicationEvent.findMany({ where: { applicationId: ledgerly.id } });
+    expect(waiting).toMatchObject([{ kind: "SENT_SUGGESTED", detail: { status: "INTERVIEW", by: "" } }]);
+    expect(await prisma().statusEvent.count({ where: { applicationId: ledgerly.id } })).toBe(0);
+
+    // Once the user has sent it, the connector moves it as before.
+    const { applyStatusChange } = await import("@/lib/status-changes");
+    await applyStatusChange(prisma(), ledgerly.id, "SENT");
+    expect((await tool("set_application_status", { id: ledgerly.id, status: "INTERVIEW" })).json).toEqual({ id: ledgerly.id, status: "Interview", changed: true });
+    expect((await tool("set_application_status", { id: ledgerly.id, status: "INTERVIEW" })).json).toEqual({ id: ledgerly.id, status: "Interview", changed: false });
     expect(await tool("set_application_status", { id: "gone", status: "SENT" })).toMatchObject({ isError: true });
+  });
+
+  it("leaves a job agent draft for the user to approve, and declines a draft (hunt)", async () => {
+    const ledgerly = await prisma().application.findFirstOrThrow({ where: { company: "Ledgerly" } });
+    await prisma().application.update({ where: { id: ledgerly.id }, data: { status: "DRAFT", sentAt: null, awaitingReview: true } });
+    await prisma().agentCandidate.create({ data: { source: "JSEARCH", externalId: "agent-1", dedupeKey: "agent-1", status: "DRAFTED", applicationId: ledgerly.id } });
+
+    const refused = await tool("set_application_status", { id: ledgerly.id, status: "SENT" });
+    expect(refused.json).toMatchObject({ status: "Draft", changed: false, next: expect.stringContaining("Only they can approve it") });
+    expect(await prisma().application.findUniqueOrThrow({ where: { id: ledgerly.id } })).toMatchObject({ status: "DRAFT", awaitingReview: true });
+    expect(await prisma().applicationEvent.count()).toBe(0);
+    expect(await prisma().agentCandidate.findFirstOrThrow({ where: { applicationId: ledgerly.id } })).toMatchObject({ status: "DRAFTED" });
+
+    // Not going for it says nothing about sending, so a reviewed draft can be declined.
+    await prisma().application.update({ where: { id: ledgerly.id }, data: { awaitingReview: false } });
+    expect((await tool("set_application_status", { id: ledgerly.id, status: "DECLINED" })).json).toEqual({ id: ledgerly.id, status: "Declined", changed: true });
   });
 
   it("tells Claude what the scam check found in a posting, in a list and in full (hunt)", async () => {
@@ -248,7 +284,9 @@ describe("the Claude connector's tools (#221)", () => {
     expect((await prisma().application.findUniqueOrThrow({ where: { id } })).match).toMatchObject({ items: [{ requirement: "Figma" }] });
 
     expect(await tool("update_application", { application_id: id, change: "Nothing" })).toMatchObject({ isError: true });
-    await tool("set_application_status", { id, status: "SENT" });
+    // Sent by the user, in hunt: the connector can't say so itself.
+    const { applyStatusChange } = await import("@/lib/status-changes");
+    await applyStatusChange(prisma(), id, "SENT");
     expect((await tool("update_application", { application_id: id, change: "Too late", match: [] })).text).toContain("Only a Draft");
   });
 

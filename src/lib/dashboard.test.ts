@@ -241,3 +241,23 @@ describe("Needs you (E28-4)", () => {
     ]);
   });
 });
+
+describe("an app says it was sent (hunt)", () => {
+  it("asks the user first, above everything else, until they answer", () => {
+    const figures = dashboardFigures(
+      [
+        app("draft", { status: "DRAFT", furthestStage: null, sentAt: null, sentSuggested: true }),
+        app("quiet", { sentAt: daysAgo(20), lastStatusChange: daysAgo(20), updatedAt: daysAgo(20) }),
+        // Already sent: there's nothing left to confirm.
+        app("sent", { sentSuggested: true }),
+      ],
+      now,
+    );
+    expect(figures.needsYou.map((item) => [item.id, item.action])).toEqual([
+      ["draft", "Confirm"],
+      ["quiet", "Follow up"],
+    ]);
+    expect(figures.needsYou[0]).toMatchObject({ reason: "An app connected to hunt says you sent this. Did you?", due: null, soon: true });
+  });
+});
+

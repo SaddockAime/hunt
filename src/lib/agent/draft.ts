@@ -209,6 +209,8 @@ export async function approveCandidate(candidateId: string): Promise<string> {
   await prisma.$transaction([
     prisma.agentCandidate.update({ where: { id: candidateId }, data: { status: AgentCandidateStatus.APPROVED } }),
     prisma.application.update({ where: { id: applicationId }, data: { awaitingReview: false } }),
+    // hunt: approving is the user's own act, kept with its date (application-events.ts).
+    prisma.applicationEvent.create({ data: { applicationId, kind: "APPROVED" } }),
     // One already linked to another application keeps it.
     prisma.posting.updateMany({ where: { id: posting.id, applicationId: null }, data: { applicationId } }),
   ]);

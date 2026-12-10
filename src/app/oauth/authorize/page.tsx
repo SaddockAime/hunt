@@ -40,10 +40,10 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
               <ul className="list-disc pl-5 text-muted">
                 <li>search for jobs with your job source, and score postings against your profile</li>
                 <li>read your profile and your applications, with their resumes and cover letters, but not your contact details or notes</li>
-                <li>save applications it writes for you as drafts, and change their status</li>
+                <li>save applications it writes for you as drafts, and move along the ones you&apos;ve sent</li>
               </ul>
               <p className="text-muted">
-                It can never send an application or an email, or delete anything. Allow it only if you&apos;ve just added hunt to{" "}
+                It can never send an application or an email, say for you that one was sent, or delete anything. Allow it only if you&apos;ve just added hunt to{" "}
                 {checked.clientName} yourself: it sends you back to <strong className="text-ink">{new URL(checked.redirectUri).host}</strong>.
                 Disconnect every app in Settings → MCP connector at any time.
               </p>

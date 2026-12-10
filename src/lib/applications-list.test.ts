@@ -56,6 +56,10 @@ describe("the list's URL (E9-1, E29-1)", () => {
     expect(listHref({ view: "list", status: null, q: "a b", sort: { key: "role", reversed: true }, archived: true })).toBe("/applications?view=list&q=a+b&sort=-role&archived=1");
     expect(listHref({ view: "list", status: "SENT", q: "", sort: DEFAULT_SORT, archived: false })).toBe("/applications?status=sent&view=list");
     expect(listHref({ view: "board", status: "closed", q: "", sort: DEFAULT_SORT, archived: false })).toBe("/applications?status=closed&view=board");
+    // hunt: "Where I applied".
+    expect(listHref({ view: "list", status: null, q: "", sort: DEFAULT_SORT, archived: false, sent: true })).toBe("/applications?view=list&sent=1");
+    expect(parseListParams({ sent: "1" })).toEqual({ sent: true, q: "" });
+    expect(parseListParams({ sent: "yes" })).toEqual({ q: "" });
   });
 });
 

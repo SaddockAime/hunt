@@ -2,7 +2,7 @@ import { ApplicationStatus, FunnelStage } from "@/generated/prisma/enums";
 import { FUNNEL_STAGES, STATUSES, statusInfo } from "@/lib/status";
 
 // The Applications screen (E9, E29): its view, status, search and sorting,
-// kept in the URL (?status=&view=&q=&sort=&archived=) so links can be shared
+// kept in the URL (?status=&view=&q=&sort=&archived=&sent=) so links can be shared
 // and back and forward work.
 
 /** Board, or the list (E29-1: "list" replaced "table", which old links still say). */
@@ -87,6 +87,8 @@ export type ListParams = {
   q: string;
   sort: Sort;
   archived: boolean;
+  /** hunt: only what was sent, whatever its status now: "where I applied". Not remembered. */
+  sent?: boolean;
 };
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
@@ -105,6 +107,7 @@ export function parseListParams(params: Record<string, string | string[] | undef
     ...(status ? { status } : {}),
     ...(key ? { sort: { key, reversed: rawSort.startsWith("-") } } : {}),
     ...(one(params.archived) === "1" ? { archived: true } : {}),
+    ...(one(params.sent) === "1" ? { sent: true } : {}),
     q: (one(params.q) ?? "").trim().slice(0, 200),
   };
 }
@@ -130,13 +133,14 @@ export function resolveListParams(
 }
 
 /** The URL for a state; defaults are left out, so the plain page is `/applications`. A status always says its view. */
-export function listHref({ view, status, q, sort, archived }: ListParams): string {
+export function listHref({ view, status, q, sort, archived, sent }: ListParams): string {
   const params = new URLSearchParams();
   if (status) params.set("status", statusParamValue(status));
   if (status || view !== "board") params.set("view", view);
   if (q) params.set("q", q);
   if (sort.key !== DEFAULT_SORT.key || sort.reversed) params.set("sort", sortParam(sort));
   if (archived) params.set("archived", "1");
+  if (sent) params.set("sent", "1");
   const query = params.toString();
   return query ? `/applications?${query}` : "/applications";
 }

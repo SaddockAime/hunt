@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Fragment } from "react";
 
 import { ScoreRing } from "@/components/score-ring";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -13,12 +14,15 @@ import { STATUSES } from "@/lib/status";
 
 import { RowMenu } from "./row-menu";
 
+/** hunt: when the user approved it, after Sent; it doesn't sort. */
+const APPROVED_AFTER: SortKey = "sent";
+
 const COLUMNS: { key: SortKey; label: string; className: string }[] = [
-  { key: "role", label: "Role", className: "w-[34%]" },
+  { key: "role", label: "Role", className: "w-[30%]" },
   { key: "status", label: "Status", className: "w-[168px]" },
   { key: "match", label: "Match", className: "w-[76px]" },
-  { key: "location", label: "Location", className: "w-[18%]" },
-  { key: "sent", label: "Sent", className: "w-[88px]" },
+  { key: "location", label: "Location", className: "w-[16%]" },
+  { key: "sent", label: "Sent", className: "w-[112px]" },
   { key: "updated", label: "Updated", className: "w-[118px]" },
 ];
 
@@ -49,27 +53,29 @@ export function Table({
   return (
     // Relative, so screen-reader-only text is clipped with the table.
     <div className="relative mx-10 mb-16 overflow-x-auto rounded-panel border border-line-card bg-card">
-      <table className="w-full min-w-[820px] table-fixed border-collapse text-left">
+      <table className="w-full min-w-[920px] table-fixed border-collapse text-left">
         <thead>
           <tr className="border-b border-line">
             {COLUMNS.map((column) => {
               const active = sort.key === column.key;
               return (
-                <th
-                  key={column.key}
-                  scope="col"
-                  aria-sort={active ? direction(sort) : undefined}
-                  className={cn("py-3 pr-4 font-normal first:pl-5", column.className)}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSort({ key: column.key, reversed: active ? !sort.reversed : false })}
-                    className={cn("text-label hover:text-ink", active ? "text-ink" : "text-muted")}
-                  >
-                    {column.label}
-                    {active && <span aria-hidden="true">{direction(sort) === "descending" ? " ↓" : " ↑"}</span>}
-                  </button>
-                </th>
+                <Fragment key={column.key}>
+                  <th scope="col" aria-sort={active ? direction(sort) : undefined} className={cn("py-3 pr-4 font-normal first:pl-5", column.className)}>
+                    <button
+                      type="button"
+                      onClick={() => onSort({ key: column.key, reversed: active ? !sort.reversed : false })}
+                      className={cn("text-label hover:text-ink", active ? "text-ink" : "text-muted")}
+                    >
+                      {column.label}
+                      {active && <span aria-hidden="true">{direction(sort) === "descending" ? " ↓" : " ↑"}</span>}
+                    </button>
+                  </th>
+                  {column.key === APPROVED_AFTER && (
+                    <th scope="col" className="w-[92px] py-3 pr-4 text-label font-normal text-muted">
+                      Approved
+                    </th>
+                  )}
+                </Fragment>
               );
             })}
             <th scope="col" className="w-12 pr-3">
@@ -118,7 +124,11 @@ export function Table({
                 {row.match ? <ScoreRing hit={row.match.hit} total={row.match.total} size="sm" /> : <span className="text-muted">Not matched</span>}
               </td>
               <td className="truncate py-3.5 pr-4 text-sm text-muted">{row.location || "Not given"}</td>
-              <td className="py-3.5 pr-4 text-sm text-muted">{row.sent ?? "Not sent"}</td>
+              <td className="py-3.5 pr-4 text-sm text-muted">
+                {row.sent ?? "Not sent"}
+                {row.sent && row.sentWay && <span className="block truncate text-meta">{row.sentWay}</span>}
+              </td>
+              <td className="py-3.5 pr-4 text-sm text-muted">{row.approved ?? "Not yet"}</td>
               <td className="py-3.5 pr-4 text-sm text-muted">{row.updated}</td>
               <td className="py-3.5 pr-3 text-right">
                 <RowMenu row={row} onMove={(to) => onMove(row, to)} />

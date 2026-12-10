@@ -72,4 +72,13 @@ describe("loadDashboard against the demo seed (E9-6)", () => {
     const figures = await loadDashboard({}, now);
     expect(figures.funnel[0].stopped).toEqual({ open: 1, rejected: 0, declined: 0, archived: 1 });
   });
+
+  it("puts what an app says was sent first in Needs you (hunt)", async () => {
+    const draft = await prisma().application.findFirstOrThrow({ where: { company: "Brightline Transit" } });
+    await prisma().applicationEvent.create({ data: { applicationId: draft.id, kind: "SENT_SUGGESTED", detail: { status: "SENT", by: "" } } });
+    const figures = await loadDashboard({ timeZone: "Europe/Amsterdam" }, now);
+    expect(figures.needsYou[0]).toMatchObject({ company: "Brightline Transit", action: "Confirm", reason: "An app connected to hunt says you sent this. Did you?" });
+    // It's still a draft: nothing was counted as sent.
+    expect(figures.sent).toBe(7);
+  });
 });

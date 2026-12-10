@@ -4,11 +4,11 @@ import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { ApplicationStatus, DocumentKind } from "@/generated/prisma/enums";
-import { approveCandidate } from "@/lib/agent/draft";
 import { isAiUsable } from "@/lib/ai/config";
 import { profileForPrompt } from "@/lib/ai/tasks/prompt-parts";
 import { factorsFrom } from "@/lib/ai/tasks/score-posting";
 import { unitsSchema } from "@/lib/application-data";
+import { suggestSent } from "@/lib/application-events";
 import { fitFromAnswers } from "@/lib/fit";
 import { countryCodeFor, countryName } from "@/lib/job-search/countries";
 import { fullText } from "@/lib/job-search/find";
@@ -636,15 +636,33 @@ export function createDossierServer(origin: string): McpServer {
     "set_application_status",
     {
       title: "Move an application",
-      description: "Changes an application's status, e.g. to SENT once the user has applied, or INTERVIEW. It only records the change; nothing is sent.",
+      description:
+        "Changes an application's status, e.g. to INTERVIEW once the employer invites the user. It only records the change; nothing is sent. " +
+        "Whether an application was sent is the user's word alone: for one never sent, SENT or any later status isn't applied. hunt keeps it as a suggestion and asks the user to confirm it in hunt, so tell them to. " +
+        "A job agent draft still waiting for the user's review can't be moved from here.",
       inputSchema: z.object({ id: z.string().min(1).max(100), status: z.enum(ApplicationStatus) }),
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
     async ({ id, status }) => {
-      // A job agent draft waiting for review is approved first, as moving it on the Agent screen does.
-      if (status !== ApplicationStatus.DRAFT) {
-        const pending = await prisma.agentCandidate.findFirst({ where: { applicationId: id, application: { awaitingReview: true } }, select: { id: true } });
-        if (pending) await approveCandidate(pending.id);
+      const application = await prisma.application.findUnique({ where: { id }, select: { status: true, sentAt: true, awaitingReview: true } });
+      if (!application) return failure("That application no longer exists.");
+      if (application.status === status) return text({ id, status: statusInfo(status).label, changed: false });
+      const link = linkTo(`/applications/${id}`);
+      // hunt: approving a draft is the user's own act, in hunt.
+      if (application.awaitingReview && status !== ApplicationStatus.DRAFT) {
+        return text({ id, status: statusInfo(application.status).label, changed: false, next: "This is a job agent draft waiting for the user's review. Only they can approve it or move it on: ask them to open it in hunt.", link });
+      }
+      // hunt: "sent" is the user's word alone. A status that says a never-sent application went out waits as a suggestion.
+      if (application.sentAt === null && status !== ApplicationStatus.DRAFT && status !== ApplicationStatus.DECLINED) {
+        await suggestSent(id, status, "");
+        return text({
+          id,
+          status: statusInfo(application.status).label,
+          changed: false,
+          suggested: statusInfo(status).label,
+          next: "hunt didn't change it: only the user can say an application was sent. It now asks them to confirm. Tell them to open it in hunt and answer.",
+          link,
+        });
       }
       const result = await applyStatusChange(prisma, id, status);
       if (result.outcome === "not-found") return failure("That application no longer exists.");

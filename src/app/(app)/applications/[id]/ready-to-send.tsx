@@ -44,6 +44,7 @@ export function ReadyToSend({
   onCopyLetter,
   safety,
   employer = null,
+  inSession = false,
 }: {
   applicationId: string;
   /** The saved link to the posting, or "". */
@@ -56,6 +57,8 @@ export function ReadyToSend({
   safety: SafetyCheck | null;
   /** The employer to look up, with what was found in the last month; null when there's no posting text. */
   employer?: { company: string; description: string; found: EmployerFindings | null } | null;
+  /** In the apply session (/apply): the session has its own title and its own "I applied", so only the steps show. */
+  inSession?: boolean;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   const fields = FIELDS.flatMap(({ key, label }) => {
@@ -70,13 +73,19 @@ export function ReadyToSend({
   };
 
   return (
-    <section aria-labelledby="ready-to-send" className="mb-5 flex flex-col gap-3.5 rounded-card border border-line-card bg-card px-4 py-4">
-      <div className="flex flex-col gap-0.5">
-        <h2 id="ready-to-send" className="text-[15px] font-medium text-ink">
-          Ready to send
-        </h2>
-        <p className="text-meta text-muted">Apply on the employer&apos;s page with these. hunt never sends anything for you.</p>
-      </div>
+    <section
+      aria-labelledby={inSession ? undefined : "ready-to-send"}
+      aria-label={inSession ? "What you need to apply" : undefined}
+      className={inSession ? "flex flex-col gap-3.5" : "mb-5 flex flex-col gap-3.5 rounded-card border border-line-card bg-card px-4 py-4"}
+    >
+      {!inSession && (
+        <div className="flex flex-col gap-0.5">
+          <h2 id="ready-to-send" className="text-[15px] font-medium text-ink">
+            Ready to send
+          </h2>
+          <p className="text-meta text-muted">Apply on the employer&apos;s page with these. hunt never sends anything for you.</p>
+        </div>
+      )}
 
       {/* Before anything goes out: what to look at first, when there's something. */}
       {safety && safety.flags.some((flag) => flag.level !== "good") && <SafetyNotice check={safety} />}
@@ -130,11 +139,13 @@ export function ReadyToSend({
           {fields.length === 0 && <p className="text-meta text-muted">Fill in your basics on the Profile page to copy them from here.</p>}
         </Step>
 
-        <Step n={hasResume || hasLetter ? 4 : 3} title="Sent it? Say so">
-          <div className="self-start">
-            <MarkAsSent id={applicationId} warning={safety?.verdict === "scam"} />
-          </div>
-        </Step>
+        {!inSession && (
+          <Step n={hasResume || hasLetter ? 4 : 3} title="Sent it? Say so">
+            <div className="self-start">
+              <MarkAsSent id={applicationId} warning={safety?.verdict === "scam"} />
+            </div>
+          </Step>
+        )}
       </ol>
     </section>
   );

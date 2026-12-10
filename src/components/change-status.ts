@@ -10,8 +10,8 @@ import { toast, toastResult } from "./toast";
  * with an Undo button for mis-clicks (APP-2, decision in #26), or the error.
  * Returns whether the change went through.
  */
-export async function changeStatus(id: string, to: ApplicationStatus, sentVia?: SentVia): Promise<boolean> {
-  const result = await setStatus({ id, to, ...(sentVia ? { sentVia } : {}) });
+export async function changeStatus(id: string, to: ApplicationStatus, sentVia?: SentVia, { acknowledgedScam = false }: { acknowledgedScam?: boolean } = {}): Promise<boolean> {
+  const result = await setStatus({ id, to, ...(sentVia ? { sentVia } : {}), ...(acknowledgedScam ? { acknowledgedScam } : {}) });
   if (!result.ok) {
     toast(result.error);
     return false;

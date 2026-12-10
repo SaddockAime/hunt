@@ -31,6 +31,7 @@ describe("NavLinks", () => {
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Dashboard",
       "Applications",
+      "To apply",
       "Inbox",
       "Positions",
       "Startups",

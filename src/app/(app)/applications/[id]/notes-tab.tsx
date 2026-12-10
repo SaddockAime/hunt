@@ -92,6 +92,8 @@ export function NotesTab({ applicationId, activity }: { applicationId: string; a
                   <StatusDot status={entry.status} />
                 ) : entry.kind === "created" ? (
                   <span className="size-2 rounded-full border border-faint" />
+                ) : entry.kind === "record" ? (
+                  <span className="size-2 rounded-sm bg-primary" />
                 ) : (
                   <span className="size-2 rounded-full bg-ink" />
                 )}
@@ -155,7 +157,7 @@ export function NotesTab({ applicationId, activity }: { applicationId: string; a
                 </div>
               ) : (
                 <p className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3 text-sm">
-                  <span>{entry.kind === "status" ? `Moved to ${statusInfo(entry.status).label}` : "Created"}</span>
+                  <span>{entry.kind === "status" ? `Moved to ${statusInfo(entry.status).label}` : entry.kind === "record" ? entry.text : "Created"}</span>
                   <span className="text-label text-muted">{entry.date}</span>
                 </p>
               )}

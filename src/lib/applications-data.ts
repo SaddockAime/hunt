@@ -27,6 +27,8 @@ export type ApplicationRow = {
   sent: string | null;
   /** How, e.g. "With Gmail"; empty when not said (E29-7). */
   sentWay: string;
+  /** hunt: when the user approved it, e.g. "18 Aug": a job agent draft on its Approve, their own when they sent it; null until then. */
+  approved: string | null;
   /** Days without news, while Sent or in Screening (E29-7). */
   quietDays: number | null;
   /** Which tailored documents it has. */
@@ -87,6 +89,7 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       boardSort: true,
       documents: { select: { kind: true } },
       events: { select: { at: true }, orderBy: { at: "desc" }, take: 1 },
+      record: { where: { kind: "APPROVED" }, select: { at: true }, orderBy: { at: "desc" }, take: 1 },
       emails: { where: { dismissedAt: null }, select: { sentAt: true, direction: true, fromName: true, fromAddress: true }, orderBy: { sentAt: "desc" } },
     },
   });
@@ -119,6 +122,7 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       match: match.success && match.data.items.length > 0 ? matchScore(match.data) : null,
       sentAt: application.sentAt,
       sentWay: application.sentVia ? SENT_WAY[application.sentVia] : "",
+      approved: application.record[0] ? formatShortDay(application.record[0].at, timeZone, now) : null,
       quietDays: quiet ? daysQuiet(flagFields, now) : null,
       docs: {
         resume: application.documents.some((document) => document.kind === DocumentKind.RESUME),

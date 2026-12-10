@@ -1,6 +1,7 @@
 import "server-only";
 
 import { dashboardFigures, type DashboardApplication, type DashboardFigures, type DashboardOptions } from "@/lib/dashboard";
+import { pendingSuggestions } from "@/lib/application-events";
 import { latestContact } from "@/lib/application-flag";
 import { prisma } from "@/lib/prisma";
 
@@ -15,6 +16,8 @@ export async function loadDashboard(options: DashboardOptions = {}, now = new Da
 
 /** Every application as the dashboard reads it; agent drafts count once they're approved (#195). */
 export async function loadDashboardApplications(): Promise<DashboardApplication[]> {
+  // hunt: what an app said was sent, waiting for the user's answer.
+  const suggested = new Set((await pendingSuggestions()).map((suggestion) => suggestion.applicationId));
   const applications = await prisma.application.findMany({
     where: { awaitingReview: false },
     select: {
@@ -50,6 +53,7 @@ export async function loadDashboardApplications(): Promise<DashboardApplication[
       nextInterviewAt: application.nextInterviewAt,
       lastContactAt: latestContact(application.emails[0]?.sentAt, application.contactedAt),
       decideBy: application.offer?.decideBy ?? null,
+      sentSuggested: suggested.has(application.id),
       createdAt: application.createdAt,
       updatedAt: application.updatedAt,
     }));

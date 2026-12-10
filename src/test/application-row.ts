@@ -14,6 +14,7 @@ export const applicationRow = (id: string, extra: Partial<ApplicationRow> = {}):
   match: { hit: 5, total: 7 },
   sent: "20 Sep",
   sentWay: "",
+  approved: null,
   quietDays: 2,
   docs: { resume: true, letter: true },
   lastReply: null,

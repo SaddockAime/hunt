@@ -623,6 +623,8 @@ model Application {
   /// Mail sent and received about it through Gmail (E15-3).
   emails              EmailMessage[]
   events              StatusEvent[]
+  /// hunt: what the user did or confirmed about it, and what was only suggested to them.
+  record              ApplicationEvent[]
   documents           Document[]
   messages            ChatMessage[]
   notes               Note[]
@@ -645,6 +647,25 @@ model Application {
 
   @@index([status])
   @@index([updatedAt])
+}
+
+/// hunt: the record of an application: what the user did or confirmed
+/// themselves, each with its date, and what was only suggested to them
+/// (src/lib/application-events.ts). Status changes stay in StatusEvent.
+model ApplicationEvent {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  /// APPROVED: the user approved a draft the job agent made.
+  /// SENT_CONFIRMED: the user said they sent it; detail.via says how.
+  /// SENT_SUGGESTED: Claude, through the connector, said it was sent; it waits for the user. detail.status is what it asked for.
+  /// SAFETY_ACKNOWLEDGED: the user marked it sent although the posting looked like a scam.
+  kind          String
+  at            DateTime    @default(now())
+  detail        Json?
+
+  @@index([applicationId, at])
+  @@index([kind])
 }
 
 /// One status change. Keeps the application's furthestStage and sentAt from

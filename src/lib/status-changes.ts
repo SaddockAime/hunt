@@ -3,6 +3,7 @@ import "server-only";
 import type { PrismaClient, StatusEvent } from "@/generated/prisma/client";
 import type { ApplicationStatus, SentVia } from "@/generated/prisma/enums";
 
+import { recordEvent } from "./application-events";
 import { frozenDataForSend, unfrozenData } from "./frozen-copy";
 import { advance, undoChange } from "./status";
 
@@ -14,13 +15,20 @@ export type StatusChangeResult =
   | { outcome: "unchanged" }
   | { outcome: "not-found" };
 
-/** Moves an application to `to` and records the change; `sentVia` says how, when this is its first send (E29-7). */
+/**
+ * Moves an application to `to` and records the change; `sentVia` says how,
+ * when this is its first send (E29-7). hunt: the first send is also written
+ * to the application's record as the user's own word (APPROVED when nothing
+ * approved it before, and SENT_CONFIRMED), with `acknowledgedScam` when they marked it sent past the scam warning. Only
+ * call this for something the user did or confirmed: an app's "sent" is a
+ * suggestion (application-events.ts).
+ */
 export async function applyStatusChange(
   db: PrismaClient,
   applicationId: string,
   to: ApplicationStatus,
   now = new Date(),
-  { sentVia }: { sentVia?: SentVia } = {},
+  { sentVia, acknowledgedScam = false }: { sentVia?: SentVia; acknowledgedScam?: boolean } = {},
 ): Promise<StatusChangeResult> {
   return db.$transaction(async (tx) => {
     // Lock the row so two changes to the same application can't interleave:
@@ -43,6 +51,14 @@ export async function applyStatusChange(
       data: { ...change.update, boardSort: null, ...(firstSend ? { ...(await frozenDataForSend(tx, applicationId)), ...(sentVia ? { sentVia } : {}) } : {}) },
     });
     const event = await tx.statusEvent.create({ data: { applicationId, ...change.event, previousBoardSort: application.boardSort } });
+    if (firstSend) {
+      // Sending it yourself approves it, when nothing said so before (a job agent draft is approved on its own click).
+      if ((await tx.applicationEvent.count({ where: { applicationId, kind: "APPROVED" } })) === 0) await recordEvent(tx, applicationId, "APPROVED", null, now);
+      await recordEvent(tx, applicationId, "SENT_CONFIRMED", { via: sentVia ?? null }, now);
+      if (acknowledgedScam) await recordEvent(tx, applicationId, "SAFETY_ACKNOWLEDGED", null, now);
+      // The user has answered what an app suggested.
+      await tx.applicationEvent.deleteMany({ where: { applicationId, kind: "SENT_SUGGESTED" } });
+    }
     return { outcome: "changed", event };
   });
 }
@@ -79,6 +95,13 @@ export async function undoStatusChange(db: PrismaClient, eventId: string): Promi
       data: { ...restored, boardSort: event.previousBoardSort, ...(restored.sentAt === null ? { sentVia: null } : {}), ...(restored.sentAt === null && frozen !== null ? unfrozenData(frozen) : {}) },
     });
     await tx.statusEvent.delete({ where: { id: event.id } });
+    // Never sent after all: the record doesn't say it was.
+    // The approval goes with it only when that send was it.
+    if (restored.sentAt === null) {
+      await tx.applicationEvent.deleteMany({
+        where: { applicationId: event.applicationId, OR: [{ kind: { in: ["SENT_CONFIRMED", "SAFETY_ACKNOWLEDGED"] } }, { kind: "APPROVED", at: event.at }] },
+      });
+    }
     return { outcome: "undone", status: restored.status };
   });
 }

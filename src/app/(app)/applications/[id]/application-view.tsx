@@ -99,6 +99,7 @@ import { checkPosting } from "@/lib/safety/rules";
 import { MarkAsSent, StatusControl } from "./status-control";
 import { SectionsMenu } from "./sections-menu";
 import { ThemeMenu } from "./theme-menu";
+import { SentSuggestion } from "./sent-suggestion";
 import { TrimmedNotice } from "./trimmed-notice";
 
 import { aboutWords, type Tab } from "./tabs";
@@ -192,6 +193,8 @@ export type ApplicationViewProps = {
   };
   /** The browser's time zone as it last told the server, for the interview's time. */
   timeZone?: string;
+  /** hunt: an app connected to hunt says it was sent; the user hasn't answered yet. */
+  sentSuggestion?: { status: ApplicationStatus } | null;
   /** What it needs next (E27-2), in the breadcrumb (E30-2). */
   flag?: ApplicationFlag | null;
   posting: PostingData;
@@ -285,6 +288,7 @@ export type ApplicationViewProps = {
 export function ApplicationView({
   application,
   timeZone,
+  sentSuggestion = null,
   flag = null,
   meta,
   posting,
@@ -1181,6 +1185,7 @@ export function ApplicationView({
         }
       />
 
+      {sentSuggestion && <SentSuggestion id={application.id} status={sentSuggestion.status} />}
       <div className="flex min-h-0 flex-1">
       <FitColumn match={match} open={fitOpen} onOpenChange={setFitOpen}>
         {application.status === "OFFER" && !showFit ? (

@@ -199,7 +199,7 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       const themeIds = new Set((await tx.theme.findMany({ select: { id: true } })).map((theme) => theme.id));
       await tx.application.createMany({
         data: applications.map((application) => ({
-          ...omit(application, "events", "documents", "messages", "notes", "facts", "knownGaps", "interviews", "offer", "userNote"),
+          ...omit(application, "events", "record", "documents", "messages", "notes", "facts", "knownGaps", "interviews", "offer", "userNote"),
           // Its profile is one of the file's, or the first (E24-6).
           profileId: application.profileId && known.has(application.profileId) ? application.profileId : null,
           extracted: json(application.extracted),
@@ -212,6 +212,10 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       });
       await tx.statusEvent.createMany({
         data: applications.flatMap((application) => application.events.map((event) => ({ ...event, applicationId: application.id }))),
+      });
+      // hunt: what the user approved and sent themselves, as the file has it.
+      await tx.applicationEvent.createMany({
+        data: applications.flatMap((application) => application.record.map((event) => ({ id: event.id, kind: event.kind, at: event.at, applicationId: application.id, ...(event.detail == null ? {} : { detail: event.detail as Prisma.InputJsonValue }) }))),
       });
       await tx.document.createMany({
         data: applications.flatMap((application) =>

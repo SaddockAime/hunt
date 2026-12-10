@@ -34,6 +34,7 @@ describe("the table (E9-3)", () => {
       "Match",
       "Location",
       "Sent",
+      "Approved",
       "Updated ↓",
       "Actions",
     ]);
@@ -52,10 +53,28 @@ describe("the table (E9-3)", () => {
       "Not matched",
       "Amsterdam",
       "20 Sep",
+      "Not yet",
       "2 days ago",
       "⋯",
     ]);
     expect(within(draft).getAllByRole("cell").slice(2, 5).map((cell) => cell.textContent)).toEqual(["5/7", "Not given", "Not sent"]);
+  });
+
+  it("says how it went out and when it was approved (hunt)", () => {
+    render(
+      <ApplicationsScreen
+        params={params}
+        rows={[row("kestrel", { sent: "20 Sep", sentWay: "On their site", approved: "18 Sep" })]}
+        tabs={{ all: 1, statuses: sidebarStatuses(new Map()) }}
+        summary="1 application"
+        empty={false}
+        archivedCount={0}
+      />,
+    );
+    const cells = within(screen.getAllByRole("row")[1]).getAllByRole("cell").map((cell) => cell.textContent);
+    expect(cells.slice(4, 6)).toEqual(["20 SepOn their site", "18 Sep"]);
+    // Approved doesn't sort: it's a plain heading.
+    expect(within(screen.getByRole("columnheader", { name: "Approved" })).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("sorts by a column, and reverses on a second click", async () => {

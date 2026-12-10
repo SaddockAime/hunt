@@ -108,6 +108,8 @@ const candidateId = z.string().min(1).max(100);
 /** Every screen an agent draft shows on, or leaves. */
 function revalidateAgent() {
   revalidatePath("/agent");
+  // hunt: drafts to approve and approved ones show under To apply.
+  revalidatePath("/apply");
   revalidatePath("/applications");
   revalidatePath("/jobs");
   revalidatePath("/");

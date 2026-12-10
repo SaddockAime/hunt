@@ -28,15 +28,21 @@ export function DropdownMenuContent({
   className,
   sideOffset = 6,
   align = "end",
+  overDialogs = false,
   ...props
-}: MenuPrimitive.DropdownMenuContentProps) {
+}: MenuPrimitive.DropdownMenuContentProps & {
+  /** For a menu whose button can sit inside a dialog (hunt's apply session): it opens above the dialog, not behind it. */
+  overDialogs?: boolean;
+}) {
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Content
         sideOffset={sideOffset}
         align={align}
         className={cn(
-          "z-30 flex min-w-[230px] flex-col rounded-card border border-line-popover bg-card p-1.5 shadow-menu",
+          // One or the other: cn() doesn't merge.
+          overDialogs ? "z-[60]" : "z-30",
+          "flex min-w-[230px] flex-col rounded-card border border-line-popover bg-card p-1.5 shadow-menu",
           className,
         )}
         {...props}

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 
 import { PortalRegistry } from "@/components/portal-registry";
+import { countApplyQueue } from "@/lib/apply-queue";
 import { countAgentQueue } from "@/lib/agent/view";
 import { checkAnnouncementsIfDue } from "@/lib/announcements/check";
 import { currentAnnouncement } from "@/lib/announcements/visible";
@@ -67,9 +68,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const userName = name.trim() || "New user";
   const announcement = currentAnnouncement(settings);
   // Replies waiting for an answer or a link, on the Inbox item; the job agent's finds and drafts on its own (E16-6).
-  const [waiting, agent, installed, byStatus, profiles] = await Promise.all([
+  const [waiting, agent, toApply, installed, byStatus, profiles] = await Promise.all([
     inboxCount().catch(() => 0),
     countAgentQueue().catch(() => 0),
+    // hunt: approved drafts waiting to go out, on To apply.
+    countApplyQueue().catch(() => 0),
     loadInstalledPortals(),
     // The statuses under Applications (E27-4): archived ones and agent drafts awaiting review don't count.
     prisma.application.groupBy({ by: ["status"], where: { archivedAt: null, awaitingReview: false }, _count: { _all: true } }),
@@ -93,7 +96,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         desktop={isDesktopApp()}
         collapsed={parseSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value)}
         applicationCollapsed={parseApplicationSidebarCollapsed(jar.get(APPLICATION_SIDEBAR_COOKIE)?.value)}
-        counts={{ ...(waiting > 0 ? { "/inbox": waiting } : {}), ...(agent > 0 ? { "/agent": agent } : {}) }}
+        counts={{ ...(waiting > 0 ? { "/inbox": waiting } : {}), ...(agent > 0 ? { "/agent": agent } : {}), ...(toApply > 0 ? { "/apply": toApply } : {}) }}
         applications={{
           total: [...statusCounts.values()].reduce((sum, count) => sum + count, 0),
           statuses: sidebarStatuses(statusCounts),

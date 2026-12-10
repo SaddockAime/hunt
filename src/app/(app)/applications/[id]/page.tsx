@@ -4,6 +4,7 @@ import { cache } from "react";
 import { activityTimeline } from "@/lib/activity";
 import { isAiConfigured } from "@/lib/ai/config";
 import { editsSchema, matchSchema } from "@/lib/application-data";
+import { loadRecord, pendingSuggestion, recordLines } from "@/lib/application-events";
 import { applicationFlag, latestContact } from "@/lib/application-flag";
 import { loadApplication, loadDocuments, readJson } from "@/lib/application-documents";
 import { formatShortDate } from "@/lib/dates";
@@ -84,6 +85,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const notifies = writing ? await anyChannelFor("documents.written") : false;
   // Every change across the documents, and the answers (E30-11).
   const history = await loadHistory(id, application.messages);
+  // hunt: what the user approved and sent themselves, and what an app says they sent.
+  const [record, suggestion] = await Promise.all([loadRecord(id), pendingSuggestion(id)]);
   // Where a mail linked here by mistake can go instead (public #134).
   const moveTo = emails.some((mail) => mail.direction === "INCOMING") ? await applicationChoices(id) : [];
 
@@ -146,6 +149,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         nextInterviewAt,
       }}
       timeZone={timeZone}
+      sentSuggestion={suggestion && !application.awaitingReview ? { status: suggestion.status } : null}
       flag={flag}
       posting={{
         text: application.postingText,
@@ -184,7 +188,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       threadReady={application.emailThreadId !== null && google.status === "connected" && google.canSend}
       start={start === "prepare" || start === "follow-up" ? start : null}
       roles={liveProfile.experience.map((entry) => ({ id: entry.id, label: roleLabel(entry) }))}
-      activity={activityTimeline({ notes: application.notes, events: application.events, createdAt: application.createdAt })}
+      activity={activityTimeline({ notes: application.notes, events: application.events, record: recordLines(record, { sent: application.sentAt !== null }), createdAt: application.createdAt })}
       meta={metaLine(application, profiles.length > 1 ? (profiles.find((entry) => entry.id === application.profileId) ?? profiles[0]).name : "", { timeZone })}
       resume={resume}
       letter={letter}

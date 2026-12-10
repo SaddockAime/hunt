@@ -31,6 +31,8 @@ export type ApplicationsScreenProps = {
   empty: boolean;
   /** Archived applications, hidden unless shown (E9-5). */
   archivedCount: number;
+  /** hunt: applications ever sent, for "Where I applied" and its download. */
+  sentCount?: number;
   /** Each open lane's sub-line (E29-3). */
   laneNotes?: Partial<Record<ApplicationStatus, string>>;
   /** Google's calendar is in use, for the interview popover (E29-5). */
@@ -51,7 +53,7 @@ const SEARCH_DELAY_MS = 250;
  * the search and the status tabs. Every change goes into the URL and the
  * server answers with the matching applications.
  */
-export function ApplicationsScreen({ params, rows, tabs, summary, empty, archivedCount, laneNotes, calendar = false }: ApplicationsScreenProps) {
+export function ApplicationsScreen({ params, rows, tabs, summary, empty, archivedCount, sentCount = 0, laneNotes, calendar = false }: ApplicationsScreenProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(params.q);
@@ -180,12 +182,28 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
                 <span className="text-xs opacity-65">{archivedCount}</span>
               </button>
             )}
+            {/* hunt: everything the user sent, whatever came of it, and the same as a file. */}
+            {sentCount > 0 && (
+              <button
+                type="button"
+                aria-pressed={params.sent === true}
+                onClick={() => go({ sent: !params.sent })}
+                className="rounded-control px-1 py-2 text-control text-muted underline-offset-3 hover:text-ink aria-pressed:text-ink aria-pressed:underline"
+              >
+                Where I applied <span className="text-xs opacity-65">{sentCount}</span>
+              </button>
+            )}
+            {sentCount > 0 && params.sent && (
+              <a href="/api/applied" download className="rounded-control px-1 py-2 text-control text-muted underline underline-offset-3 hover:text-ink">
+                Download as CSV
+              </a>
+            )}
             <span className="ml-auto text-meta text-muted">{HINTS[params.view]}</span>
           </div>
 
           <div className={cn("flex min-h-0 flex-1 flex-col motion-safe:transition-opacity", pending && "opacity-60")} aria-busy={pending || undefined}>
             {rows.length === 0 ? (
-              <Nothing>{params.q ? `No applications match “${params.q}”.` : "Nothing in this view yet."}</Nothing>
+              <Nothing>{params.q ? `No applications match “${params.q}”.` : params.sent ? "Nothing you sent is in this view." : "Nothing in this view yet."}</Nothing>
             ) : board ? (
               <Board rows={shown} statuses={statusesIn("all")} onMove={move} onReorder={reorder} notes={laneNotes} openClosed={status === "closed"} calendar={calendar} highlight={status} />
             ) : (

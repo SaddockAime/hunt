@@ -1,14 +1,38 @@
-import type { ApplicationStatus } from "@/generated/prisma/enums";
+import type { ApplicationStatus, SentVia } from "@/generated/prisma/enums";
 import { formatShortDate } from "@/lib/dates";
 
 // An application's notes and history (E8-9, APP-14): private notes merged
 // with its status changes and when it was created, newest first. Dates are
-// formatted here, on the server.
+// formatted here, on the server. hunt: with its record (ApplicationEvent):
+// what the user approved and sent themselves, and what an app only suggested.
 
 export type ActivityEntry =
   | { kind: "note"; id: string; body: string; date: string; edited: boolean }
   | { kind: "status"; id: string; status: ApplicationStatus; date: string }
+  | { kind: "record"; id: string; text: string; date: string }
   | { kind: "created"; id: "created"; date: string };
+
+/** One line of an application's record, as the page read it (application-events.ts). */
+export type RecordLine =
+  | { id: string; kind: "APPROVED"; at: Date }
+  | { id: string; kind: "SAFETY_ACKNOWLEDGED"; at: Date }
+  | { id: string; kind: "SENT_CONFIRMED"; at: Date; via: SentVia | null }
+  | { id: string; kind: "SENT_SUGGESTED"; at: Date };
+
+const SENT_HOW: Record<SentVia, string> = {
+  GMAIL: "You sent it with Gmail from hunt, on your own click",
+  EMAIL: "You said you sent it by email. hunt sent nothing",
+  PORTAL: "You said you sent it on their site or a job portal. hunt sent nothing",
+  OTHER: "You said you sent it another way. hunt sent nothing",
+};
+
+/** What a line of the record says. */
+export function recordText(line: RecordLine): string {
+  if (line.kind === "APPROVED") return "You approved it";
+  if (line.kind === "SAFETY_ACKNOWLEDGED") return "You marked it as sent after the scam warning";
+  if (line.kind === "SENT_SUGGESTED") return "An app connected to hunt said you sent it. Waiting for your answer";
+  return line.via ? SENT_HOW[line.via] : "You said you sent it. hunt sent nothing";
+}
 
 /** Saving a new note sets both times a moment apart; only a later save counts as an edit. */
 const EDIT_AFTER_MS = 2000;
@@ -16,11 +40,13 @@ const EDIT_AFTER_MS = 2000;
 export function activityTimeline({
   notes,
   events,
+  record = [],
   createdAt,
   now = new Date(),
 }: {
   notes: { id: string; body: string; createdAt: Date; updatedAt: Date }[];
   events: { id: string; to: ApplicationStatus; at: Date }[];
+  record?: RecordLine[];
   createdAt: Date;
   now?: Date;
 }): ActivityEntry[] {
@@ -39,6 +65,7 @@ export function activityTimeline({
       at: event.at,
       entry: { kind: "status" as const, id: event.id, status: event.to, date: formatShortDate(event.at, now) },
     })),
+    ...record.map((line) => ({ at: line.at, entry: { kind: "record" as const, id: line.id, text: recordText(line), date: formatShortDate(line.at, now) } })),
     { at: createdAt, entry: { kind: "created" as const, id: "created" as const, date: formatShortDate(createdAt, now) } },
   ];
   // Newest first; the creation always last, even when a status changed the same moment.

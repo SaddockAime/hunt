@@ -26,6 +26,8 @@ export type DashboardApplication = {
   lastContactAt?: Date | null;
   /** The offer's Decide by (E30-7), at UTC midnight. */
   decideBy?: Date | null;
+  /** hunt: an app connected to hunt says it was sent, and the user hasn't answered. */
+  sentSuggested?: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -63,7 +65,7 @@ export type NeedsYouItem = {
   /** Due this week or overdue: drawn in the warning colour, and counted in "N things need you this week". */
   soon: boolean;
   /** The row's button. */
-  action: "Answer" | "Review offer" | "Prepare" | "Finish draft" | "Follow up" | "Update" | "Add the date";
+  action: "Answer" | "Review offer" | "Prepare" | "Finish draft" | "Follow up" | "Update" | "Add the date" | "Confirm";
   /** Where the button opens, when not the application's first tab. */
   tab?: "conversation";
 };
@@ -280,6 +282,11 @@ function needsYou(
       // A reply waiting for an answer comes first, in place of the application's other item (E15-3).
       const reason = waiting.count === 1 ? `A reply is waiting: ${waiting.summary}` : `${waiting.count} replies are waiting. ${waiting.summary}`;
       due({ reason, action: "Answer", tab: "conversation" }, null);
+      continue;
+    }
+    // hunt: an app says it was sent. Only the user can say so, and until they answer nothing else about it is right.
+    if (application.sentSuggested && application.sentAt === null) {
+      dated.push({ at: -Infinity, item: { ...base, reason: "An app connected to hunt says you sent this. Did you?", action: "Confirm", due: null, soon: true } });
       continue;
     }
     // Due later than a week: not yet.
