@@ -54,3 +54,10 @@ it("shows an enabled installed portal's name when setup is complete", async () =
   expect(screen.getByRole("heading", { name: "You're all set" })).toBeInTheDocument();
   expect(screen.getByText("FreeHire and Custom Jobs")).toBeInTheDocument();
 });
+
+it("says hunt works without an AI, and lets you go on without one (hunt)", async () => {
+  render(await WelcomePage({ params: Promise.resolve({}), searchParams: Promise.resolve({ step: "ai" }) }));
+  expect(screen.getByRole("heading", { name: "Choose an AI, or not" })).toBeInTheDocument();
+  expect(screen.getByText(/hunt works without one, for free/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Continue without AI →" })).toBeInTheDocument();
+});

@@ -75,7 +75,7 @@ describe("stored settings", () => {
       openrouterScoringModel: null,
       agentEnabled: false,
       agentHour: 7,
-      agentMinScore: 70,
+      agentMinScore: 50,
       agentCovers: null,
       agentMaxScores: 15,
       agentMaxDrafts: 3,
@@ -169,7 +169,7 @@ describe("the job agent's settings (E16)", () => {
       { key: "agentMaxDrafts", value: "11" },
     ]);
     expect(odd).not.toHaveProperty("agentQuery");
-    expect(odd).toMatchObject({ agentRuns: [], agentHour: 7, agentMinScore: 70, agentMaxScores: 15, agentMaxDrafts: 3 });
+    expect(odd).toMatchObject({ agentRuns: [], agentHour: 7, agentMinScore: 50, agentMaxScores: 15, agentMaxDrafts: 3 });
   });
 });
 

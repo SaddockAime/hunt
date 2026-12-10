@@ -8,6 +8,9 @@ import { checkAgentSchedule, nextAgentRun, startDueRun } from "./schedule";
 import { saveAgentSearch } from "./searches";
 import { EMPTY_QUERY } from "@/lib/job-search/search";
 
+// hunt raised the limits (5 searches, 10 requests a portal a day); these tests keep Dossier's 3 and 3, the logic being the same.
+vi.mock("@/lib/agent/limits", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/agent/limits")>()), MAX_AGENT_SEARCHES: 3, AGENT_MAX_SOURCE_REQUESTS_PER_DAY: 3, AGENT_MAX_SLOTS_PER_RUN: 60 }));
+
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
   const { createTestClient } = await import("@/test/db");

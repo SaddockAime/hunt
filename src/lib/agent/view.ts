@@ -15,6 +15,7 @@ import { agentCoversOf, type AgentSearchRun } from "@/lib/settings";
 import { candidateCoverage, SKIP_WORDS, stringsOf, type SkipReason } from "./candidates";
 import { AGENT_JOB_KEY } from "./jobs";
 import { agentPlan, agentPortals, agentSetupProblem, planSlots } from "./run";
+import { shortPlace } from "@/lib/job-search/where";
 import { interruptedRunMessage, nextSourceBudgetAt, sourceRequestsInPastDay } from "./runs";
 import { nextAgentRun } from "./schedule";
 import { listAgentSearches } from "./searches";
@@ -139,7 +140,7 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
     id: candidate.id,
     title: candidate.title.trim() || "Untitled posting",
     company: candidate.company.trim(),
-    facts: [candidate.place, candidate.remote ? "Remote" : "", candidate.salary].filter(Boolean).join(" · "),
+    facts: [shortPlace(candidate.place), candidate.remote ? "Remote" : "", candidate.salary].filter(Boolean).join(" · "),
     origin: [
       candidate.postedAt ? `Posted ${posted(postedAgo(candidate.postedAt.toISOString(), now))}` : "",
       [candidate.via ? `via ${candidate.via}` : "", `on ${sourceInfo(candidate.source).name}`].filter(Boolean).join(" "),

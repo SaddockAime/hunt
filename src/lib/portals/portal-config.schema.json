@@ -1012,6 +1012,11 @@
               "minLength": 1,
               "maxLength": 10
             },
+            "after": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10
+            },
             "squash": {
               "type": "boolean"
             },

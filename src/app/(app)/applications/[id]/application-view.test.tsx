@@ -43,6 +43,7 @@ import {
 import { ApplicationView, letterPlaces, type ApplicationViewProps } from "./application-view";
 
 vi.mock("./actions", () => ({
+  savePostingLink: vi.fn(async ({ url }: { url: string }) => ({ ok: true, data: { url: url ? `https://${url.replace(/^https?:\/\//, "")}` : "" } })),
   setApplicationTheme: vi.fn(async () => ({ ok: true, data: null })),
   setFollowThemeLayout: vi.fn(async () => ({ ok: true, data: null })),
   setShowPhoto: vi.fn(async () => ({ ok: true, data: null })),
@@ -196,7 +197,7 @@ describe("the document tabs (E8-2)", () => {
     const user = userEvent.setup();
     const { rerender } = render(<ApplicationView {...props} posting={{ ...props.posting, url: "https://jobs.ledgerly.example/42" }} />);
     const panel = within(screen.getByRole("region", { name: "Ready to send" }));
-    expect(panel.getByRole("link", { name: /The employer's page/ })).toHaveAttribute("href", "https://jobs.ledgerly.example/42");
+    expect(panel.getByRole("link", { name: /Open the posting on jobs.ledgerly.example/ })).toHaveAttribute("href", "https://jobs.ledgerly.example/42");
     expect(panel.getByRole("link", { name: /Resume PDF/ })).toBeInTheDocument();
     expect(panel.getByRole("link", { name: /Cover letter PDF/ })).toBeInTheDocument();
     expect(panel.getByRole("button", { name: "Mark as sent" })).toBeInTheDocument();
@@ -209,6 +210,17 @@ describe("the document tabs (E8-2)", () => {
 
     rerender(<ApplicationView {...props} application={{ ...props.application, status: "SENT" }} />);
     expect(screen.queryByRole("region", { name: "Ready to send" })).not.toBeInTheDocument();
+  });
+
+  it("adds the link to apply at when the source gave none (hunt)", async () => {
+    const user = userEvent.setup();
+    render(<ApplicationView {...props} />);
+    const panel = within(screen.getByRole("region", { name: "Ready to send" }));
+    expect(panel.getByText(/No link saved yet/)).toBeInTheDocument();
+    await user.type(panel.getByRole("textbox", { name: "Link to the posting" }), "careers.slr.example/jobs/1");
+    await user.click(panel.getByRole("button", { name: "Save link" }));
+    expect(await panel.findByRole("link", { name: /Open the posting on careers.slr.example/ })).toHaveAttribute("href", "https://careers.slr.example/jobs/1");
+    expect(panel.getByRole("button", { name: "Change link" })).toBeInTheDocument();
   });
 
   it("keeps the tab in the URL", async () => {
@@ -586,16 +598,12 @@ describe("regenerating a unit (E8-4)", () => {
     expect(screen.getByText("Rewriting…").closest("[data-unit]")).toHaveAttribute("data-unit", "paragraph:2");
   });
 
-  it("points to Settings without an AI provider", async () => {
-    const user = userEvent.setup();
+  it("offers no AI buttons on the parts without an AI provider (hunt)", () => {
     render(<ApplicationView {...props} aiReady={false} />);
-    await user.click(within(screen.getByRole("group", { name: "Summary" })).getByRole("button", { name: "Regenerate" }));
-    expect(startRegenerating).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenLastCalledWith("That needs an AI provider. Choose one in Settings → AI provider.", {
-      action: expect.objectContaining({ label: "Open Settings" }),
-    });
-    toastAction()?.onClick();
-    expect(router.push).toHaveBeenCalledWith("/settings?section=ai");
+    const summary = within(screen.getByRole("group", { name: "Summary" }));
+    expect(summary.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(summary.queryByRole("button", { name: "Regenerate" })).not.toBeInTheDocument();
+    expect(summary.queryByRole("button", { name: "Ask AI" })).not.toBeInTheDocument();
   });
 });
 

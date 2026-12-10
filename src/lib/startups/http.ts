@@ -13,7 +13,7 @@ import { appVersion } from "@/lib/version";
 // (DOSSIER_JOBS_TEST_BASE_URL/startups/<host>/<path>).
 
 const STARTUPS_INFO_URL = "https://github.com/AienTech/dossier/blob/main/PRIVACY.md#startups";
-export const STARTUPS_USER_AGENT = `Mozilla/5.0 (compatible; Dossier/${appVersion}; +${STARTUPS_INFO_URL})`;
+export const STARTUPS_USER_AGENT = `Mozilla/5.0 (compatible; hunt/${appVersion}; +${STARTUPS_INFO_URL})`;
 /** The product token robots.txt rules name. */
 export const ROBOTS_TOKEN = "dossier";
 

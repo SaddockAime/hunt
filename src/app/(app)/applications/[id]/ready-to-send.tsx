@@ -1,13 +1,16 @@
 "use client";
 
 import { Check, Copy, Download, ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
-import { toast } from "@/components/toast";
+import { toast, toastResult } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { copyText } from "@/lib/copy-text";
 import type { Basics } from "@/lib/profile";
 
+import { savePostingLink } from "./actions";
 import { MarkAsSent } from "./status-control";
 
 // Ready to send (hunt, C9): everything a Draft needs to go out, in one
@@ -67,14 +70,7 @@ export function ReadyToSend({
 
       <ol className="flex flex-col gap-3.5 text-sm">
         <Step n={1} title="Open where to apply">
-          {postingUrl ? (
-            <a href={postingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-link underline-offset-2 hover:underline">
-              The employer&apos;s page <ExternalLink size={13} aria-hidden="true" />
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          ) : (
-            <p className="text-meta text-muted">No link saved: the Job posting tab says how to apply.</p>
-          )}
+          <PostingLink applicationId={applicationId} initial={postingUrl} />
         </Step>
 
         {(hasResume || hasLetter) && (
@@ -127,6 +123,67 @@ export function ReadyToSend({
         </Step>
       </ol>
     </section>
+  );
+}
+
+/** The site a link goes to, without "www.": "himalayas.app". */
+function siteOf(url: string): string {
+  try {
+    return new URL(url).host.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+/** Step 1: the link to apply at, which can be added or changed here when the source gave none (hunt). */
+function PostingLink({ applicationId, initial }: { applicationId: string; initial: string }) {
+  const [url, setUrl] = useState(initial);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(initial);
+  const [pending, startTransition] = useTransition();
+
+  const save = () =>
+    startTransition(async () => {
+      const result = toastResult(await savePostingLink({ id: applicationId, url: draft }));
+      if (!result.ok) return;
+      setUrl(result.data.url);
+      setDraft(result.data.url);
+      setEditing(false);
+    });
+
+  if (url && !editing)
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-link underline-offset-2 hover:underline">
+          Open the posting on {siteOf(url)} <ExternalLink size={13} aria-hidden="true" />
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        <button type="button" className="text-meta text-muted underline-offset-2 hover:text-ink hover:underline" onClick={() => setEditing(true)}>
+          Change link
+        </button>
+      </div>
+    );
+  return (
+    <form
+      className="flex flex-col gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!pending) save();
+      }}
+    >
+      {!url && <p className="text-meta text-muted">No link saved yet. Paste where to apply, so it&apos;s one click next time.</p>}
+      <div className="flex gap-2">
+        <Input aria-label="Link to the posting" placeholder="careers.example.com/jobs/123" value={draft} onChange={(event) => setDraft(event.target.value)} className="min-w-0 flex-1" />
+        <Button type="submit" variant="secondary" size="sm" aria-disabled={pending || undefined}>
+          Save link
+        </Button>
+        {url && (
+          <Button type="button" variant="text" size="sm" onClick={() => (setDraft(url), setEditing(false))}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
   );
 }
 

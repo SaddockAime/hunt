@@ -74,10 +74,10 @@ describe("POST /api/profile/import (E4-10)", () => {
     expect(await response.json()).toEqual({ error: RESUME_MESSAGES.tooBig });
   });
 
-  it("asks for an AI provider first", async () => {
+  it("reads it without an AI provider too, by rules (hunt)", async () => {
     vi.mocked(isAiConfigured).mockResolvedValueOnce(false);
     const response = await post(Buffer.from(resume));
-    expect(response.status).toBe(409);
-    expect(startJob).not.toHaveBeenCalled();
+    expect(await response.json()).toEqual({ jobId: "job-1" });
+    expect(startJob).toHaveBeenCalled();
   });
 });

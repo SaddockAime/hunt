@@ -6,7 +6,7 @@ import { searchQuerySchema } from "@/lib/job-search/search";
 import { lockForTransaction } from "@/lib/db-lock";
 import { prisma } from "@/lib/prisma";
 
-import { agentSearchInputSchema, MAX_AGENT_SEARCHES, type AgentSearchInput, type SavedAgentSearch } from "./search";
+import { agentSearchInputSchema, countInWords, MAX_AGENT_SEARCHES, type AgentSearchInput, type SavedAgentSearch } from "./search";
 
 /** Serialize all search writes, including imports, without introducing a lock table. */
 export async function lockAgentSearches(tx: Prisma.TransactionClient): Promise<void> {
@@ -26,7 +26,7 @@ export async function saveAgentSearch(input: AgentSearchInput, id?: string, db: 
     // A profile deleted meanwhile reads as the first (E24-6).
     const data = { ...parsed, profileId: parsed.profileId && (await tx.profile.findUnique({ where: { id: parsed.profileId }, select: { id: true } })) ? parsed.profileId : null };
     if (id && !await tx.agentSearch.findUnique({ where: { id }, select: { id: true } })) throw new ActionError("That Agent search no longer exists.");
-    if (!id && await tx.agentSearch.count() >= MAX_AGENT_SEARCHES) throw new ActionError("Keep at most three Agent searches.");
+    if (!id && await tx.agentSearch.count() >= MAX_AGENT_SEARCHES) throw new ActionError(`Keep at most ${countInWords(MAX_AGENT_SEARCHES)} Agent searches.`);
     const row = id
       ? await tx.agentSearch.update({ where: { id }, data })
       : await tx.agentSearch.create({ data });

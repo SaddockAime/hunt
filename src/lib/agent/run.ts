@@ -8,8 +8,9 @@ import { AiError } from "@/lib/ai/errors";
 import { dayOf } from "@/lib/calendar-view";
 import { credentialsFor, enabledPortals, loadJobSearchConfig, type JobSearchConfig } from "@/lib/job-search/config";
 import { countryName } from "@/lib/job-search/countries";
+import { remoteElsewhere } from "@/lib/job-search/where";
 import { JobSearchError } from "@/lib/job-search/errors";
-import { postingKey, type FoundPosting, type JobSource, type SearchPortal } from "@/lib/job-search/search";
+import { isStale, postingKey, type FoundPosting, type JobSource, type SearchPortal } from "@/lib/job-search/search";
 import { sourceCovers, sourceInfo } from "@/lib/job-search/sources";
 import { startJob, type JobContext } from "@/lib/jobs/runner";
 import { portalsOf, postingsOfSearch } from "@/lib/library";
@@ -239,7 +240,7 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
     }
     // What the user already had in Positions waits under Skipped (E32-5), saying why.
     await skipKnown(pages.flat());
-    const ordered = roundRobinPostings(freshPages);
+    const ordered = roundRobinPostings(freshPages, searches.map((search) => search.query));
     // Each posting is scored with the profile of the first search that found it (E24-6), or every profile (E25-5).
     const profiles = new Map<string, string | null | "all">();
     freshPages.forEach((page, index) => {
@@ -311,9 +312,30 @@ async function runSummary(results: readonly AgentSearchRun[], freshPages: readon
   };
 }
 
-/** Newest-first within each search; cycle searches, skipping shared identities. */
-export function roundRobinPostings(pages: readonly (readonly FoundPosting[])[]): FoundPosting[] {
-  const queues = pages.map((page) => page.toSorted(newestFirst));
+/**
+ * Whether a posting is in the place a search asked for (hunt): its city, or
+ * its country by name or code ("Kigali, rw"). A search for jobs in Kigali
+ * also brings remote jobs from anywhere, newer and many more; without this,
+ * they took every score and the Kigali ones were never scored.
+ */
+export function isLocalTo(posting: Pick<FoundPosting, "place">, query: { place: string; country: string } | undefined): boolean {
+  if (!query?.country) return false;
+  const place = ` ${posting.place.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
+  const words = [query.place, countryName(query.country), query.country]
+    .map((word) => word.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim())
+    .filter(Boolean);
+  return words.some((word) => place.includes(` ${word} `));
+}
+
+/** In the searched place first, then open to anyone, then remote ones that seem to hire only in another country; each of those posted long ago after the rest (hunt). */
+const rank = (posting: FoundPosting, query: { place: string; country: string } | undefined, now = new Date()) =>
+  (isLocalTo(posting, query) ? 0 : remoteElsewhere(posting, query?.country ?? "") ? 2 : 1) + (isStale(posting.postedAt, now) ? 3 : 0);
+
+/** Within each search, postings in its place first (hunt), then newest first; cycle searches, skipping shared identities. */
+export function roundRobinPostings(pages: readonly (readonly FoundPosting[])[], queries: readonly ({ place: string; country: string } | undefined)[] = []): FoundPosting[] {
+  const queues = pages.map((page, index) =>
+    page.toSorted((a, b) => rank(a, queries[index]) - rank(b, queries[index]) || newestFirst(a, b)),
+  );
   const seen = new Set<string>();
   const ordered: FoundPosting[] = [];
   while (queues.some((queue) => queue.length)) {

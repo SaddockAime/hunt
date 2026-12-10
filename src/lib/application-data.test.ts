@@ -68,7 +68,9 @@ describe("JSON column schemas", () => {
       ],
     });
     expect(coverageBand(of(5, 2))).toBe("Strong fit");
-    expect(coverageBand(of(5, 2, true))).toBe("Good fit");
+    expect(coverageBand({ items: [...of(5, 1).items, ...of(0, 1, true).items] })).toBe("Good fit");
+    // hunt: two must-haves missing is never a good fit.
+    expect(coverageBand(of(5, 2, true))).toBe("Partial fit");
     expect(coverageBand(of(3, 3))).toBe("Good fit");
     expect(coverageBand(of(1, 2))).toBe("Partial fit");
     expect(coverageBand(of(1, 4))).toBe("Long shot");

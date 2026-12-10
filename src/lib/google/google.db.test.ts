@@ -251,9 +251,9 @@ describe("the inbox check (E15-3)", () => {
         return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
       }),
     );
-    await expect(syncInbox()).rejects.toThrow("Google no longer accepts Dossier's access.");
+    await expect(syncInbox()).rejects.toThrow("Google no longer accepts hunt's access.");
     expect(await googleConnection()).toMatchObject({ status: "connected", signInProblem: expect.stringContaining("Connect your Google account again") });
-    await expect(syncInbox()).rejects.toThrow("Google no longer accepts Dossier's access.");
+    await expect(syncInbox()).rejects.toThrow("Google no longer accepts hunt's access.");
     expect(tokenCalls).toBe(1);
 
     await saveGoogleAccount({ email: "jane@gmail.com", refreshToken: "new-refresh", scopes });
@@ -285,7 +285,7 @@ describe("the inbox check (E15-3)", () => {
     expect(await syncInbox()).toEqual({ fetched: 3, kept: 3, read: 3, unread: 0 });
     const kept = await prisma().emailMessage.findMany({ where: { direction: "INCOMING" }, orderBy: { gmailId: "asc" } });
     expect(kept.map((email) => [email.gmailId, email.applicationId, email.kind, email.suggestedStatus])).toEqual([
-      // In the thread Dossier wrote in: linked whatever it says.
+      // In the thread hunt wrote in: linked whatever it says.
       ["m1", "nw", "REJECTION", "REJECTED"],
       // By the domain only, and about another role: waits for a look, with the rest of its thread.
       ["m2", null, "REJECTION", null],

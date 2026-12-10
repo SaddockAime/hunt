@@ -8,6 +8,9 @@ import type { AgentCandidateView, AgentView } from "@/lib/agent/view";
 import { approveAgentDraft, dismissAgentCandidate, prepareAgentDraft, runAgentNow } from "./actions";
 import { AgentScreen } from "./agent-screen";
 
+// hunt raised the limits (5 searches, 10 requests a portal a day); these tests keep Dossier's 3 and 3, the logic being the same.
+vi.mock("@/lib/agent/limits", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/agent/limits")>()), MAX_AGENT_SEARCHES: 3, AGENT_MAX_SOURCE_REQUESTS_PER_DAY: 3, AGENT_MAX_SLOTS_PER_RUN: 60 }));
+
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/agent" }));
 vi.mock("@/hooks/use-job", () => ({ useJob: () => null }));
@@ -126,6 +129,9 @@ describe("AgentScreen (E16-6)", () => {
     open({}, "skipped");
     expect(within(screen.getByRole("list", { name: "Skipped" })).getByRole("button")).toHaveTextContent("Past the run's scoring limit: it stays in Positions unscored");
     expect(screen.getByRole("region", { name: "How it fits" })).toHaveTextContent("Not scored");
+    // hunt: what it skipped can get a draft too.
+    await user.click(screen.getByRole("button", { name: "Prepare draft" }));
+    expect(prepareAgentDraft).toHaveBeenCalledWith({ candidateId: "s1" });
   });
 
   it("reviews best finds one at a time with Apply, Skip and Later, by keyboard too (hunt, C7)", async () => {

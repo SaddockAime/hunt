@@ -186,9 +186,10 @@ export function coverageBand(match: Match): string {
   const { hit, total } = matchScore(match);
   if (total === 0) return "Not checked yet";
   const share = hit / total;
-  const mustHaveMissing = match.items.some((item) => item.result === "gap" && item.mustHave === true);
-  if (share >= 0.7 && !mustHaveMissing) return "Strong fit";
-  if (share >= 0.5) return "Good fit";
+  const mustHavesMissing = match.items.filter((item) => item.result === "gap" && item.mustHave === true).length;
+  if (share >= 0.7 && mustHavesMissing === 0) return "Strong fit";
+  // hunt: two must-haves missing is never a good fit, however much else is covered.
+  if (share >= 0.5 && mustHavesMissing < 2) return "Good fit";
   if (share >= 0.3) return "Partial fit";
   return "Long shot";
 }

@@ -64,7 +64,7 @@ export function AlreadySent({
       <div className="flex flex-col gap-1">
         <h2 className="text-field font-medium">Add one you&apos;ve already sent</h2>
         <p className="text-meta text-muted">
-          To keep track of an application you sent before Dossier. No resume or cover letter is written, and nothing goes to the AI. The posting and link
+          To keep track of an application you sent before hunt. No resume or cover letter is written, and nothing goes to the AI. The posting and link
           above are kept with it when you&apos;ve given them.
         </p>
       </div>

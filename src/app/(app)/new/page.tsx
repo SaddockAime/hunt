@@ -53,7 +53,7 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/n
       fresh={fresh !== undefined}
       fromPosting={
         fromFindJobs
-          ? { id: fromFindJobs.id, text: postingText(fromFindJobs), url: fromFindJobs.url, complete: fromFindJobs.complete }
+          ? { id: fromFindJobs.id, text: postingText(fromFindJobs), url: fromFindJobs.url, company: fromFindJobs.company, role: fromFindJobs.title, complete: fromFindJobs.complete }
           : startup && {
               id: null,
               startup: { id: startup.id, company: startup.company },

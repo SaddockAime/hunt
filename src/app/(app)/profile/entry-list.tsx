@@ -38,7 +38,8 @@ export type Ordering = {
 
 /**
  * A list of entries (experience, education, publications, references): one card open at a
- * time, "+ Add…" creates a blank entry and opens it, and Remove takes effect
+ * time, "+ Add…" creates a blank entry and opens it (and removes it again if
+ * it's closed with nothing in it), and Remove takes effect
  * at once with Undo in the toast (#36). With `ordering`, entries can be
  * dragged or moved up and down (E4-9).
  */
@@ -81,11 +82,36 @@ export function EntryList<T extends { id: string }>({
 
   const replace = (next: T) => setItems((current) => current.map((item) => (item.id === next.id ? next : item)));
 
+  // hunt (#29): the entry just added, as it was made. Closed, or left, with
+  // nothing typed into it, it goes again, so no blank "New role" stays behind.
+  const added = useRef<T | null>(null);
+  const dropIfUntouched = (id: string | null) => {
+    const made = added.current;
+    if (!made || made.id !== id) return;
+    added.current = null;
+    const now = latest.current.items.find((item) => item.id === id);
+    if (!now || JSON.stringify(now) !== JSON.stringify(made)) return;
+    setItems((current) => current.filter((item) => item.id !== id));
+    void track(remove(now));
+  };
+  const openCard = (id: string | null) => {
+    if (id !== openId) dropIfUntouched(openId);
+    setOpenId(id);
+  };
+  // Leaving the page with it still blank removes it too.
+  const dropOnLeave = useRef(dropIfUntouched);
+  useEffect(() => {
+    dropOnLeave.current = dropIfUntouched;
+  });
+  useEffect(() => () => dropOnLeave.current(added.current?.id ?? null), []);
+
   async function add() {
+    dropIfUntouched(openId);
     setAdding(true);
     const result = await track(create());
     setAdding(false);
     if (!result.ok) return toast(result.error);
+    added.current = result.data;
     // A new entry has no dates yet: last by date, first in an order set by hand.
     setItems((current) => (ordering && mode === "manual" ? [result.data, ...current] : [...current, result.data]));
     setOpenId(result.data.id);
@@ -162,7 +188,7 @@ export function EntryList<T extends { id: string }>({
       <EntryCard
         {...summary(item)}
         open={openId === item.id}
-        onToggle={() => setOpenId((current) => (current === item.id ? null : item.id))}
+        onToggle={() => openCard(openId === item.id ? null : item.id)}
         onRemove={() => void removeItem(item)}
         reorder={reorder}
       >

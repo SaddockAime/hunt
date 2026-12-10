@@ -456,6 +456,15 @@ export function defaultSearch({ role, city, country }: { role: string; city: str
 }
 
 /** "Today", "Yesterday", "3 days ago", "2 weeks ago", or the date for older postings; "" without a date. */
+/** hunt: postings older than this may well be closed; they get a hint, and the agent scores them last. */
+export const STALE_DAYS = 120;
+
+/** Whether a posting was posted more than STALE_DAYS ago; false when it doesn't say, or says it in a way no date reads. */
+export function isStale(postedAt: string | null, now: Date): boolean {
+  const posted = postedAt ? new Date(postedAt) : null;
+  return posted !== null && !Number.isNaN(posted.getTime()) && daysBetween(posted, now, "UTC") > STALE_DAYS;
+}
+
 export function postedAgo(postedAt: string | null, now: Date): string {
   if (!postedAt) return "";
   const posted = new Date(postedAt);
@@ -464,7 +473,7 @@ export function postedAgo(postedAt: string | null, now: Date): string {
   if (days === 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;
   if (days < 31) return days < 14 ? "1 week ago" : `${Math.floor(days / 7)} weeks ago`;
-  return formatShortCalendarDate(posted, now);
+  return days > STALE_DAYS ? `${formatShortCalendarDate(posted, now)}, check it's still open` : formatShortCalendarDate(posted, now);
 }
 
 // ─── As a posting to paste ───────────────────────────────────────────────────

@@ -1,5 +1,6 @@
 "use client";
 
+import { shortPlace, whereLine } from "@/lib/job-search/where";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
@@ -57,6 +58,8 @@ export type PostingResultsProps = {
   empty: string;
   /** The profiles, for Score to ask which (E25-5); it asks nothing with one. */
   profiles?: { id: string; name: string }[];
+  /** hunt: the country searched in, to shorten country lists and flag remote jobs hiring elsewhere. */
+  home?: string;
 };
 
 /** What a score job gives: the posting's best score and all its scores (E25-5). */
@@ -312,7 +315,7 @@ export function PostingResults(props: PostingResultsProps) {
               open={confirmingRemoveAll}
               onOpenChange={setConfirmingRemoveAll}
               title={props.total === 1 ? "Remove the posting in the Archive?" : `Remove all ${props.total} postings in the Archive?`}
-              description="They leave Dossier for good, and no search brings them back. Saved postings and applications aren't touched."
+              description="They leave hunt for good, and no search brings them back. Saved postings and applications aren't touched."
               confirmLabel="Remove all"
               onConfirm={() => void removeAll()}
             />
@@ -330,6 +333,7 @@ export function PostingResults(props: PostingResultsProps) {
             now={now}
             onSelect={select}
             scoring={scoring}
+            home={props.home ?? ""}
           />
         )}
 
@@ -346,6 +350,7 @@ export function PostingResults(props: PostingResultsProps) {
           ref={detail}
           posting={selected}
           now={now}
+          home={props.home ?? ""}
           onSave={() => void save(selected)}
           onUnsave={() => void unsave(selected)}
           onDismiss={() => void dismiss(selected)}
@@ -404,8 +409,10 @@ function PostingList({
   now,
   onSelect,
   scoring,
+  home,
 }: {
   postings: ShownPosting[];
+  home: string;
   /** In the Archive: the postings selected, by postingKey; null elsewhere. */
   chosen: ReadonlySet<string> | null;
   onChoose: (key: string) => void;
@@ -450,6 +457,8 @@ function PostingList({
               selected={key === selectedKey}
               dimmed={posting.state.dismissed}
               onClick={() => onSelect(key, { reveal: true })}
+              // hunt: room under the text for the source's label, which lay over the meta line.
+              className={linksAttribution(posting.source) ? "pb-10" : undefined}
               // The coverage ring (E32-2); an empty one until it's scored.
               lead={
                 fit ? (
@@ -460,7 +469,7 @@ function PostingList({
               }
               title={title}
               tag={<StateBadges state={posting.state} now={now} />}
-              sub={[posting.company, posting.place, posting.remote ? "Remote" : ""].filter(Boolean).join(" · ")}
+              sub={[posting.company, whereLine(posting, home)].filter(Boolean).join(" · ")}
               meta={[
                 postedAgo(posting.postedAt, now),
                 // Where it was listed: every portal that found it, else the board its portal found it on.
@@ -510,6 +519,7 @@ function PostingDetail({
   ref,
   posting,
   now,
+  home,
   onSave,
   onUnsave,
   onDismiss,
@@ -525,6 +535,7 @@ function PostingDetail({
   ref: Ref<HTMLElement>;
   posting: ShownPosting;
   now: Date;
+  home: string;
   onSave: () => void;
   onUnsave: () => void;
   onDismiss: () => void;
@@ -576,7 +587,7 @@ function PostingDetail({
   // Only what the portal gave (U2): nothing is read into the posting for these.
   const facts = [
     { label: "Posted", value: ago },
-    { label: "Where", value: [posting.place, posting.remote ? "Remote" : posting.remote === false ? "On-site or hybrid" : ""].filter(Boolean).join(" · ") },
+    { label: "Where", value: posting.remote === false ? [shortPlace(posting.place, home), "On-site or hybrid"].filter(Boolean).join(" · ") : whereLine(posting, home) },
     { label: "Salary", value: posting.salary },
     { label: "Via", value: posting.via },
     { label: "Also on", value: state.foundOn.length > 1 ? portalNames(state.foundOn.slice(1).map((entry) => entry.portal)) : "" },
@@ -599,7 +610,7 @@ function PostingDetail({
         id={headingId}
         kicker={kicker}
         title={posting.title || "Untitled posting"}
-        sub={[posting.company, posting.place, posting.remote ? "Remote" : "", posting.salary].filter(Boolean).join(" · ")}
+        sub={[posting.company, whereLine(posting, home), posting.salary].filter(Boolean).join(" · ")}
         actions={
           <>
             {children}

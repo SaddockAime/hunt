@@ -68,7 +68,7 @@ async function readJson(response: Response): Promise<unknown> {
 export async function askBackend(etag: string | null, fetchImpl: typeof fetch = fetch, base = env.DOSSIER_API_URL ?? API_URL): Promise<Answer> {
   try {
     const response = await fetchImpl(`${base}/announcements`, {
-      headers: { accept: "application/json", "user-agent": "Dossier", ...(etag ? { "if-none-match": etag } : {}) },
+      headers: { accept: "application/json", "user-agent": "hunt", ...(etag ? { "if-none-match": etag } : {}) },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });

@@ -74,7 +74,7 @@ describe("About (E10-9)", () => {
     expect(toggle).toHaveAccessibleDescription(/asks GitHub for the latest release, and the sidebar says when a newer one is out/);
     await user.click(toggle);
     expect(updateSettings).toHaveBeenCalledWith({ updateCheck: false });
-    expect(toggle).toHaveAccessibleDescription("Off. Dossier only checks when you press Check for updates.");
+    expect(toggle).toHaveAccessibleDescription("Off. hunt only checks when you press Check for updates.");
   });
 
   it("switches back when the change isn't saved", async () => {

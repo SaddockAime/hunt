@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { ChatRole, DocumentKind, Tone, VersionCause } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
+import { postingLink } from "@/lib/posting-link";
 import { isAiConfigured } from "@/lib/ai/config";
 import { profileUnits } from "@/lib/ai/tasks/tailor-resume";
 import { addableSkill, editsSchema, extractedSchema, matchSchema, trimmedSchema, unitsSchema, withSkillAdded } from "@/lib/application-data";
@@ -55,6 +56,15 @@ export const setFollowThemeLayout = action(
     return null;
   },
 );
+
+/** hunt: the link to the posting, added or changed after the application was made (Ready to send, the Job posting tab). */
+export const savePostingLink = action(z.object({ id: z.string().min(1), url: z.string().max(2000) }), async ({ id, url }) => {
+  const link = postingLink(url);
+  const { count } = await prisma.application.updateMany({ where: { id }, data: { postingUrl: link } });
+  if (count === 0) throw new ActionError(GONE);
+  refresh(id);
+  return { url: link };
+});
 
 /** The Resume tab's Photo switch (#224): show the profile photo on this resume or not, whatever the profile says. */
 export const setShowPhoto = action(z.object({ id: z.string().min(1), show: z.boolean() }), async ({ id, show }) => {

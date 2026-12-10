@@ -8,6 +8,9 @@ import type { SavedAgentSearch } from "@/lib/agent/search";
 import { deleteRecurringSearch, moveRecurringSearch, saveAgentSettings, saveRecurringSearch, setRecurringSearchEnabled } from "../agent/actions";
 import { AgentSection, type AgentSettings } from "./agent-section";
 
+// hunt raised the limits (5 searches, 10 requests a portal a day); these tests keep hunt's 3 and 3, the logic being the same.
+vi.mock("@/lib/agent/limits", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/agent/limits")>()), MAX_AGENT_SEARCHES: 3, AGENT_MAX_SOURCE_REQUESTS_PER_DAY: 3, AGENT_MAX_SLOTS_PER_RUN: 60 }));
+
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("../agent/actions", () => ({
   saveAgentSettings: vi.fn(async () => ({ ok: true, data: null })),
@@ -39,10 +42,10 @@ describe("Settings → Job agent", () => {
     expect(screen.getByText("Recurring searches (0/3)")).toBeInTheDocument();
   });
 
-  it("says on this computer that it only runs while Dossier is open (#325)", () => {
+  it("says on this computer that it only runs while hunt is open (#325)", () => {
     open({ initial: { ...initial, enabled: true }, onlyWhileOpen: true });
     expect(screen.getByRole("switch", { name: "Run the job agent" })).toHaveAccessibleDescription(
-      /On this computer, only while Dossier is open: when it's closed at that hour, the run starts once you open it, the same day\.$/,
+      /On this computer, only while hunt is open: when it's closed at that hour, the run starts once you open it, the same day\.$/,
     );
   });
 
@@ -155,6 +158,14 @@ describe("Settings → Job agent", () => {
     open({ scoring: { scorer: "JEV", ready: false } });
     expect(screen.getByRole("note")).toHaveTextContent("The agent scores postings with Jev, which needs your TypeSafe key in Settings → Scoring.");
     expect(screen.getByRole("link", { name: "Settings → Scoring" })).toHaveAttribute("href", "/settings?section=scoring");
+  });
+
+  it("says the basic match keeps the profile on this computer (hunt)", () => {
+    const { unmount } = open({ scoring: { scorer: "BASIC", ready: true } });
+    expect(screen.getByText(/Scoring uses the basic match, on this computer: your profile goes nowhere\./)).toBeInTheDocument();
+    unmount();
+    open();
+    expect(screen.getByText(/The providers receive your profile; the portals only get the search\./)).toBeInTheDocument();
   });
 
   it("says it doesn't search the Bundesagentur für Arbeit (#223)", () => {

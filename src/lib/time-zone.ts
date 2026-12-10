@@ -33,6 +33,15 @@ export async function userTimeZone(): Promise<string | undefined> {
 }
 
 /**
+ * hunt: plain UTC from a browser while the server knows better (TZ in
+ * .env.hunt), for work done on a schedule. Privacy-minded and headless browsers say UTC whatever the
+ * clock on the wall, which put the agent's schedule two hours out in Kigali.
+ */
+function hiddenZone(zone: string): boolean {
+  return /^(?:Etc\/)?(?:UTC|UCT|GMT|Universal|Zulu)$/i.test(zone) && !/^(?:Etc\/)?(?:UTC|UCT|GMT|Universal|Zulu)$/i.test(serverTimeZone());
+}
+
+/**
  * The server's own time zone, or UTC when it has none `Intl` takes: an
  * empty TZ makes Node report "Etc/Unknown", and some values none at all
  * (#258).
@@ -54,7 +63,11 @@ export async function lastKnownTimeZone(): Promise<string> {
   } catch {
     // No request: cookies() can't be read here.
   }
-  return zone ?? (await loadSettings()).browserTimeZone ?? serverTimeZone();
+  const remembered = (await loadSettings()).browserTimeZone;
+  // hunt: for the schedule, a plain UTC from the browser gives way to the server's zone.
+  // Pages still show times in the browser's own zone, as the browser renders them.
+  const told = [zone, remembered].find((candidate): candidate is string => Boolean(candidate) && !hiddenZone(candidate!));
+  return told ?? serverTimeZone();
 }
 
 /** Keeps the address Dossier was opened at, for notifications' links (E26-1); called after a page, like the zone. */

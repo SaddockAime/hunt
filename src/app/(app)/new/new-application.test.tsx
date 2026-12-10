@@ -19,6 +19,8 @@ vi.mock("./actions", () => ({
   fetchPostingText: vi.fn(),
   handOffToClaude: vi.fn(),
   addSentApplication: vi.fn(),
+  loadLetterTemplate: vi.fn(async () => ({ ok: true, data: "" })),
+  makeWithoutAi: vi.fn(),
 }));
 vi.mock("@/lib/jobs/actions", () => ({ retry: vi.fn(async () => ({ ok: true, data: null })), cancel: vi.fn(async () => ({ ok: true, data: null })) }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
@@ -521,6 +523,14 @@ describe("keeping the draft (E7-7)", () => {
     expect(toast).toHaveBeenCalledWith("Here's the posting from Find jobs. Check it, then read it.");
     expect(router.replace).toHaveBeenCalledWith("/new");
     expect(startReadingPosting).not.toHaveBeenCalled();
+  });
+
+  it("fills in the company and role for making it without AI from a saved posting (hunt)", async () => {
+    render(<NewApplication {...props} fromPosting={{ id: "posting-1", text: "Ledgerly: Designer\n\nWe're hiring.", url: "https://jobs.example/1", company: "Ledgerly", role: "Designer", complete: true }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Make it from your base resume" }));
+    const form = screen.getByRole("form", { name: "Without AI" });
+    expect(within(form).getByLabelText("Company")).toHaveValue("Ledgerly");
+    expect(within(form).getByLabelText("Role")).toHaveValue("Designer");
   });
 
   it("says when only the start of the posting came through", () => {

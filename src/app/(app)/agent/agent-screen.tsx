@@ -362,7 +362,8 @@ function AgentPreview({
                 </Button>
               </>
             )}
-            {tab === "finds" && (
+            {/* hunt: what it skipped can get a draft too; a cut-off or the run's scoring limit is no verdict. */}
+            {(tab === "finds" || tab === "skipped") && (
               <Button size="sm" aria-disabled={busy || candidate.draftJobId !== null || undefined} onClick={() => !busy && !candidate.draftJobId && onPrepare()}>
                 {candidate.draftJobId ? "Preparing the draft…" : aiReady ? "Prepare draft" : "Make draft (no AI)"}
               </Button>

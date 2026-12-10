@@ -69,4 +69,25 @@ describe("the user's time zone", () => {
       spy.mockRestore();
     }
   });
+
+  it("prefers the server's zone to a browser that only says UTC (hunt)", async () => {
+    const resolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const server = (zone: string) =>
+      vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) {
+        return { ...resolvedOptions.call(this), timeZone: zone };
+      });
+    const spy = server("Africa/Kigali");
+    request.cookie = "UTC";
+    // Pages render in the browser's own zone; the schedule goes by the server's.
+    expect(await userTimeZone()).toBe("UTC");
+    expect(await lastKnownTimeZone()).toBe("Africa/Kigali");
+    request.inRequest = false;
+    await rememberBrowserTimeZone("Etc/UTC");
+    expect(await lastKnownTimeZone()).toBe("Africa/Kigali");
+    spy.mockRestore();
+    // A server on UTC too: the browser's UTC stands.
+    const utc = server("UTC");
+    expect(await lastKnownTimeZone()).toBe("Etc/UTC");
+    utc.mockRestore();
+  });
 });

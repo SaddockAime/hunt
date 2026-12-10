@@ -154,6 +154,8 @@ describe("ExperienceSection", () => {
     await user.click(screen.getByRole("button", { name: "+ Add volunteering" }));
     expect(createExperience).toHaveBeenCalledWith({ profileId: "", volunteering: true });
     expect(latest.experience.map((entry) => entry.id)).toContain("e1");
+    // Something in it, so the next Add keeps it (hunt, #29).
+    await user.type(await screen.findByLabelText("Role"), "Mentor");
 
     vi.mocked(createExperience).mockResolvedValue({ ok: true, data: { ...northwind, id: "e4", role: "Treasurer", company: "", volunteering: true, skillIds: [] } });
     await user.click(screen.getByRole("button", { name: "+ Add volunteering" }));
@@ -168,6 +170,26 @@ describe("ExperienceSection", () => {
     await user.click(screen.getByRole("button", { name: "+ Add a role" }));
     expect(await screen.findByRole("button", { name: /New role/, expanded: true })).toBeInTheDocument();
     expect(screen.getByLabelText("Role")).toHaveFocus();
+  });
+
+  it("takes a new role away again when it's closed with nothing in it, and keeps one with something typed (hunt, #29)", async () => {
+    const user = userEvent.setup();
+    const blank = { ...northwind, id: "e3", role: "", company: "", location: "", bullets: "", startYear: null, startMonth: null, current: false, skillIds: [] };
+    vi.mocked(createExperience).mockResolvedValue({ ok: true, data: blank });
+    const { unmount } = render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "+ Add a role" }));
+    await user.click(await screen.findByRole("button", { name: /New role/, expanded: true }));
+    await waitFor(() => expect(removeExperience).toHaveBeenCalledWith({ id: "e3" }));
+    expect(screen.queryByRole("button", { name: /New role/ })).not.toBeInTheDocument();
+    unmount();
+
+    vi.mocked(removeExperience).mockClear();
+    vi.mocked(createExperience).mockResolvedValue({ ok: true, data: { ...blank, id: "e4" } });
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "+ Add a role" }));
+    await user.type(await screen.findByLabelText("Role"), "Engineer");
+    await user.click(screen.getByRole("button", { name: /Engineer/, expanded: true }));
+    expect(removeExperience).not.toHaveBeenCalled();
   });
 
   it("removes a role at once and puts it back from the toast's Undo", async () => {

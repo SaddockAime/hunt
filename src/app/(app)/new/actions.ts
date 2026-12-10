@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { ApplicationStatus, JobStatus, Tone } from "@/generated/prisma/enums";
 import { DOCUMENTS_TO_WRITE } from "@/lib/settings";
+import { postingLink } from "@/lib/posting-link";
 import { action, ActionError } from "@/lib/action";
 import { createDraftApplication, createManualApplication, createSentApplication } from "@/lib/application-create";
 import { matchSchema } from "@/lib/application-data";
@@ -228,20 +229,6 @@ export const fetchPostingText = action(z.object({ link: z.string().max(2000) }),
   // Shown with a warning when it looks like menus or links (#232): the user checks it either way.
   return { text: fetched.text, url: fetched.url, doubtful: fetched.doubtful };
 });
-
-/** A link as typed, with https:// added when it has no scheme; empty stays empty. */
-function postingLink(value: string): string {
-  const link = value.trim();
-  if (!link) return "";
-  const withScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(link) ? link : `https://${link}`;
-  try {
-    const url = new URL(withScheme);
-    if (url.protocol === "http:" || url.protocol === "https:") return url.toString();
-  } catch {
-    // Not a link.
-  }
-  throw new ActionError("The link to the posting doesn't look like a web address. Fix it or leave it empty.");
-}
 
 /** The statuses an application sent before Dossier can be added in (public #129). */
 const SENT_STATUSES = [

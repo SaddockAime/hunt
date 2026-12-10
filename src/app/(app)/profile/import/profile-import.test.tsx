@@ -71,14 +71,17 @@ beforeEach(() => {
 });
 
 describe("ProfileImport (E4-10)", () => {
-  it("says where a hosted provider sends the resume, and needs a provider at all", () => {
+  it("says where a hosted provider sends the resume, and reads it by rules without one (hunt)", async () => {
     const { unmount } = render(<ProfileImport profileId="p1" keptFor="24 hours" aiReady provider="ANTHROPIC" initialJobId={null} />);
     expect(screen.getByRole("note")).toHaveTextContent("contact details included, is sent to Anthropic");
     expect(screen.getByText(/The file's text is deleted once you've chosen, or after 24 hours if you don't\./)).toBeInTheDocument();
     unmount();
     render(<ProfileImport profileId="p1" keptFor="24 hours" aiReady={false} provider="LOCAL" initialJobId={null} />);
-    expect(screen.getByRole("note")).toHaveTextContent("No AI provider is set up yet");
+    expect(screen.getByRole("note")).toHaveTextContent("No AI provider is set up, so hunt reads the resume by its headings and dates, on this computer.");
+    // Disabled only until a file is chosen.
     expect(screen.getByRole("button", { name: "Read my resume →" })).toHaveAttribute("aria-disabled", "true");
+    await userEvent.upload(screen.getByLabelText(/Your resume/), new File(["# Aline Uwase"], "resume.md", { type: "text/markdown" }));
+    expect(screen.getByRole("button", { name: "Read my resume →" })).not.toHaveAttribute("aria-disabled");
   });
 
   it("sends the chosen file and follows the reading in the address", async () => {

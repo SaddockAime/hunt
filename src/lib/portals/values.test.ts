@@ -58,6 +58,9 @@ describe("values", () => {
 
   it("shapes what it reads", () => {
     expect(read(item, { path: "where", split: "•", squash: true }, context)).toBe("Hamburg");
+    // hunt: the part after, as in We Work Remotely's "Affirm: Senior Engineer"; all of it without.
+    expect(read({ title: "Affirm: Manager, Software Engineering" }, { path: "title", after: ": " }, context)).toBe("Manager, Software Engineering");
+    expect(read({ title: "Software Engineer" }, { path: "title", after: ": " }, context)).toBe("Software Engineer");
     expect(read(item, { path: "html", clean: "html" }, context)).toBe("Hello you & more");
     expect(read(item, { path: "home", atLeast: 100, then: true }, context)).toBe(true);
     expect(read({ home: 40 }, { path: "home", atLeast: 100, then: true }, context)).toBeNull();

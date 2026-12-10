@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { historyFeed, type MessageRow, type VersionRow } from "./application-history";
+import { historyFeed, WITHOUT_AI_DETAIL, type MessageRow, type VersionRow } from "./application-history";
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 10, 16, 10, 0, seconds));
 const version = (id: string, document: VersionRow["document"], cause: VersionRow["cause"], seconds: number, detail = ""): VersionRow => ({ id, document, cause, detail, createdAt: at(seconds) });
@@ -30,6 +30,11 @@ describe("historyFeed (E30-11)", () => {
       ["Rewrote “Summary”", "Regenerated", ["RESUME v2 after r1"]],
       ["Wrote the resume and cover letter", "Tailoring", ["RESUME v1 after null", "COVER_LETTER v1 after null"]],
     ]);
+  });
+
+  it("says when the documents were made without AI (hunt)", () => {
+    const feed = historyFeed({ versions: [version("r1", "RESUME", "WRITTEN", 0, WITHOUT_AI_DETAIL), version("l1", "COVER_LETTER", "WRITTEN", 0, WITHOUT_AI_DETAIL)], messages: [] });
+    expect(feed.map((entry) => entry.kind === "change" && [entry.text, entry.why])).toEqual([["Made the resume and cover letter without AI", "Without AI"]]);
   });
 
   it("reads a change asked for in the chat as the AI's reply, one entry for both documents", () => {

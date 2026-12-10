@@ -6,6 +6,9 @@ import { createTestClient, resetDatabase } from "@/test/db";
 import { countAgentQueue, loadAgentView } from "./view";
 import { withAgentScanLock } from "./scan-lock";
 
+// hunt raised the limits (5 searches, 10 requests a portal a day); these tests keep Dossier's 3 and 3, the logic being the same.
+vi.mock("@/lib/agent/limits", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/agent/limits")>()), MAX_AGENT_SEARCHES: 3, AGENT_MAX_SOURCE_REQUESTS_PER_DAY: 3, AGENT_MAX_SLOTS_PER_RUN: 60 }));
+
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
   const { createTestClient } = await import("@/test/db");
@@ -105,7 +108,7 @@ describe("the Agent screen's data (E16-6)", () => {
     expect(view.finds.map((entry) => entry.title)).toEqual(["Posting better", "Posting good"]);
     expect(view.skipped.map((entry) => [entry.title, entry.why])).toEqual(
       expect.arrayContaining([
-        ["Posting low", "Covers 1 of 3: under your cut-off (at least two thirds)"],
+        ["Posting low", "Covers 1 of 3: under your cut-off (at least half)"],
         ["Posting unscored", "Past the run's scoring limit: it stays in Positions unscored"],
       ]),
     );

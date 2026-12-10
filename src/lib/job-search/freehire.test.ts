@@ -79,7 +79,7 @@ describe("FreeHire search", () => {
         remote: false,
         salary: "",
         postedAt: null,
-        url: "",
+        url: "https://freehire.me/api/v1/go/ux-researcher-northwind?src=web",
         via: "lever",
         description: "",
         complete: false,

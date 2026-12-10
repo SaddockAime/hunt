@@ -59,6 +59,28 @@ describe("basicAnswers (hunt, B5)", () => {
     expect(answers.requirements).toEqual([expect.objectContaining({ mustHave: false })]);
   });
 
+  it("skips perks, how to apply, headings and soft skills, and never makes a duty a must-have (hunt)", () => {
+    const description = [
+      "*Required Skills & Experience*",
+      lines(
+        "Freedom to choose when and where to work",
+        "We cover training and certifications",
+        "Professional coaching to grow your skills",
+        "Please send your updated CV and certificates",
+        "Opportunity to learn new skills every day",
+        "Knowledge-hungry and curious",
+        "Effective communication skills",
+        "Help ensure our knowledge base remains up to date with minimum downtime",
+        "Kubernetes is required",
+      ),
+    ].join("\n");
+    const answers = basicAnswers(posting({ description }), profile, today);
+    expect(answers.requirements.map((requirement) => [requirement.text, requirement.mustHave])).toEqual([
+      ["Help ensure our knowledge base remains up to date with minimum downtime", false],
+      ["Kubernetes is required", true],
+    ]);
+  });
+
   it("judges years asked for against the years worked", () => {
     const junior = { ...profile, data: { ...data, experience: data.experience.slice(0, 1).map((entry) => ({ ...entry, startYear: 2025, startMonth: 1 })) } };
     const answers = basicAnswers(posting({ description: lines("At least 10 years of product design is required") }), junior, today);

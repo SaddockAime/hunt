@@ -20,6 +20,9 @@ import { runAgentScan } from "./run";
 import { saveAgentSearch, listAgentSearches } from "./searches";
 import { reserveRun } from "./runs";
 
+// hunt raised the limits (5 searches, 10 requests a portal a day); these tests keep Dossier's 3 and 3, the logic being the same.
+vi.mock("@/lib/agent/limits", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/agent/limits")>()), MAX_AGENT_SEARCHES: 3, AGENT_MAX_SOURCE_REQUESTS_PER_DAY: 3, AGENT_MAX_SLOTS_PER_RUN: 60 }));
+
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
   const { createTestClient } = await import("@/test/db");
@@ -560,7 +563,7 @@ describe("runAgentScan (E16-3)", () => {
 
   it("says when nothing covers enough of the requirements (E32-2)", async () => {
     fake.postings = [page[2]];
-    expect((await runAgentScan({ manual: false }, context(), now)).message).toBe("Scored 1 new posting; none covers at least two thirds of the requirements.");
+    expect((await runAgentScan({ manual: false }, context(), now)).message).toBe("Scored 1 new posting; none covers at least half of the requirements.");
     expect(demoProfile().basics.name).toBe("Jane Doe");
   });
 });

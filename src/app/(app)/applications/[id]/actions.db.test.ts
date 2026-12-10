@@ -5,6 +5,7 @@ import { applyStatusChange } from "@/lib/status-changes";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
 
 import {
+  savePostingLink,
   addApplicationSection,
   addMatchSkill,
   addNote,
@@ -98,6 +99,19 @@ const units = async () =>
   (await prisma().document.findUniqueOrThrow({ where: { applicationId_kind: { applicationId: "app-1", kind: "RESUME" } } }))
     .units as typeof resume;
 afterAll(() => prisma().$disconnect());
+
+describe("savePostingLink (hunt)", () => {
+  it("saves a link added later, with https:// when it has none, and clears it when empty", async () => {
+    expect(await savePostingLink({ id: "app-1", url: "jobs.example.com/42" })).toEqual({ ok: true, data: { url: "https://jobs.example.com/42" } });
+    expect(await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } })).toMatchObject({ postingUrl: "https://jobs.example.com/42" });
+    expect(await savePostingLink({ id: "app-1", url: "  " })).toEqual({ ok: true, data: { url: "" } });
+  });
+
+  it("refuses what isn't a web address, and a gone application", async () => {
+    expect(await savePostingLink({ id: "app-1", url: "javascript:alert(1)" })).toMatchObject({ ok: false });
+    expect(await savePostingLink({ id: "gone", url: "jobs.example.com" })).toEqual({ ok: false, error: "That application no longer exists." });
+  });
+});
 
 describe("setFollowThemeLayout (E8-2)", () => {
   it("saves the layout switch on the application", async () => {

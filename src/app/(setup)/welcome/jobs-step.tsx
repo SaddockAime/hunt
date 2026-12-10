@@ -12,7 +12,7 @@ import { Select } from "@/components/ui/select";
 import type { Country } from "@/lib/job-search/countries";
 import type { JobSearchSettingsView, PortalFieldView, PortalView } from "@/lib/job-search/sources";
 import type { CatalogPortalView } from "@/lib/portals/catalog";
-import { ANYWHERE, guideFor, JOB_KINDS, JOB_SOURCES_HELP, needsKey, portalsFor, startsTicked, type JobKind } from "@/lib/setup/job-choices";
+import { ANYWHERE, costLabel, guideFor, JOB_KINDS, JOB_SOURCES_HELP, missingFields, needsSetup, portalsFor, startsTicked, type JobKind } from "@/lib/setup/job-choices";
 
 import { installFromCatalog, savePortalField, savePortalKey, setPortalOn, testPortal } from "../../(app)/settings/actions";
 import { ChoiceCards } from "./choice-cards";
@@ -78,8 +78,10 @@ export function JobsStep({
       for (const portal of portals.filter((entry) => startsTicked(entry, next))) {
         if (!toastResult(await setPortalOn({ portal: portal.id, on: true })).ok) return;
       }
-      // And the free reviewed ones from the catalog: added, then switched on; remote-only ones when looking for remote work.
-      for (const entry of fromCatalog.filter((candidate) => !candidate.needsKey && candidate.kinds.includes(next) && (!candidate.remoteOnly || where === ANYWHERE))) {
+      // And the free reviewed ones from the catalog: added, then switched on; remote-only ones when looking for remote work,
+      // or (hunt) for tech work anywhere, which remote boards list for every country.
+      const fits = (candidate: (typeof fromCatalog)[number]) => candidate.kinds.includes(next) || (next === "tech" && candidate.kinds.includes("any"));
+      for (const entry of fromCatalog.filter((candidate) => !candidate.needsKey && fits(candidate) && (!candidate.remoteOnly || where === ANYWHERE || next === "tech"))) {
         if (!(await addFromCatalog(entry.id))) return;
       }
       router.refresh();
@@ -142,7 +144,8 @@ function PortalRow({ portal, freehireHost, onChange }: { portal: PortalView; fre
   const [opening, setOpening] = useState(false);
   const [status, setStatus] = useState<Status>({ state: "idle" });
   const ticked = portal.on || opening;
-  const keyed = needsKey(portal);
+  // A key, or something else to fill in first (hunt: ReliefWeb's app name).
+  const keyed = needsSetup(portal);
 
   const test = async () => {
     setStatus({ state: "checking" });
@@ -187,7 +190,7 @@ function PortalRow({ portal, freehireHost, onChange }: { portal: PortalView; fre
           <label htmlFor={id} className="flex flex-wrap items-center gap-2 text-[15px] font-medium">
             {portal.name}
             <span className="rounded-full bg-track px-2 py-0.5 text-xs font-normal text-ink">{portal.installed ? (portal.installed.reviewed ? "Reviewed" : "Not reviewed") : "Built in"}</span>
-            <span className="rounded-full bg-track px-2 py-0.5 text-xs font-normal text-ink">{keyed ? "Needs a key" : "Free"}</span>
+            <span className="rounded-full bg-track px-2 py-0.5 text-xs font-normal text-ink">{costLabel(portal)}</span>
           </label>
           <p id={`${id}-about`} className="text-meta text-pretty text-muted">
             {guide.about} {guide.cost}
@@ -202,7 +205,7 @@ function PortalRow({ portal, freehireHost, onChange }: { portal: PortalView; fre
       )}
       <div role="status" className="text-sm empty:hidden">
         {!keyed && status.state === "checking" && <p className="text-muted">Checking…</p>}
-        {!keyed && status.state === "connected" && <p className="text-success">It works: Dossier can search {portal.name}.</p>}
+        {!keyed && status.state === "connected" && <p className="text-success">It works: hunt can search {portal.name}.</p>}
         {!keyed && status.state === "failed" && <p className="rounded-card bg-warning-surface px-4 py-3 font-medium text-warning">{status.message}</p>}
       </div>
     </Card>
@@ -218,12 +221,16 @@ function KeyForm({ portal, onConnected }: { portal: PortalView; onConnected: () 
   const [status, setStatus] = useState<Status>({ state: "idle" });
   const keyField = fieldOf(portal, "key");
   const savedKey = keyField?.type === "secret" ? keyField.keyState : "none";
+  // hunt: what else it needs, such as ReliefWeb's app name.
+  const missing = missingFields(portal);
+  const [texts, setTexts] = useState<Record<string, string>>({});
 
   const connect = async () => {
     setStatus({ state: "checking" });
     const steps = [
       ...(portal.id === "ADZUNA" ? [() => savePortalField({ portal: "ADZUNA", field: "appId", value: appId })] : []),
       ...(portal.id === "JSEARCH" ? [() => savePortalField({ portal: "JSEARCH", field: "host", value: "openwebninja" })] : []),
+      ...missing.map((field) => () => savePortalField({ portal: portal.id, field: field.name, value: texts[field.name] ?? "" })),
       ...(key.trim() ? [() => savePortalKey({ portal: portal.id, field: "key", change: { action: "set", value: key } })] : []),
     ];
     for (const step of steps) {
@@ -249,21 +256,32 @@ function KeyForm({ portal, onConnected }: { portal: PortalView; onConnected: () 
         }}
       >
         {portal.id === "ADZUNA" && <Input label="Application ID" autoComplete="off" value={appId} onChange={(event) => setAppId(event.target.value)} />}
-        <Input
-          label={portal.id === "ADZUNA" ? "Application key" : `${portal.name} API key`}
-          type="password"
-          autoComplete="off"
-          placeholder={savedKey === "set" ? "Saved · paste a new one to replace it" : "Paste it here"}
-          hint="Stored encrypted on your server, and never shown again."
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-        />
+        {missing.map((field) => (
+          <Input
+            key={field.name}
+            label={field.label}
+            autoComplete="off"
+            value={texts[field.name] ?? ""}
+            onChange={(event) => setTexts((current) => ({ ...current, [field.name]: event.target.value }))}
+          />
+        ))}
+        {keyField && (
+          <Input
+            label={portal.id === "ADZUNA" ? "Application key" : `${portal.name} API key`}
+            type="password"
+            autoComplete="off"
+            placeholder={savedKey === "set" ? "Saved · paste a new one to replace it" : "Paste it here"}
+            hint="Stored encrypted on your server, and never shown again."
+            value={key}
+            onChange={(event) => setKey(event.target.value)}
+          />
+        )}
         <Button type="submit" className="self-start" aria-disabled={status.state === "checking" || undefined}>
           {status.state === "checking" ? "Checking…" : "Check it"}
         </Button>
       </form>
       <div role="status" className="text-sm empty:hidden">
-        {status.state === "connected" && <p className="text-success">It works: Dossier can search {portal.name}.</p>}
+        {status.state === "connected" && <p className="text-success">It works: hunt can search {portal.name}.</p>}
         {status.state === "failed" && <p className="rounded-card bg-warning-surface px-4 py-3 font-medium text-warning">{status.message}</p>}
       </div>
     </div>

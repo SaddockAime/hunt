@@ -77,7 +77,7 @@ type Answer = { status: "new"; portals: unknown; withdrawn: unknown; commit: str
 async function askBackend(etag: string | null, fetchImpl: typeof fetch, base: string): Promise<Answer> {
   try {
     const response = await fetchImpl(`${base}/portals`, {
-      headers: { accept: "application/json", "user-agent": "Dossier", ...(etag ? { "if-none-match": etag } : {}) },
+      headers: { accept: "application/json", "user-agent": "hunt", ...(etag ? { "if-none-match": etag } : {}) },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });

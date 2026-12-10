@@ -31,6 +31,9 @@ export type HistoryEntry =
     }
   | { kind: "answer"; id: string; at: string; question: string; text: string };
 
+/** hunt: a first version's detail when it was made without AI, from the base resume and the letter template. */
+export const WITHOUT_AI_DETAIL = "without AI";
+
 const WHY: Record<VersionCause, string> = {
   WRITTEN: "Tailoring",
   TRIMMED: "Page limit",
@@ -53,7 +56,8 @@ const documentNames = (documents: DocumentKind[]) => {
 function changeText(cause: VersionCause, detail: string, documents: DocumentKind[], reply: string | undefined): string {
   switch (cause) {
     case "WRITTEN":
-      return `Wrote the ${documentNames(documents)}`;
+      // hunt: made without AI, from the base resume and the letter template.
+      return detail === WITHOUT_AI_DETAIL ? `Made the ${documentNames(documents)} without AI` : `Wrote the ${documentNames(documents)}`;
     case "TRIMMED":
       return "Left parts out to fit the page limit";
     case "REGENERATED":
@@ -117,7 +121,7 @@ export function historyFeed({ versions, messages }: { versions: readonly Version
       id: head.id,
       at: head.createdAt.toISOString(),
       text: changeText(head.cause, head.detail, group.map((version) => version.document), reply && firstParagraph(reply.text)),
-      why: WHY[head.cause],
+      why: head.cause === "WRITTEN" && head.detail === WITHOUT_AI_DETAIL ? "Without AI" : WHY[head.cause],
       versions: group.map(({ document, id, number, previousId }) => ({ document, id, number, previousId })),
       ...(reply && !reply.undone ? { messageId: reply.id } : {}),
     };

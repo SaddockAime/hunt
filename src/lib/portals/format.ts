@@ -60,6 +60,7 @@ export type ValueSpec =
       where?: Record<string, string | number | boolean | null>;
       clean?: "html" | "htmlText" | "markdown";
       split?: string;
+      after?: string;
       squash?: boolean;
       lower?: boolean;
       upper?: boolean;
@@ -104,6 +105,8 @@ const valueSpecSchema: z.ZodType<ValueSpec> = z.lazy(() =>
       clean: z.enum(["html", "htmlText", "markdown"]).optional(),
       /** The part before this text: "Hamburg • via Stepstone" with "•". */
       split: z.string().min(1).max(10).optional(),
+      /** The part after this text, or all of it without: "Affirm: Senior Engineer" with ": " (hunt). */
+      after: z.string().min(1).max(10).optional(),
       /** Runs of spaces and line breaks as one space. */
       squash: z.boolean().optional(),
       lower: z.boolean().optional(),

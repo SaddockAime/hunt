@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { byBestFit, coverageOf, coversFromScore, passes, type Coverage } from "./posting-coverage";
+import { byBestFit, coverageOf, coversFromScore, fitWords, passes, type Coverage } from "./posting-coverage";
 
 const requirement = (covered: boolean, mustHave = false) => ({ text: "x", mustHave, covered, evidence: null });
 const fit = (...requirements: ReturnType<typeof requirement>[]) => ({ breakdown: { factors: [], cap: null, requirements } });
@@ -36,5 +36,10 @@ describe("posting coverage (E32-2)", () => {
 
   it("moves a saved 0–100 minimum over", () => {
     expect([40, 50, 65, 70, 85, 90, 100].map(coversFromScore)).toEqual(["any", "half", "half", "two-thirds", "two-thirds", "all", "all"]);
+  });
+
+  it("never calls it a good fit with two must-haves missing (hunt)", () => {
+    expect(fitWords({ hit: 8, total: 15, mustMissing: 1 })).toBe("Good fit");
+    expect(fitWords({ hit: 8, total: 15, mustMissing: 2 })).toBe("Partial fit");
   });
 });

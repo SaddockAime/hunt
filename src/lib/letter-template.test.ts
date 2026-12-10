@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_LETTER_TEMPLATE, fillLetterTemplate, letterParagraphs } from "./letter-template";
+import { DEFAULT_LETTER_TEMPLATE, fillLetterTemplate, letterParagraphs, skillsForPosting, summaryForLetter } from "./letter-template";
 
 const values = { company: "Laterite", role: "Research Analyst", name: "Aline Uwase", summary: "I analyse survey data.", skills: ["Stata", "Python", "R", "Excel", "SQL", "Tableau"] };
 
@@ -22,5 +22,24 @@ describe("the cover letter template (hunt)", () => {
     const paragraphs = letterParagraphs(fillLetterTemplate(DEFAULT_LETTER_TEMPLATE, values));
     expect(paragraphs).toHaveLength(4);
     expect(paragraphs[0]).toBe("I am writing to apply for the Research Analyst position at Laterite.");
+  });
+
+  it("puts a resume summary in the first person (hunt)", () => {
+    expect(summaryForLetter("Software Engineer (TypeScript, React, Node.js) with an Electronics and Telecom background. 4+ years of experience in building web applications")).toBe(
+      "I am a software engineer (TypeScript, React, Node.js) with an Electronics and Telecom background. I have 4+ years of experience in building web applications.",
+    );
+    expect(summaryForLetter("Experienced analyst of survey data.")).toBe("I am an experienced analyst of survey data.");
+    expect(summaryForLetter("I analyse survey data.")).toBe("I analyse survey data.");
+    expect(summaryForLetter("Built data pipelines for NGOs.")).toBe("Built data pipelines for NGOs.");
+    expect(summaryForLetter("  ")).toBe("");
+  });
+
+  it("names the skills the posting asks for first (hunt)", () => {
+    expect(skillsForPosting(values.skills, "We need SQL and Tableau, with some R.")).toEqual(["R", "SQL", "Tableau", "Stata", "Python", "Excel"]);
+    expect(skillsForPosting(values.skills)).toEqual(values.skills);
+    const one = fillLetterTemplate("{skills}", { ...values, posting: "Strong Excel and Tableau skills." });
+    const two = fillLetterTemplate("{skills}", { ...values, posting: "Python and SQL every day." });
+    expect(one).toBe("Excel, Tableau, Stata, Python and R");
+    expect(two).toBe("Python, SQL, Stata, R and Excel");
   });
 });

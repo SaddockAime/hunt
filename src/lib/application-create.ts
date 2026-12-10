@@ -10,6 +10,7 @@ import { documentLabels } from "@/lib/document-labels";
 import { documentLanguage } from "@/lib/document-language";
 import type { WriteDocumentsResult } from "@/lib/jobs/write-documents";
 import { newFrame, withFrame } from "@/lib/letter-frame";
+import { WITHOUT_AI_DETAIL } from "@/lib/application-history";
 import { DEFAULT_LETTER_TEMPLATE, fillLetterTemplate, letterParagraphs } from "@/lib/letter-template";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
@@ -360,6 +361,7 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
     name: profile.basics.name,
     summary: profile.basics.summary,
     skills: inEditorOrder(profile.skills).map((skill) => skill.name),
+    posting: input.posting,
   });
   const paragraphs = letterParagraphs(text);
   if (paragraphs.length === 0) throw new ActionError("Write the cover letter first: the template is empty.");
@@ -386,8 +388,8 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
         language,
         documents: {
           create: [
-            { kind: "RESUME" as const, units: resume, themeId: own.baseThemeId, writtenWith: "base-resume", versions: { create: { units: resume, cause: "WRITTEN" as const } } },
-            { kind: "COVER_LETTER" as const, units: letter, themeId: own.baseThemeId, writtenWith, versions: { create: { units: letter, cause: "WRITTEN" as const } } },
+            { kind: "RESUME" as const, units: resume, themeId: own.baseThemeId, writtenWith: "base-resume", versions: { create: { units: resume, cause: "WRITTEN" as const, detail: WITHOUT_AI_DETAIL } } },
+            { kind: "COVER_LETTER" as const, units: letter, themeId: own.baseThemeId, writtenWith, versions: { create: { units: letter, cause: "WRITTEN" as const, detail: WITHOUT_AI_DETAIL } } },
           ],
         },
         messages: { create: { role: "AI", text: MANUAL_APPLICATION_NOTE } },

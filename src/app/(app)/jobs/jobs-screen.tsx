@@ -210,6 +210,7 @@ export function JobsScreen({
           today={today}
           scoreInClaude={scoreInClaude}
           profiles={profiles}
+          home={query.country}
         />
       </div>
     </div>

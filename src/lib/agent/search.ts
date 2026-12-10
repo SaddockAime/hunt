@@ -3,7 +3,7 @@ import { z } from "zod";
 import { EMPTY_QUERY, searchQuerySchema, type SearchQuery } from "@/lib/job-search/search";
 
 /** Fixed product and source-budget cap, shared by forms and server writes. */
-export { MAX_AGENT_SEARCHES } from "./limits";
+export { countInWords, MAX_AGENT_SEARCHES } from "./limits";
 export const agentSearchInputSchema = z.object({
   name: z.string().trim().min(1, "Give the search a name.").max(100),
   query: searchQuerySchema.refine((query) => Boolean(query.keywords), "Add what to look for."),

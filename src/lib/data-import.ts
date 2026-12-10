@@ -2,7 +2,7 @@ import "server-only";
 
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { encryptApiKey } from "@/lib/ai/api-key";
-import { agentSearchInputSchema, legacyAgentQuery, MAX_AGENT_SEARCHES } from "@/lib/agent/search";
+import { agentSearchInputSchema, countInWords, legacyAgentQuery, MAX_AGENT_SEARCHES } from "@/lib/agent/search";
 import { lockAgentSearches } from "@/lib/agent/searches";
 import { ActionError } from "@/lib/action";
 import { EXPORT_FORMAT, EXPORT_SCHEMA_VERSION, EXPORT_SCHEMA_VERSIONS, exportSchema, INSTALL_SETTINGS, SECRET_SETTINGS, type DossierExport } from "@/lib/data-export";
@@ -30,18 +30,18 @@ export function parseExport(text: string): { ok: true; data: DossierExport } | {
   try {
     json = JSON.parse(text);
   } catch {
-    return { ok: false, error: "That file isn't a Dossier export: it isn't JSON." };
+    return { ok: false, error: "That file isn't a hunt export: it isn't JSON." };
   }
   const header = json as { format?: unknown; schemaVersion?: unknown };
   if (typeof json !== "object" || json === null || header.format !== EXPORT_FORMAT) {
-    return { ok: false, error: "That file isn't a Dossier export." };
+    return { ok: false, error: "That file isn't a hunt export." };
   }
   if (typeof header.schemaVersion !== "number") return { ok: false, error: "That export has no schema version, so it can't be read." };
   if (header.schemaVersion > EXPORT_SCHEMA_VERSION) {
-    return { ok: false, error: `That export comes from a newer version of Dossier (schema ${header.schemaVersion}). Update this server first.` };
+    return { ok: false, error: `That export comes from a newer version of hunt (schema ${header.schemaVersion}). Update this server first.` };
   }
   if (!EXPORT_SCHEMA_VERSIONS.includes(header.schemaVersion)) {
-    return { ok: false, error: `That export's schema version (${header.schemaVersion}) isn't one this version of Dossier can read.` };
+    return { ok: false, error: `That export's schema version (${header.schemaVersion}) isn't one this version of hunt can read.` };
   }
   const parsed = exportSchema.safeParse(json);
   if (!parsed.success) {
@@ -110,7 +110,7 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
     const query = legacyAgentQuery(settings.find((setting) => setting.key === "agentQuery")?.value ?? "null");
     if (query) agentSearches = [{ id: "agent-search-legacy", name: "My search", query, enabled: true, sort: 0, profileId: null, allProfiles: false, createdAt: data.exportedAt, updatedAt: data.exportedAt }];
   }
-  if (agentSearches.length > MAX_AGENT_SEARCHES) throw new ActionError("Keep at most three Agent searches.");
+  if (agentSearches.length > MAX_AGENT_SEARCHES) throw new ActionError(`Keep at most ${countInWords(MAX_AGENT_SEARCHES)} Agent searches.`);
   agentSearches = agentSearches.map((search) => {
     const parsed = agentSearchInputSchema.safeParse(search);
     if (!parsed.success) throw new ActionError(`That export has an invalid Agent search: ${parsed.error.issues[0].message}`);

@@ -133,8 +133,8 @@ export function AboutSection({ facts, usagePing, updates }: { facts: AboutFacts;
           label="Check for updates daily"
           description={
             daily
-              ? "Once on each day Dossier is used, the server asks GitHub for the latest release, and the sidebar says when a newer one is out."
-              : "Off. Dossier only checks when you press Check for updates."
+              ? "Once on each day hunt is used, the server asks GitHub for the latest release, and the sidebar says when a newer one is out."
+              : "Off. hunt only checks when you press Check for updates."
           }
           checked={daily}
           onCheckedChange={switchDaily}

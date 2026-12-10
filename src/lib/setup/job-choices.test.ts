@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { JOB_SOURCES } from "@/lib/job-search/search";
 import { SOURCE_INFO } from "@/lib/job-search/sources";
 
-import { ANYWHERE, PORTAL_GUIDES, portalsFor, startsTicked } from "./job-choices";
+import { ANYWHERE, costLabel, PORTAL_GUIDES, portalsFor, startsTicked } from "./job-choices";
 
 const portal = (id: (typeof JOB_SOURCES)[number], secret = false, consent: string | null = null) => ({
   id,
@@ -29,5 +29,17 @@ describe("the setup guide's portals (E22-9)", () => {
   it("starts ticked only what's free, needs no note, and is for the kind of work", () => {
     expect(all.filter((entry) => startsTicked(entry, "tech")).map((entry) => entry.id)).toEqual(["FREEHIRE"]);
     expect(all.filter((entry) => startsTicked(entry, "any")).map((entry) => entry.id)).toEqual([]);
+  });
+
+  it("ticks the free boards for any job when looking for tech work, but not one that needs an app name first (hunt)", () => {
+    const wwr = portal("WEWORKREMOTELY");
+    const reliefweb = { ...portal("RELIEFWEB"), fields: [{ name: "appname", label: "App name", type: "text" as const, value: "" }] };
+    expect(startsTicked(wwr, "tech")).toBe(true);
+    expect(startsTicked(reliefweb, "tech")).toBe(false);
+    expect(startsTicked(reliefweb, "any")).toBe(false);
+    expect(costLabel(reliefweb)).toBe("Free · needs your app name");
+    expect(costLabel({ ...reliefweb, fields: [{ ...reliefweb.fields[0], value: "hunt-aline" }] })).toBe("Free");
+    expect(costLabel(portal("JSEARCH", true))).toBe("Needs a key");
+    expect(PORTAL_GUIDES.RELIEFWEB.about).not.toMatch(/public feeds/);
   });
 });

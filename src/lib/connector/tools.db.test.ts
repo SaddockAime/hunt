@@ -156,7 +156,7 @@ describe("the Claude connector's tools (#221)", () => {
 
     const row = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "p9", title: "UX Writer", company: "Acme", description: "The start", complete: false } });
     expect((await tool("get_posting", { posting_id: row.id })).json).toMatchObject({ title: "UX Writer", text: expect.stringContaining("The whole posting from its source") });
-    expect(await tool("get_posting", { posting_id: "gone" })).toMatchObject({ isError: true, text: "That posting is no longer in Dossier. Open it again from Positions." });
+    expect(await tool("get_posting", { posting_id: "gone" })).toMatchObject({ isError: true, text: "That posting is no longer in hunt. Open it again from Positions." });
 
     const chat = await handOffPastedPosting({ text: "Pasted: Senior Designer at Acme", url: "https://jobs.example/pasted" });
     const pasteId = /paste_id "([^"]+)"/.exec(new URL(chat).searchParams.get("q")!)![1];
@@ -185,7 +185,7 @@ describe("the Claude connector's tools (#221)", () => {
     expect(await prisma().application.findUniqueOrThrow({ where: { id } })).toMatchObject({ company: "Acme", status: "DRAFT", postingUrl: "https://jobs.example/p1" });
     expect((await prisma().posting.findFirstOrThrow({ where: { externalId: "p1" } })).applicationId).toBe(id);
 
-    // A link Dossier can't read doesn't stop pasted text, and the link is kept.
+    // A link hunt can't read doesn't stop pasted text, and the link is kept.
     fake.fetched = { ok: false, error: "That page couldn't be reached." };
     const pasted = await tool("save_application", {
       posting_url: "https://jobs.example/sign-in-only",
@@ -284,7 +284,7 @@ describe("the Claude connector's tools (#221)", () => {
     expect((await prisma().document.findUniqueOrThrow({ where })).trimmed).toBeNull();
   });
 
-  it("has Dossier's own model draft one only when there is one, and says how it's coming along", async () => {
+  it("has hunt's own model draft one only when there is one, and says how it's coming along", async () => {
     expect((await tool("draft_application", { posting_text: "Designer at Acme" })).text).toContain("save_application");
     fake.aiUsable = true;
     expect((await tool("draft_application", { posting_text: "Designer at Acme", note: "Stress Figma" })).json).toMatchObject({ draft_id: "draft-job", status: "started" });
@@ -354,7 +354,7 @@ describe("the Claude connector's tools (#221)", () => {
     });
     expect(await tool("save_job_scores", { search_id: "gone", scores: [{ number: 1, ...answers }] })).toMatchObject({ isError: true });
 
-    // As in Dossier, nothing is scored against a profile whose levels aren't chosen (E24-3).
+    // As in hunt, nothing is scored against a profile whose levels aren't chosen (E24-3).
     await prisma().profile.update({ where: { id: TEST_PROFILE_ID }, data: { levelFrom: null, levelTo: null } });
     expect(await tool("save_job_scores", { scores: [{ posting_id: row.id, ...answers }] })).toMatchObject({ isError: true, text: expect.stringContaining("Set the levels for") });
     expect((await tool("get_profile")).json).not.toHaveProperty("jobsItsFor");

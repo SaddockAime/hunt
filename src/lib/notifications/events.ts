@@ -82,7 +82,7 @@ export const EVENTS: { [N in EventName]: EventDefinition<N> } = {
     on: true,
     message: (data) => ({
       title: `${data.portal} was withdrawn`,
-      text: `${data.why} It's paused: Dossier won't search it until you look at it in Settings → Job search.`,
+      text: `${data.why} It's paused: hunt won't search it until you look at it in Settings → Job search.`,
       path: "/settings?section=jobs",
     }),
   },
@@ -147,10 +147,10 @@ export const EVENTS: { [N in EventName]: EventDefinition<N> } = {
     }),
   },
   "version.new": {
-    label: "A new Dossier version",
+    label: "A new hunt version",
     hint: "Once per version, while Check for updates daily is on.",
     on: false,
-    message: (data) => ({ title: `Dossier ${data.version} is out`, text: "See what's new, and how to upgrade.", path: null, url: data.url }),
+    message: (data) => ({ title: `hunt ${data.version} is out`, text: "See what's new, and how to upgrade.", path: null, url: data.url }),
   },
 };
 
@@ -161,7 +161,7 @@ export const eventOn = (events: Readonly<Record<string, boolean>>, name: EventNa
 
 /** Send a test's message (E26-2). */
 export const testMessage = (channel: string): NotificationMessage => ({
-  title: "A test from Dossier",
+  title: "A test from hunt",
   text: `If you can read this, notifications to “${channel}” work.`,
   path: "/settings?section=notifications",
 });

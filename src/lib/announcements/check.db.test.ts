@@ -89,7 +89,7 @@ describe("checkDue", () => {
 });
 
 describe("checkRuns", () => {
-  it("runs only when pointed at a backend: hunt doesn't read Dossier's notices, even in production", () => {
+  it("runs only when pointed at a backend: hunt doesn't read hunt's notices, even in production", () => {
     expect(checkRuns()).toBe(false);
     config.DOSSIER_API_URL = "http://api.localhost:3000/v1";
     expect(checkRuns()).toBe(true);
@@ -107,7 +107,7 @@ describe("askBackend", () => {
     expect(url).toBe("https://api.dossier.aien.me/v1/announcements");
     expect(init?.method ?? "GET").toBe("GET");
     expect(init?.body).toBeUndefined();
-    expect(init?.headers).toEqual({ accept: "application/json", "user-agent": "Dossier" });
+    expect(init?.headers).toEqual({ accept: "application/json", "user-agent": "hunt" });
     expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -116,7 +116,7 @@ describe("askBackend", () => {
     const fetch = notModified();
     await askBackend('"abc"', fetch, config.DOSSIER_API_URL);
     expect(fetch.mock.calls[0][0]).toBe("http://api.localhost:3000/v1/announcements");
-    expect(fetch.mock.calls[0][1]?.headers).toEqual({ accept: "application/json", "user-agent": "Dossier", "if-none-match": '"abc"' });
+    expect(fetch.mock.calls[0][1]?.headers).toEqual({ accept: "application/json", "user-agent": "hunt", "if-none-match": '"abc"' });
   });
 
   it("reads each kind of answer", async () => {

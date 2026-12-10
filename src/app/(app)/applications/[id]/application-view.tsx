@@ -1005,9 +1005,10 @@ export function ApplicationView({
           onEdit={() => setEditing(key)}
           onCancel={() => setEditing(null)}
           onSave={(text) => save(kind, unit, text)}
-          onRegenerate={written ? () => void regenerate(kind, unit, { stored: stored.has(id) }) : undefined}
+          // hunt: without an AI provider, no AI buttons on the parts (the chat still says where to choose one).
+          onRegenerate={written && aiReady ? () => void regenerate(kind, unit, { stored: stored.has(id) }) : undefined}
           // The chat only edits parts the letter stores.
-          onAskAi={written && stored.has(id) ? () => askAbout(kind, unit) : undefined}
+          onAskAi={written && aiReady && stored.has(id) ? () => askAbout(kind, unit) : undefined}
           onLeaveOut={kind === DocumentKind.RESUME ? () => leaveOut(unit) : undefined}
         >
           {children}

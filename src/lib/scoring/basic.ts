@@ -13,7 +13,7 @@ import { EDUCATION_LEVELS, EXTRA_LEVELS, levelAnswer, WORK_LEVELS, type ScoringP
 // AI scorers stay the better judges. Pure, for the tests and the server.
 
 /** Kept with each score it gives, like an AI prompt's version. */
-export const BASIC_SCORER_VERSION = "hunt-basic@1";
+export const BASIC_SCORER_VERSION = "hunt-basic@2";
 
 /** Lines past this many aren't read as requirements; long postings repeat themselves. */
 const MAX_REQUIREMENTS = 15;
@@ -57,7 +57,22 @@ const MUST_CUE = /\b(must|required|mandatory|essential|minimum|at least|exige\w*
 /** Words that make it a nice-to-have, whatever else it says. */
 const NICE_CUE = /\b(nice to have|a plus|bonus|preferred|preferably|ideally|desirable|advantage\w*|atout|souhait\w*|apprecie\w*|un plus)\b/;
 /** Lines about what the employer gives, not what it asks. */
-const OFFER_CUE = /\b(we offer|benefits?|salary|vacation|holidays?|insurance|pension|bonus scheme|equal opportunit\w*|nous offrons|avantages)\b/;
+const OFFER_CUE =
+  /\b(we offer|we provide|we cover|we pay|we give|we ll give|you ll get|you will get|you get|we support|benefits?|perks?|salary|compensation|stipend|allowance|vacation|holidays?|paid time off|pto|leave|insurance|health ?care|wellness|pension|bonus scheme|equity|stock options?|coaching|mentorship|freedom to|opportunit(?:y|ies) to|chance to|budget for|learning budget|flexible (?:hours|working|schedule)|equal opportunit\w*|send (?:us )?(?:your|a) (?:updated |latest |recent )?(?:cv|resume|application|portfolio)|to apply|how to apply|apply (?:now|here|via|through|by|online|with)|applications? (?:close|deadline)|deadline|nous offrons|avantages)\b/;
+/** A heading the source wrapped in emphasis ("*Required Skills & Experience*"), or a short title-case line naming a section. */
+const EMPHASIS_HEADING = /^(?:\*[^*]+\*|_[^_]+_)$/;
+const SECTION_WORD = /\b(skills?|experience|requirements?|qualifications?|responsibilit\w*|duties|about|benefits?|profile|role|you|us|offer)\b/i;
+function isHeading(line: string): boolean {
+  if (EMPHASIS_HEADING.test(line.trim())) return true;
+  const words = line.trim().split(/\s+/);
+  return words.length >= 2 && words.length <= 6 && !/[,.;]/.test(line) && words.every((word) => /^[\p{Lu}&/(-]/u.test(word) || /^(?:and|of|the|to|for|a|we|you)$/.test(word)) && SECTION_WORD.test(line);
+}
+/** A line that says what the job does ("Help ensure systems stay up to date"), not what it asks: never a must-have. */
+const DUTY_START =
+  /^(help|ensure|build|develop|design|maintain|collaborate|work|work closely|work with|participate|support|write|implement|create|deliver|own|drive|contribute|assist|manage|lead|monitor|troubleshoot|document|review|deploy|integrate|improve|optimi[sz]e|partner|coordinate|research|analy[sz]e|prepare|provide|perform|take|keep|be responsible|you will|you ll)\b/;
+/** Soft skills code can't judge from a profile; they'd only ever count as missing. */
+const SOFT_SKILL =
+  /\b(communicat\w*|team ?player|teamwork|collaborat\w*|interpersonal|curious|curiosity|hungry|eager|passion\w*|motivated|self starter|proactive|attention to detail|detail oriented|problem solv\w*|critical think\w*|adaptab\w*|flexib\w*|ownership|organi[sz]ed|organi[sz]ational|time management|work ethic|positive attitude|growth mindset|willing\w* to learn|fast learner|quick learner|creative|creativity|empath\w*|integrity|reliab\w*|independen\w*|autonom\w*)\b/;
 const DEGREE_CUE = /\b(degree|bachelor\w*|masters?|msc|mba|phd|doctorate|diploma|university|graduate|licence|diplome\w*|bac \d)\b/;
 const HIGHER_DEGREE_CUE = /\b(masters?|msc|mba|phd|doctorate)\b/;
 const YEARS = /\b(\d{1,2})\s*\+?\s*(?:or more\s+)?(?:years?|yrs|ans)\b/;
@@ -176,11 +191,13 @@ type Term = ReturnType<typeof profileTerms>[number];
 /** One line as a requirement, judged; null when it isn't one. */
 function requirementOf(line: string, terms: readonly Term[], words: ReadonlySet<string>, years: number, data: ProfileData): RequirementAnswer | null {
   const text = padded(line);
-  if (OFFER_CUE.test(text)) return null;
+  if (OFFER_CUE.test(text) || isHeading(line)) return null;
   const skill = terms.find((term) => term.spellings.some((spelling) => mentions(text, spelling)));
   const cue = REQUIREMENT_CUE.test(text);
   if (!skill && !cue) return null;
-  const mustHave = MUST_CUE.test(text) && !NICE_CUE.test(text);
+  // Soft skills: neither covered nor missing, unless the line also names a hard skill.
+  if (!skill && SOFT_SKILL.test(text) && !YEARS.test(text) && !DEGREE_CUE.test(text)) return null;
+  const mustHave = MUST_CUE.test(text) && !NICE_CUE.test(text) && !DUTY_START.test(plainText(line));
   const of = (covered: boolean, evidence: string | null): RequirementAnswer => ({ text: line, mustHave, covered, evidence, ...(skill ? { skill: skill.name } : {}) });
   if (skill) return of(true, `Your profile lists “${skill.name}”.`);
   const lineWords = [...new Set(contentWords(line))];

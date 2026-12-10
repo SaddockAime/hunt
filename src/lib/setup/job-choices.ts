@@ -27,8 +27,8 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
     steps: [],
   },
   RELIEFWEB: {
-    about: "Jobs at NGOs, UN agencies and development organisations in every country, from ReliefWeb's public feeds. Strong in Rwanda and across Africa.",
-    cost: "Free. ReliefWeb only asks for an app name it has approved.",
+    about: "Jobs at NGOs, UN agencies and development organisations in every country, from ReliefWeb's official API. Strong in Rwanda and across Africa.",
+    cost: "Free, once ReliefWeb has approved an app name for you, which can take a few days. Until then it can't search.",
     steps: [
       {
         text: "Request an app name from ReliefWeb: say it's for your personal job search. Their reply gives you the approved name.",
@@ -43,7 +43,7 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
     steps: [],
   },
   ADZUNA: {
-    about: "Adzuna's own job index in 19 countries. It shares the start of each posting, and Dossier reads the rest from the posting's page.",
+    about: "Adzuna's own job index in 19 countries. It shares the start of each posting, and hunt reads the rest from the posting's page.",
     cost: "A free key, with no card. Your account shows how many searches it allows.",
     steps: [
       {
@@ -74,14 +74,36 @@ export const guideFor = (portal: Pick<PortalView, "id" | "description" | "tag">)
 /** Whether a portal needs a key of the user's own. */
 export const needsKey = (portal: Pick<PortalView, "fields">) => portal.fields.some((field) => field.type === "secret");
 
+/**
+ * hunt: the text fields a portal still needs filled in before it can
+ * search, such as ReliefWeb's approved app name; Adzuna's application ID
+ * goes with its key.
+ */
+export const missingFields = (portal: Pick<PortalView, "id" | "fields">) =>
+  portal.fields.filter((field): field is Extract<PortalView["fields"][number], { type: "text" }> => field.type === "text" && !field.value.trim() && !(portal.id === "ADZUNA" && field.name === "appId"));
+
+/** Whether a portal needs a key, or something else of the user's, before it can search. */
+export const needsSetup = (portal: Pick<PortalView, "id" | "fields">) => needsKey(portal) || missingFields(portal).length > 0;
+
+/** Its cost at a glance, as the guide's chip says it: "Free", "Needs a key", "Free · needs your app name". */
+export function costLabel(portal: Pick<PortalView, "id" | "fields">): string {
+  if (needsKey(portal)) return "Needs a key";
+  const [missing] = missingFields(portal);
+  return missing ? `Free · needs your ${missing.label.toLowerCase()}` : "Free";
+}
+
 /** The portals that list jobs where the user looks: in their country, or in every country for remote anywhere. */
 export function portalsFor<T extends { countries: readonly string[] | null }>(portals: readonly T[], where: string): T[] {
   return portals.filter((portal) => portal.countries === null || (where !== ANYWHERE && portal.countries.includes(where)));
 }
 
-/** Whether a portal starts ticked: free, with no note to accept, and for the kind of work asked. */
-export function startsTicked(portal: Pick<PortalView, "fields" | "consent" | "kinds">, kind: JobKind): boolean {
-  return !needsKey(portal) && portal.consent === null && portal.kinds.includes(kind);
+/**
+ * Whether a portal starts ticked: free with nothing to fill in, with no note
+ * to accept, and for the kind of work asked; for tech work, those for any
+ * kind of job too (hunt: the remote boards list tech jobs open to Rwanda).
+ */
+export function startsTicked(portal: Pick<PortalView, "id" | "fields" | "consent" | "kinds">, kind: JobKind): boolean {
+  return !needsSetup(portal) && portal.consent === null && (portal.kinds.includes(kind) || (kind === "tech" && portal.kinds.includes("any")));
 }
 
 export const JOB_SOURCES_HELP = `${WIKI}/Choosing-a-job-source`;

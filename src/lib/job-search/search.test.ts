@@ -160,7 +160,8 @@ describe("postings", () => {
     expect(postedAgo("2026-09-24T00:00:00Z", now)).toBe("1 week ago");
     expect(postedAgo("2026-09-10T00:00:00Z", now)).toBe("3 weeks ago");
     expect(postedAgo("2026-08-01T00:00:00Z", now)).toBe("1 Aug");
-    expect(postedAgo("2025-08-01T00:00:00Z", now)).toBe("1 Aug 2025");
+    // hunt: past four months, it may well be closed.
+    expect(postedAgo("2025-08-01T00:00:00Z", now)).toBe("1 Aug 2025, check it's still open");
   });
 
   it("reduces links to what identifies the page", () => {

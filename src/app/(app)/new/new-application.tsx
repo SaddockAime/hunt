@@ -76,6 +76,9 @@ type FromPosting = {
   startup?: { id: string; company: string };
   text: string;
   url: string;
+  /** hunt: who's hiring and for what, as the source said, for "Make it without AI" (the AI reads its own). */
+  company?: string;
+  role?: string;
   /** False when only the start of the posting came through. */
   complete: boolean;
 };
@@ -239,7 +242,14 @@ export function NewApplication({
   // application" would, at the paste step, to check before reading it.
   useEffect(() => {
     if (!fromPosting) return;
-    draftStore?.set({ ...initial, posting: fromPosting.text, postingUrl: fromPosting.url, postingId: fromPosting.id, startupId: fromPosting.startup?.id ?? null });
+    draftStore?.set({
+      ...initial,
+      posting: fromPosting.text,
+      postingUrl: fromPosting.url,
+      postingId: fromPosting.id,
+      startupId: fromPosting.startup?.id ?? null,
+      details: { ...initial.details, company: fromPosting.company ?? fromPosting.startup?.company ?? "", role: fromPosting.role ?? "" },
+    });
     toast(
       fromPosting.startup
         ? `Here's what Startups knows about ${fromPosting.startup.company}, without its addresses. Add the role you're after if it doesn't say, then read it.`
@@ -490,7 +500,7 @@ export function NewApplication({
               )}
               {writeInClaude && (
                 <span>
-                  Rather have Dossier write it?{" "}
+                  Rather have hunt write it?{" "}
                   <Link href="/settings?section=ai" className={link}>
                     Choose a model
                   </Link>

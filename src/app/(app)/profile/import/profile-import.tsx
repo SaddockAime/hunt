@@ -138,11 +138,13 @@ export function ProfileImport({
         {phase === "choose" && (
           <Card className="flex flex-col items-start gap-5">
             {!aiReady && (
-              <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
-                No AI provider is set up yet, so nothing can read the resume.{" "}
-                <Link href={inGuide ? "/welcome?step=ai" : "/settings?section=ai"} className="font-medium text-warning underline underline-offset-2">
-                  {inGuide ? "Choose one in the AI step" : "Choose one in Settings → AI provider"}
+              <p role="note" className="rounded-card border border-line bg-card px-4 py-3 text-meta text-muted">
+                No AI provider is set up, so hunt reads the resume by its headings and dates, on this computer. It reads a plain, one-column
+                resume best: check what it found before you add it. An AI reads designed resumes better;{" "}
+                <Link href={inGuide ? "/welcome?step=ai" : "/settings?section=ai"} className="font-medium text-ink underline underline-offset-2">
+                  {inGuide ? "choose one in the AI step" : "choose one in Settings → AI provider"}
                 </Link>
+                .
               </p>
             )}
             {aiReady && !providerOption(provider).local && (
@@ -163,7 +165,7 @@ export function ProfileImport({
                 className="text-sm file:mr-3 file:rounded-control file:border file:border-line-control file:bg-input file:px-3 file:py-2 file:text-sm file:text-ink hover:file:border-line-strong"
               />
             </div>
-            <Button aria-disabled={!aiReady || !file || uploading || undefined} onClick={() => void (aiReady && !uploading ? read() : undefined)}>
+            <Button aria-disabled={!file || uploading || undefined} onClick={() => void (!uploading ? read() : undefined)}>
               {uploading ? "Sending…" : "Read my resume →"}
             </Button>
           </Card>

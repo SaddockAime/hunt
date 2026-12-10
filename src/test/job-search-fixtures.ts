@@ -190,6 +190,8 @@ export const freehirePage = {
       company: "Northwind Studio",
       location: "Berlin",
       url: "javascript:alert(1)",
+      // FreeHire's own link, which redirects to the employer, when it has no other (hunt).
+      apply_url: "https://freehire.me/api/v1/go/ux-researcher-northwind?src=web",
       work_mode: "onsite",
       posted_at: "not a date",
       description: null,

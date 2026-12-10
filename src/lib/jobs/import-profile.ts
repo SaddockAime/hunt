@@ -4,9 +4,11 @@ import { z } from "zod";
 
 import { JobStatus } from "@/generated/prisma/enums";
 import { getAiProvider } from "@/lib/ai";
+import { isAiConfigured } from "@/lib/ai/config";
 import { loadTaskOptions } from "@/lib/ai/task-options";
 import { extractProfile } from "@/lib/ai/tasks";
 import { IMPORT_PROFILE_STEPS, importedProfileSchema } from "@/lib/profile-import";
+import { BASIC_IMPORT_VERSION, readResumeWithoutAi } from "@/lib/profile-import-basic";
 import { prisma } from "@/lib/prisma";
 import { MAX_RESUME_CHARACTERS } from "@/lib/resume-text";
 
@@ -23,6 +25,11 @@ export const importProfileJob = defineJob({
   result: z.object({ profile: importedProfileSchema, readWith: z.string() }),
   async run({ resume }, { step, signal }) {
     await step(IMPORT_PROFILE_STEPS[0]);
+    // hunt (#25): without an AI provider, read by rules on this computer; the preview is where it's checked.
+    if (!(await isAiConfigured())) {
+      await step(IMPORT_PROFILE_STEPS[1]);
+      return { profile: readResumeWithoutAi(resume), readWith: BASIC_IMPORT_VERSION };
+    }
     const [provider, options] = await Promise.all([getAiProvider(), loadTaskOptions()]);
     await step(IMPORT_PROFILE_STEPS[1]);
     const { data, promptVersion } = await extractProfile(provider, { resume }, { ...options, signal });

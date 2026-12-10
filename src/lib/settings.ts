@@ -234,8 +234,12 @@ const settingsSchema = z.object({
   agentEnabled: flag(false),
   /** The hour of the day it runs, in the user's time zone. */
   agentHour: z.coerce.number().int().min(0).max(23).catch(7),
-  /** The 0–100 minimum from before coverage (E32-2); it gives agentCovers until that's set. */
-  agentMinScore: z.coerce.number().int().min(0).max(100).catch(70),
+  /**
+   * The 0–100 minimum from before coverage (E32-2); it gives agentCovers until that's set.
+   * hunt: 50 ("at least half"), not 70: the free basic match can't judge soft skills or
+   * read between the lines, so two thirds dropped real fits in testing.
+   */
+  agentMinScore: z.coerce.number().int().min(0).max(100).catch(50),
   /** How much of a posting's requirements the profile must cover for the queue (E32-2); null follows agentMinScore. */
   agentCovers: z.enum(COVERS).nullable().catch(null),
   /** The most postings a run scores, and the most drafts it prepares on its own. */

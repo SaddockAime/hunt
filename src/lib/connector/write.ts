@@ -216,8 +216,8 @@ export async function reviseWrittenApplication(
   if (!application) return { error: "That application no longer exists." };
   if (application.status !== ApplicationStatus.DRAFT) return { error: "Only a Draft can be changed: this application was sent, and keeps what it was sent with." };
   const has = (kind: DocumentKind) => application.documents.some((document) => document.kind === kind);
-  if (revision.resume && !has(DocumentKind.RESUME)) return { error: "This application has no tailored resume. The user can write one from the application in Dossier." };
-  if (revision.letter && !has(DocumentKind.COVER_LETTER)) return { error: "This application has no cover letter. The user can write one from the application in Dossier." };
+  if (revision.resume && !has(DocumentKind.RESUME)) return { error: "This application has no tailored resume. The user can write one from the application in hunt." };
+  if (revision.letter && !has(DocumentKind.COVER_LETTER)) return { error: "This application has no cover letter. The user can write one from the application in hunt." };
 
   // The application's own profile (E24), with its own sections when it has them, or its base resume's (#297).
   const [fullProfile, settings, own, facts] = await Promise.all([

@@ -2,7 +2,7 @@
   "format": 1,
   "id": "WEWORKREMOTELY",
   "name": "We Work Remotely",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Remote jobs from We Work Remotely's public feed, read whole once an hour and matched to your search on your computer.",
   "tag": "Remote · free, no key",
   "termsUrl": "https://weworkremotely.com/terms-of-service",
@@ -36,7 +36,9 @@
       },
       "title": {
         "path": "title",
-        "clean": "html"
+        "clean": "html",
+        "after": ": ",
+        "squash": true
       },
       "company": {
         "path": "title",

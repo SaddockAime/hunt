@@ -62,7 +62,8 @@ export function fitWords({ hit, total, mustMissing }: Coverage): string {
   if (total === 0) return "No requirements to check";
   const share = hit / total;
   if (share >= 0.7 && mustMissing === 0) return "Strong fit";
-  if (share >= 0.5) return "Good fit";
+  // hunt: two must-haves missing is never a good fit, however much else is covered.
+  if (share >= 0.5 && mustMissing < 2) return "Good fit";
   if (share >= 0.3) return "Partial fit";
   return "Long shot";
 }

@@ -6,7 +6,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { AgentCandidateStatus, ApplicationOrigin, ApplicationStatus, ChatRole, CustomSectionCountsAs, CustomSectionFormat, DateStyle, Density, DocumentKind, FunnelStage, HeaderStyle, HeadingStyle, LanguageLevel, NotificationChannelType, PhotoPosition, PhotoShape, SentVia, SidebarStyle, StartupStatus, ThemeAlign, ThemeFont, ThemeLayout, Tone, VersionCause } from "@/generated/prisma/enums";
 import { SCORER_KEY_SETTINGS } from "@/lib/scoring/scorers";
 import { decryptApiKey } from "@/lib/ai/api-key";
-import { agentSearchInputSchema, MAX_AGENT_SEARCHES } from "@/lib/agent/search";
+import { agentSearchInputSchema, countInWords, MAX_AGENT_SEARCHES } from "@/lib/agent/search";
 import { sourceIdSchema } from "@/lib/job-search/search";
 import { savedPortalKeys } from "@/lib/job-search/config";
 import { decryptSecret, JOB_SOURCE_KEY } from "@/lib/secrets";
@@ -505,7 +505,7 @@ export const exportSchema = z.object({
   postingFinds: z.array(z.object({ id: text, postingId: text, searchId: text, portal: sourceIdSchema, foundAt: date })).default([]),
   /** The job agent's candidates (E16); absent in older files. */
   agentCandidates: z.array(agentCandidate).default([]),
-  agentSearches: z.array(agentSearch).max(MAX_AGENT_SEARCHES, "Keep at most three Agent searches.").default([]),
+  agentSearches: z.array(agentSearch).max(MAX_AGENT_SEARCHES, `Keep at most ${countInWords(MAX_AGENT_SEARCHES)} Agent searches.`).default([]),
   agentCandidateSearches: z.array(agentCandidateSearch).default([]),
   /** Startups (#222), and hashes of the ones removed for good; absent in older files. */
   startups: z.array(startup).default([]),
