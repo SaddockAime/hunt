@@ -1,18 +1,16 @@
 name: CI
 
 on:
-  # Only release branches (release/1.12.0): when one is pushed, and on each push
-  # after that. Other branches, pull requests and main aren't checked.
+  # Every push to main, every pull request, and by hand from the Actions tab.
   push:
-    branches: ["release/**"]
-  # The public repository's image.yml (publish/overlay) runs these checks on
-  # each publish to its main before building the image.
-  workflow_call:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to the same release branch stops the run it replaces.
+# A newer push to the same branch stops the run it replaces.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

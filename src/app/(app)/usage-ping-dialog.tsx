@@ -5,11 +5,12 @@ import { useRef, useState } from "react";
 
 import { toast } from "@/components/toast";
 import { buttonClassName } from "@/components/ui/button";
+import { REPOSITORY_URL } from "@/lib/releases";
 
 import { chooseUsagePing } from "./actions";
 
 /** PRIVACY.md's section on the usage ping, for the rest of what the question says. */
-export const USAGE_PING_PRIVACY_URL = "https://github.com/AienTech/dossier/blob/main/PRIVACY.md#usage-ping";
+export const USAGE_PING_PRIVACY_URL = `${REPOSITORY_URL}/blob/main/PRIVACY.md#usage-ping`;
 
 const LINK = "font-medium text-ink underline underline-offset-2";
 

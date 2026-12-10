@@ -3,22 +3,13 @@
   "tags": [
     "-lintignore"
   ],
-  "ignore": [
-    "design/**"
-  ],
   "workspaces": {
     ".": {
       "entry": [
         "prisma/seed.ts",
         "prisma7.config.ts",
         "docker/studio-proxy.mjs",
-        "playwright.readme.config.ts",
-        "e2e/setup.ts",
-        "e2e/readme-{images,video}.ts",
-        "site/main.js",
-        "site/style.css",
-        "telemetry/src/server.ts",
-        "telemetry/vitest.config.mts"
+        "e2e/setup.ts"
       ],
       "ignoreDependencies": [
         "@prisma/client"

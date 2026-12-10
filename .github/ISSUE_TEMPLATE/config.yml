@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Help installing Dossier
-    url: https://github.com/AienTech/dossier/wiki
-    about: Step-by-step guides for Docker, Docker Compose, Node.js, an Ubuntu server, CapRover, Coolify and Dokploy.
+  - name: Help running hunt
+    url: https://github.com/SaddockAime/hunt#run-it-with-one-command
+    about: Running hunt with ./hunt.sh or Docker Compose, and opening it in your browser.
   - name: Troubleshooting
-    url: https://github.com/AienTech/dossier/wiki/Troubleshooting
+    url: https://github.com/SaddockAime/hunt#troubleshooting
     about: What to do about the problems people run into most.
   - name: Report a security problem
-    url: https://github.com/AienTech/dossier/security/advisories/new
+    url: https://github.com/SaddockAime/hunt/security/advisories/new
     about: Report it privately, never in a public issue. SECURITY.md says how.

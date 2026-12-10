@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Dossier doesn't work the way it should.
+description: Something in hunt doesn't work the way it should.
 labels: ["bug"]
 body:
   - type: markdown
@@ -7,9 +7,9 @@ body:
       value: |
         Thanks for taking the time to report this. Before you do:
 
-        - Look in [Troubleshooting](https://github.com/AienTech/dossier/wiki/Troubleshooting): the fix may already be there.
-        - Search the [open and closed issues](https://github.com/AienTech/dossier/issues?q=is%3Aissue), in case someone has reported it.
-        - Found a security problem? Don't report it here: [report it privately](https://github.com/AienTech/dossier/security/advisories/new) instead.
+        - Look in [Troubleshooting](https://github.com/SaddockAime/hunt#troubleshooting): the fix may already be there.
+        - Search the [open and closed issues](https://github.com/SaddockAime/hunt/issues?q=is%3Aissue), in case someone has reported it.
+        - Found a security problem? Don't report it here: [report it privately](https://github.com/SaddockAime/hunt/security/advisories/new) instead.
 
         Everything you write here is public. Leave out passwords, API keys, values from your `.env`, and anything from your profile or applications you'd rather keep to yourself.
 
@@ -17,7 +17,7 @@ body:
     id: what-happened
     attributes:
       label: What happened?
-      description: What you did, and what Dossier did. Copy any error message word for word.
+      description: What you did, and what hunt did. Copy any error message word for word.
       placeholder: When I press Download PDF on an application, the page says …
     validations:
       required: true
@@ -43,7 +43,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Dossier version
+      label: hunt version
       description: Settings → About shows it.
       placeholder: "1.7.0"
     validations:
@@ -52,14 +52,11 @@ body:
   - type: dropdown
     id: install
     attributes:
-      label: How do you run Dossier?
+      label: How do you run hunt?
       options:
-        - Docker Compose, as in the README
-        - docker run
-        - Node.js, built from source
-        - CapRover
-        - Coolify
-        - Dokploy
+        - ./hunt.sh
+        - Docker Compose by hand, as in the README
+        - The development stack (docker compose up)
         - Another way (say which under Anything else)
     validations:
       required: true
@@ -70,11 +67,13 @@ body:
       label: AI provider
       description: Only if the problem has to do with something the AI does, such as reading a posting or writing a draft.
       options:
+        - No AI
         - Local model (Ollama or llama.cpp)
         - LM Studio
         - OpenAI-compatible
         - Anthropic
         - Mistral
+        - Google Gemini, Groq or OpenRouter (say which under Anything else)
 
   - type: input
     id: model
@@ -99,14 +98,14 @@ body:
     id: logs
     attributes:
       label: Server log
-      description: The lines from around the time it happened. With Docker Compose, `docker compose logs app --tail 100` shows the last 100; on CapRover, Coolify or Dokploy, the app's logs. Check them for anything private first.
+      description: The lines from around the time it happened. `./hunt.sh logs` shows them (Ctrl+C to stop). Check them for anything private first.
       render: text
 
   - type: textarea
     id: more
     attributes:
       label: Anything else
-      description: Screenshots, your reverse proxy, or anything else that might help. You can paste or drag images in here.
+      description: Screenshots, or anything else that might help. You can paste or drag images in here.
 
   - type: checkboxes
     id: checks

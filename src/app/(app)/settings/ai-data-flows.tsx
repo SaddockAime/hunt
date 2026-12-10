@@ -6,9 +6,10 @@ import type { AiProvider } from "@/generated/prisma/enums";
 import { providerOption } from "@/lib/ai/provider-options";
 import { cn } from "@/lib/cn";
 import { isPrivateAddress } from "@/lib/private-host";
+import { REPOSITORY_URL } from "@/lib/releases";
 
 /** PRIVACY.md, which says all of this at length. */
-const PRIVACY_URL = "https://github.com/AienTech/dossier/blob/main/PRIVACY.md";
+const PRIVACY_URL = `${REPOSITORY_URL}/blob/main/PRIVACY.md`;
 
 type AiChoice = { provider: AiProvider; baseUrl: string };
 

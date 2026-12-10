@@ -1,6 +1,6 @@
-# Developing Dossier
+# Developing hunt
 
-Next.js 16 (App Router) + Prisma 7 + PostgreSQL 18, run with Docker Compose and Yarn 4. Nothing runs on the host: every command goes through the containers. For installing and running Dossier, see the [README](README.md); for how it's secured, [SECURITY.md](SECURITY.md).
+Next.js 16 (App Router) + Prisma 7 + PostgreSQL 18, run with Docker Compose and Yarn 4. Nothing runs on the host: every command goes through the containers. For installing and running hunt, see the [README](README.md); for how it's secured, [SECURITY.md](SECURITY.md).
 
 ## Getting started
 
@@ -317,7 +317,7 @@ The backend is the project's own service and isn't published with the app. `src/
 A production server asks `https://api.dossier.aien.me/v1`. A development server only asks while `DOSSIER_API_URL` is set, and then on every page, so a change shows without the wait: the first reload asks, and the next one shows it. To try it against a local copy of the backend, set that variable, for example in an untracked `compose.override.yml`. The variable isn't in `.env.example` or `compose.production.yml`, because nobody running the image needs it. `e2e/announcements.spec.ts` points it at the fake job sources.
 ## The desktop app
 
-`desktop/` is the app for Linux and Windows, built with Electron. One download, two modes, chosen on first launch: **On my server** opens the user's own Dossier in a window, and **On this computer** runs Dossier itself. There's no auto-update: people download each new version from the release page.
+`desktop/` is the app for Linux and Windows, built with Electron. One download, two modes, chosen on first launch: **On my server** opens the user's own hunt in a window, and **On this computer** runs hunt itself. There's no auto-update: people download each new version from the release page.
 
 It has its own `package.json` and `yarn.lock`, so the image doesn't carry Electron.
 
@@ -328,6 +328,31 @@ On this computer runs the same standalone server as the image, on a plain Node b
 Migrations run without Prisma's tools (`server-tools/migrate.mjs`) and **not in a transaction**, because SQLite ignores the files' `PRAGMA foreign_keys=OFF` inside one, and rebuilding a table would then delete the rows that point at it. It copies the database first, and refuses a database from a newer version.
 
 A view showing a server has no preload and is treated as any web page: other sites and mail go to the system browser (`window-rules.ts`), and the page may ask for nothing but writing to the clipboard, for the app's Copy buttons. Only the app's own start screen and bar get the small APIs in `preload.ts` and `bar-preload.ts`.
+
+### Building and releasing it
+
+`.github/workflows/desktop.yml` builds the Linux (AppImage, .deb) and Windows (installer) downloads when a version tag is pushed, and publishes them as that tag's GitHub release, which is also what hunt's update check reads. To release:
+
+```bash
+# set the same version in package.json and desktop/package.json, commit, then:
+git tag -a v1.16.0 -m "What's new in 1.16.0"
+git push origin v1.16.0
+```
+
+To build the Linux app on your own computer (Node 24 and Yarn 4 on the host):
+
+```bash
+yarn install --immutable && yarn generate && yarn build
+node_modules/.bin/esbuild prisma/seed.ts --bundle --platform=node --format=esm --target=node24 \
+  --external:pg-native --external:better-sqlite3 --outfile=.next/desktop-seed.mjs \
+  --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);'
+rm -f .next/standalone/.env*   # Next.js copies .env files in; never ship them
+cd desktop && yarn install --immutable && yarn build
+yarn prepare-server --platform linux
+yarn electron-builder --linux AppImage
+```
+
+The AppImage lands in `desktop/release/`.
 
 ## Tests and checks
 
@@ -347,7 +372,7 @@ Put tests next to the code they cover. `*.test.ts` files run in Node (server cod
 They refuse to run against a database whose name doesn't end in `_test`, so your development data is never touched.
 With an SQLite `DATABASE_URL`, they run against the file next to it with `_test` added to its name (`file:/app/data/dev_test.db`).
 
-GitHub Actions (`.github/workflows/ci.yml`) runs lint, type-check and tests with coverage, with a Postgres service for the database tests (then runs those again on SQLite), on release branches (`release/1.12.0`), when one is pushed and on each push after that, and shows the coverage in the job summary. A newer push to the same branch cancels the run it replaces. Nothing else runs them: pull requests aren't checked, so run the checks yourself before you open one. The public repository has no release branches: `image.yml` runs the same jobs there after each merge or publish to `main`, before it builds the image. The coverage thresholds in `vitest.config.mts` ratchet: they sit a few points below the coverage when they were set, and CI fails if coverage drops below them. Raise them when you add tests.
+GitHub Actions (`.github/workflows/ci.yml`) runs lint, type-check and tests with coverage, with a Postgres service for the database tests (then runs those again on SQLite), on every push to `main` and on every pull request, and shows the coverage in the job summary. A newer push to the same branch cancels the run it replaces. The coverage thresholds in `vitest.config.mts` ratchet: they sit a few points below the coverage when they were set, and CI fails if coverage drops below them. Raise them when you add tests.
 
 ### End-to-end tests
 
@@ -364,17 +389,10 @@ The run starts its own server on port 3100 with a separate `dossier_e2e` databas
 The `Dockerfile`'s last stage is the production image (the `dev` stage is what Compose runs here). It holds the standalone Next.js server, Playwright's Chromium for PDFs, and Prisma's CLI for migrations, runs as `node`, and starts with `docker/start.sh`: `prisma migrate deploy`, the seed (compiled with esbuild at build time), then the server. To build and try it next to the development stack:
 
 ```bash
-docker build -t dossier:local .
-DOSSIER_IMAGE=dossier:local DOSSIER_PORT=3300 docker compose -f compose.production.yml -p dossier-local up -d
+HUNT_NO_BROWSER=1 ./hunt.sh   # builds hunt:local and runs it as the Compose project "hunt"
 ```
 
-In the public repository, `image.yml` pushes an image for every commit on `main` to `ghcr.io/<owner>/<repository>:<sha>` (lower case), once the checks and the end-to-end tests pass. A version tag (`v1.0.0`) then tags that commit's image with the version and `latest`.
-
-## The website
-
-`site/` is the project's website, plain HTML, CSS and a little JavaScript. `site/build.sh` puts it together in `_site/` with the README's screenshots (`.github/images/`), the app's icons and three of its fonts, so there's one copy of each. To look at it, serve `_site/` with any static server, for example `docker run --rm -p 8080:80 -v "$PWD/_site:/usr/share/nginx/html:ro" nginx:alpine`, then open http://localhost:8080. The public repository's Pages workflow publishes it when any of those change on `main`, and once a day. When the README's screenshots change, the site's change with them.
-
-The number above the hero's buttons is the Docker image's download count. GitHub's API has no download counts for `ghcr.io`, so `build.sh` reads it from the package page (the `title` of the number under "Total downloads") and writes it into `_site/index.html`, rounded down. The daily run keeps it current. If the page can't be read (you're offline, or GitHub changed its markup), the build prints a warning and keeps the floor written in `site/index.html`. Raise that floor now and then, and update the `sed` in `build.sh` if the warning keeps coming.
+hunt publishes no image: `./hunt.sh` builds it from this folder as `hunt:local`.
 
 ## Reset
 

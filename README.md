@@ -5,7 +5,7 @@
 <h1 align="center">hunt</h1>
 
 <p align="center">
-  Your job search, on your own computer: find jobs in Rwanda, across Africa and anywhere remote, get a tailored CV and cover letter for each one, and track every application. AI does the legwork; you press Submit.
+  Your job search, on your own computer: find jobs in Rwanda, across Africa and anywhere remote, get a tailored CV and cover letter for each one, and track every application. Free without any AI, sharper with one. You always press Submit yourself.
 </p>
 
 <p align="center">
@@ -13,9 +13,27 @@
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs">
 </p>
 
-## Quick start
+## What hunt does
 
-You need [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on macOS and Windows, Docker Engine on Linux) and about 2 GB of free memory. On Windows, run the commands in WSL or Git Bash.
+- **One profile, every CV:** write it once, or import an existing resume (PDF, Word or Markdown), and print a clean base resume in one of twelve themes.
+- **Find jobs:** ReliefWeb (NGO, UN and development jobs in every country), We Work Remotely, company boards (Greenhouse, Lever, Ashby) and remote feeds from the portal catalog, plus JSearch and Adzuna if you add their free keys. The same job from several sources shows once.
+- **A job agent that never applies:** up to five saved searches, run once a day. It scores what's new against your profile and keeps the best for you to review: Apply, Later or Skip, by keyboard if you like.
+- **A tailored CV and cover letter for each job,** using only facts from your profile. What the posting asks for and you don't have is shown as a gap, never made up. Documents can be in English, French, Swahili, Kinyarwanda and more.
+- **Ready to send:** the employer's page, both PDFs, and your details a click away to copy into their form. Then **Mark as sent**. hunt never sends anything for you.
+- **Track everything:** a board from draft to offer, and a dashboard with your week-by-week progress and what's worth a look next.
+- **Free without AI, or with any key:** without AI, hunt gives a basic match score worked out on your computer, and letters from a template you write once. Paste a key from Anthropic, OpenAI, OpenRouter, Groq or Google Gemini (several have free plans), or run a local model, for tailored drafts and sharper scores.
+- **Your data stays with you:** in a database on your own computer, with nightly backups. No usage ping, no account, no cloud.
+
+Optional extras, in Settings: Gmail and Google Calendar, notifications, and using hunt from Claude through its MCP connector.
+
+## What you need
+
+- [Docker](https://docs.docker.com/get-docker/): Docker Desktop on macOS and Windows, or Docker Engine with the Compose plugin on Linux.
+- `git` and `curl`.
+- About 2 GB of free memory, and a few GB of disk for the build.
+- On Windows, run the commands in WSL or Git Bash.
+
+## Run it with one command
 
 ```bash
 git clone https://github.com/SaddockAime/hunt.git
@@ -23,17 +41,122 @@ cd hunt
 ./hunt.sh
 ```
 
-That's all. `hunt.sh` makes hunt's settings and secrets, picks a free port, builds and starts hunt, and opens it in your browser, where you choose your password. The first start takes a few minutes; after that, seconds. Then the setup guide walks you through picking an AI model and your job sources.
+`./hunt.sh` does everything:
+
+1. It checks that Docker is installed and running.
+2. It makes your settings file, `.env.hunt`, with fresh secrets, your time zone, and the first free port from 3000 to 3100.
+3. It builds hunt and starts it. The first build takes a few minutes; after that hunt starts in seconds.
+4. It opens your browser on a one-time link to choose your password.
+
+Then the setup guide walks you through choosing an AI (or **Continue without AI**), your profile and your job sources.
 
 | Command | What it does |
 |---|---|
-| `./hunt.sh` | Starts hunt (and sets it up the first time) |
-| `./hunt.sh stop` | Stops it; your data is kept |
+| `./hunt.sh` | Starts hunt, and sets it up the first time |
+| `./hunt.sh stop` | Stops it. Your data is kept |
 | `./hunt.sh update` | Gets the latest hunt and restarts it |
-| `./hunt.sh logs` | Shows what hunt is doing |
+| `./hunt.sh logs` | Shows what hunt is doing (Ctrl+C to stop watching) |
 | `./hunt.sh reset-password` | Lets you choose a new password |
+| `./hunt.sh help` | Lists these commands |
 
-hunt only listens on your own computer (`localhost`). Your settings are in `.env.hunt` (keep it private); your data is in Docker volumes, with nightly backups.
+## Open it in your browser
+
+hunt is a website that runs on your own computer. Once it's running, open it in any browser at:
+
+```
+http://localhost:3000
+```
+
+Use the port `./hunt.sh` printed if it isn't 3000. It's the `HUNT_PORT` line in `.env.hunt`. Bookmark it; hunt keeps running in the background until you stop it or restart your computer, and `./hunt.sh` starts it again.
+
+- **The first time,** choose your password on the link `./hunt.sh` printed: `http://localhost:<port>/first-run?token=…`. It works once. After that, sign in at `http://localhost:<port>`.
+- **If no browser opens** (on a server, in WSL without a desktop, or with `HUNT_NO_BROWSER=1 ./hunt.sh`), copy the printed link into your browser yourself.
+- **Another port:** change `HUNT_PORT` in `.env.hunt`, then run `./hunt.sh` again.
+- **Only you can reach it:** hunt listens on `localhost` only, so other computers on your network can't open it.
+
+## Get the most out of hunt
+
+The setup guide asks for the essentials. These are the settings that make the biggest difference afterwards, roughly in order:
+
+1. **Profile: the levels you're applying for, and where you want to work.** Scoring and the job agent wait until the levels are set. Where you want to work (on-site, hybrid or remote, how far from your city, and whether you'd move) decides which jobs count as a fit.
+2. **Settings → AI provider** (optional). Without AI, you get the basic match score and letters from your template. With AI, you get tailored CVs and letters and sharper scores. Google Gemini, Groq and OpenRouter have free plans; the setup guide says what each may do with your data. A local model (see below) keeps everything on your computer.
+3. **Settings → Documents:** write your **cover letter template** once. It's what applications without AI use. Choose the default tone, and the language for documents (the posting's own, by default).
+4. **Settings → Job search:** turn on your sources and add their free keys:
+   - **ReliefWeb:** NGO, UN and development jobs, strong in Rwanda and across Africa. Free, but it needs an app name that ReliefWeb approves, which can take a few days. Request it early.
+   - **We Work Remotely** and **FreeHire:** free, with no key.
+   - **Adzuna:** a free developer key, with no card.
+   - **JSearch** (LinkedIn, Indeed and more): a free plan from OpenWeb Ninja, with a small number of searches each month.
+   - **Browse portals:** company boards (Greenhouse, Lever, Ashby) and remote job feeds from the catalog.
+5. **Settings → Scoring:** the basic scorer is free and runs on your computer. Your AI, OpenRouter, OpenAI Decisions or Jev score more sharply.
+6. **Settings → Job agent:** off until you turn it on.
+   - Save up to five searches, such as the kinds of role you want, remote work, and your city.
+   - Choose the hour it runs (07:00 by default) and the lowest score worth showing you (half, by default).
+   - It scores up to 15 new postings a run. It can also prepare up to 3 drafts for the best ones (off by default).
+   - It never applies: you review its finds on the Agent screen.
+7. **Settings → Notifications:** have the agent's finds come to you, by email (your mail provider's SMTP), on your phone through [ntfy](https://ntfy.sh), or to a webhook.
+8. **Settings → Google** (optional): connect Gmail and Calendar with your own Google OAuth client. You can then send applications from your own address, see employers' replies next to each application, and keep interviews in step with your calendar.
+9. **Settings → Data and backups:** export everything now and then, and keep the file somewhere safe.
+
+## Desktop app (Linux and Windows)
+
+hunt also comes as a desktop app, for people who'd rather not use Docker. Download it from the [latest release](https://github.com/SaddockAime/hunt/releases/latest): the `.AppImage` or `.deb` for Linux, or the `.exe` installer for Windows. When it starts, it asks where to keep your data:
+
+- **On this computer:** the app runs hunt itself, with your data in a single file in the app's folder. There's nothing else to install, and no password: the app signs itself in.
+- **On my server:** the app opens a hunt you already run, such as one started with `./hunt.sh` (`http://localhost:3000`), in its own window.
+
+There's no macOS build yet, and no automatic update: Help → Download the latest version takes you to the newest release.
+
+## Run it by hand with Docker Compose
+
+If you'd rather not use `./hunt.sh`, these are the same steps it takes. In the `hunt` folder:
+
+**1. Make the settings file** `.env.hunt`:
+
+```bash
+cat > .env.hunt <<EOF
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+DOSSIER_SECRET=$(openssl rand -hex 32)
+HUNT_PORT=3000
+TZ=Africa/Kigali
+EOF
+chmod 600 .env.hunt
+```
+
+Set `TZ` to your own time zone; nightly backups run at 03:00 in it.
+
+**2. Build and start it:**
+
+```bash
+docker compose --env-file .env.hunt -f compose.production.yml up -d --build
+```
+
+**3. Find the link to choose your password,** then open it in your browser:
+
+```bash
+docker compose --env-file .env.hunt -f compose.production.yml logs app | grep first-run
+```
+
+The other commands:
+
+```bash
+docker compose --env-file .env.hunt -f compose.production.yml stop      # stop, keeping your data
+docker compose --env-file .env.hunt -f compose.production.yml start     # start again
+docker compose --env-file .env.hunt -f compose.production.yml logs -f app
+```
+
+## Using a local AI model
+
+To keep everything on your own computer, run a model locally:
+
+- **Ollama, inside hunt:** add `COMPOSE_PROFILES=ai` to `.env.hunt` and run `./hunt.sh` again. Pull a model with `docker compose --env-file .env.hunt -f compose.production.yml exec ollama ollama pull qwen2.5:7b`, then choose **Local model** in Settings → AI provider, with the address `http://ollama:11434`.
+- **Ollama or LM Studio already on your computer:** in Settings → AI provider, choose **Local model** with `http://host.docker.internal:11434` (Ollama), or **LM Studio** with `http://host.docker.internal:1234`.
+
+## Your data and backups
+
+- Everything is kept in Docker volumes (`hunt_pgdata` and `hunt_data`), not in this folder. `./hunt.sh stop` and `./hunt.sh update` keep it.
+- hunt makes a full backup every night at 03:00 and keeps 14 days of them. Settings → Your data exports everything as one file, and imports it again.
+- **Keep `.env.hunt` private and safe.** It holds hunt's secrets. Changing `DOSSIER_SECRET` signs you out and makes saved API keys unreadable.
+- To remove hunt and **all its data:** `docker compose --env-file .env.hunt -f compose.production.yml down -v`.
 
 ## Updating
 
@@ -41,166 +164,39 @@ hunt only listens on your own computer (`localhost`). Your settings are in `.env
 ./hunt.sh update
 ```
 
-It pulls the latest code with git and rebuilds hunt; your data stays.
+It pulls the latest code with git and rebuilds hunt. Your data stays. Settings → About tells you when a new version is out.
 
-## What hunt adds
+## Troubleshooting
 
-hunt is built on [Dossier](https://github.com/AienTech/dossier) (AGPL-3.0), and adds:
+- **"Docker isn't running":** start Docker Desktop, or run `sudo systemctl start docker` on Linux. On Linux, also [add yourself to the `docker` group](https://docs.docker.com/engine/install/linux-postinstall/), then log out and in again.
+- **"Port … is in use":** another program has hunt's port. Set `HUNT_PORT` in `.env.hunt` to a free one, and run `./hunt.sh` again.
+- **"hunt didn't start within 4 minutes":** `./hunt.sh logs` shows why. A first build on a slow connection can take longer; run `./hunt.sh` again.
+- **The page doesn't load:** check that hunt is running (`docker ps` shows `hunt-app-1`) and that you're using the port from `.env.hunt`.
+- **Forgot your password:** `./hunt.sh reset-password`, then choose a new one on the link it opens.
+- **"Couldn't update":** you changed files in this folder. Commit or stash them (`git stash`), then `./hunt.sh update` again.
 
-- **Job sources for Rwanda, Africa and remote work:** ReliefWeb (NGO, UN and development jobs in every country) and We Work Remotely, next to Dossier's own sources and its catalog (Greenhouse, Lever, Ashby, Himalayas, Remotive and more).
-- **Documents in Swahili and Kinyarwanda**, with their own headings, dates and language levels.
-- **Free without any AI:** a basic match score worked out on your own computer from the words a posting and your profile share, and applications made from your base resume and a cover letter template you write once. Add an AI later for tailored drafts and sharper scores.
-- **Paste any API key:** the setup guide recognises Anthropic, OpenAI, OpenRouter, Groq and Google Gemini keys, and offers free plans with a clear warning about what they may do with your data.
-- **Quick review** on the Agent screen: Best finds one at a time, with Apply, Later and Skip, by keyboard (A, L, S, O to open the posting, Esc to stop).
-- **Ready to send** on every draft: the employer's page, both PDFs, and your details a click to copy into their form, then Mark as sent. hunt never sends anything for you.
-- **One-command setup** (`hunt.sh`) and a **password chosen in the browser**, no terminal hashing.
-- **No phoning home:** no usage ping and no announcements from Dossier's servers. The update check asks this repository's GitHub releases.
+## On a server
 
-**Forking hunt?** Point [`src/lib/releases.ts`](src/lib/releases.ts) at your repository. That's where the update check and the sidebar's links come from.
-
-## Built on Dossier
-
-The rest of this page is Dossier's own documentation, which applies to hunt too. Where it says `docker compose` with Dossier's image, use `./hunt.sh` instead.
-
-Dossier keeps your career history in one profile and turns it into a clean resume. For every job you apply to, it reads the posting, shows how you match, and drafts a tailored resume and cover letter that only use facts from your profile. You refine them in a chat, download them as PDFs and track each application from draft to offer.
-
-It's for one person on a small server: one password, your data in your own PostgreSQL database (or a single SQLite file), and an AI model of your choice. That can be a local model through Ollama or LM Studio, so your profile and documents stay on your own hardware, or a hosted one (any OpenAI-compatible API, Anthropic or Mistral), which then receives what it writes from. [Privacy](https://github.com/AienTech/dossier/wiki/Privacy) says what goes where.
-
-**Get started:** [run it on your computer](#run-it-on-your-computer) in a few minutes, or [self-host it](#self-hosting) on a server. The [installation guide](https://github.com/AienTech/dossier/wiki) covers every way: Docker with or without Compose, Node.js, a plain Ubuntu server, CapRover, Coolify and Dokploy.
-
-**Or download the desktop app** for Windows or Linux from the [latest release](https://github.com/AienTech/dossier/releases/latest). It runs Dossier on your computer with nothing else to install, or opens a Dossier you host. See [Desktop app](https://github.com/AienTech/dossier/wiki/Desktop-app).
-
-## Demo
-
-![Dossier in use: the dashboard, dragging a card on the board, a new application from a pasted posting, refining the tailored resume in the chat, the cover letter, and switching resume themes](.github/images/demo.gif)
-
-<sub>Recorded with the demo data (Jane Doe is made up) and a stand-in AI server that answers at once, played at 1.2× speed. With a real model, reading a posting and writing the documents takes from a few seconds to a few minutes.</sub>
-
-## Features
-
-- **Profile:** basics, skills and languages, experience and volunteering, projects, education, certifications, publications and references, in the order you choose, with a strength meter that counts only what a profile needs. Projects (side, open-source, course or thesis work) show what you can do where your job titles don't yet. Certifications keep who issued them, their dates, credential ID and a link to verify them. Publications are cited in your own style, with bold and italics, and go on resumes word for word. Start it from an existing resume (PDF, Word or Markdown) if you like.
-- **Base resume:** twelve themes and a theme builder, previewed live and printed to PDF on the server. Duplicate themes, or share them as files.
-- **Positions:** search postings near your city, or anywhere you choose, on every portal you switch on at once: JSearch (LinkedIn, Indeed and more), Adzuna, FreeHire (company career pages) and the Bundesagentur für Arbeit. Every posting lands once, even when several portals list it; save the good ones, dismiss the rest, score any of them against your profile, and start an application from a posting with one click. What you leave untouched moves to an Archive.
-- **Startups:** startups that are hiring, from YC startups' job posts and Hacker News' monthly “Who is hiring?” thread, kept to the ones that hire where you live or remotely from your country and ranked against your profile, with the address each one publishes for applications. Dossier reads their sites politely and follows their robots.txt. Start an application to one with a click; you decide whom to write to.
-- **Job agent (optional):** save up to three named searches and run the enabled ones once a day, in order. It skips what you've seen, scores the new postings against your profile and keeps the best on the Agent screen, with its reasons and the searches that found them. The searches share one schedule, score/draft limits and a budget of three first-page source requests per rolling 24 hours (failed attempts count; the whole batch waits until it fits). It can prepare tailored drafts too, which wait for your review. It never sends or applies.
-- **New application:** paste a posting; Dossier pulls out the details and requirements, matches them against your profile, and writes a tailored resume and cover letter in the tone you pick.
-- **Never invents experience:** drafts only use facts from your profile. What the posting asks for and your profile doesn't have is shown as a gap, not made up.
-- **Refine:** ask for changes in a chat, edit or regenerate any part (every part of the cover letter too: sender, date, recipient, greeting and sign-off, written in the letter's language), undo AI changes or go back to any earlier version, keep private notes.
-- **Send:** an email to go with each application, to whoever the posting says to send it to, ready to copy or open in your mail app, with the resume and cover letter PDFs to attach. Edit, rewrite or refine it like the documents.
-- **MCP connector (optional):** use Dossier from Claude, on claude.ai, in the Desktop and mobile apps or in Claude's command-line app, on your own Claude plan, or from another MCP app such as n8n. Claude can search for jobs, score them against your profile, read your profile and applications, and save the resume and cover letter it writes as a Draft, checked like Dossier's own. It never sends or deletes anything. Without an AI model of Dossier's own, **Write it with Claude** hands a posting to a new Claude chat. Turn it on in Settings → MCP connector (see [Connecting Claude](https://github.com/AienTech/dossier/wiki/Connecting-Claude)).
-- **Gmail and Calendar (optional):** connect your Google account to send an application from your own address with its PDFs attached, see employers' replies next to each application, have the AI read what they ask and draft your answer from your profile, offer interview times you're free, and see your month and the week ahead on the dashboard, with interviews kept in step with Google Calendar both ways. Nothing is sent without your confirmation. Set it up by entering your Google OAuth client in Settings → Google, or with `DOSSIER_GOOGLE_CLIENT_ID` and `DOSSIER_GOOGLE_CLIENT_SECRET` (see [Connecting Gmail and Calendar](https://github.com/AienTech/dossier/wiki/Connecting-Gmail-and-Calendar)).
-- **Track:** a board and a table of every application, and a dashboard with your funnel (last 30 days, 90 days or all time), a week-by-week chart, what's worth a look next, upcoming interviews included, and a calendar.
-- **Your data:** export and import everything as one file, nightly backups, and Delete everything.
-
-## Screenshots
-
-![The dashboard: your funnel, a week-by-week chart and what's worth a look next](.github/images/dashboard.png)
-
-<table>
-  <tr>
-    <td width="50%"><img src=".github/images/application.png" alt="An application with its tailored resume and the chat that refines it"><br>An application: the tailored resume, and a chat to refine it</td>
-    <td width="50%"><img src=".github/images/new-application.png" alt="A new application, showing how the profile matches the posting's requirements"><br>A new application: how you match the posting</td>
-  </tr>
-  <tr>
-    <td><img src=".github/images/applications.png" alt="The applications board, with columns from draft to offer"><br>Every application on a board, from draft to offer</td>
-    <td><img src=".github/images/find-jobs.png" alt="Find jobs: postings near the profile's city, with one open"><br>Find jobs and start an application from a posting</td>
-  </tr>
-  <tr>
-    <td><img src=".github/images/resume.png" alt="The base resume next to its themes"><br>The base resume, with twelve themes and a theme builder</td>
-    <td><img src=".github/images/profile.png" alt="The profile editor, with its sections and strength meter"><br>One profile that every resume and letter comes from</td>
-  </tr>
-  <tr>
-    <td><img src=".github/images/inbox.png" alt="The inbox: employers' replies from Gmail, what each one asks, and mail to link to an application"><br>Replies from Gmail, read by the AI, with answers it drafts</td>
-    <td><img src=".github/images/calendar.png" alt="The dashboard on a wide window, with the calendar beside the cards: the month, and the week ahead with an interview among the Google Calendar's events"><br>Your interviews and Google Calendar on the dashboard, kept in step</td>
-  </tr>
-</table>
-
-<sub>The screenshots show the demo data: Jane Doe is made up.</sub>
-
-## Run it on your computer
-
-All you need is [Docker Desktop](https://docs.docker.com/desktop/) on macOS or Windows, or Docker Engine with its Compose plugin on Linux, and about 2 GB of free memory. Run the commands in a terminal: macOS's Terminal, Linux, or WSL on Windows.
-
-**1. Fetch the Compose file** into a folder of its own, and make the secrets Dossier needs:
-
-```bash
-mkdir ~/dossier && cd ~/dossier
-curl -fsSL -o compose.yml https://raw.githubusercontent.com/AienTech/dossier/main/compose.production.yml
-echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
-echo "DOSSIER_SECRET=$(openssl rand -base64 32)" >> .env
-```
-
-**2. Choose your password.** This asks for it twice and prints a hash of it, one line that starts with `argon2id:`:
-
-```bash
-docker run --rm -it ghcr.io/aientech/dossier hash-password
-```
-
-Add that line to `.env` as `DOSSIER_PASSWORD=argon2id:…`, with any text editor. Dossier only keeps the hash, never the password.
-
-**3. Start it:**
-
-```bash
-docker compose up -d
-```
-
-The first start downloads the image (about 1.7 GB) and sets up the database. Open [http://localhost:3000](http://localhost:3000), sign in with your password, and pick an AI model in **Settings → AI provider** (see [Choosing an AI provider](https://github.com/AienTech/dossier/wiki/Choosing-an-AI-provider)).
-
-`docker compose stop` stops it and `docker compose start` starts it again, with your data kept.
-
-**Without a database server:** Dossier can keep its data in an SQLite file instead, in one container. Put `DATABASE_URL=file:/data/dossier.db` in `.env` and run the image on its own, with a volume for `/data`:
-
-```bash
-docker run -d --name dossier --env-file .env -v dossier-data:/data -p 127.0.0.1:3000:3000 ghcr.io/aientech/dossier
-```
-
-Without that volume, the next upgrade deletes the data, and the container warns about it when it starts. To back up the file, stop the container and copy `dossier.db` out of the volume. PostgreSQL stays the better choice on a shared server; to move between the two, export your data in Settings → Your data and import it on the other. It's only reachable from your own computer. The [installation guide's Docker Compose page](https://github.com/AienTech/dossier/wiki/Run-locally-with-Docker-Compose) has more: another port, your time zone, upgrades and removing it.
-
-## Self-hosting
-
-To put Dossier on a server, on your own domain with HTTPS, follow the [installation guide](https://github.com/AienTech/dossier/wiki#self-host-on-a-server): a plain Ubuntu server with Docker Compose and Caddy (or Node.js, without Docker), CapRover, Coolify or Dokploy. Give the server at least 2 vCPUs and 2 GB of memory (see [Performance and sizing](#performance-and-sizing)).
-
-## Documentation
-
-The [wiki](https://github.com/AienTech/dossier/wiki) has what comes after installing:
-
-- [Choosing an AI provider](https://github.com/AienTech/dossier/wiki/Choosing-an-AI-provider): a hosted model, or a local one with Ollama or LM Studio.
-- [Choosing a job source](https://github.com/AienTech/dossier/wiki/Choosing-a-job-source): JSearch, Adzuna or FreeHire (and an unofficial one for Germany), and the job agent.
-- [Connecting Gmail and Calendar](https://github.com/AienTech/dossier/wiki/Connecting-Gmail-and-Calendar): your own Google OAuth client, step by step.
-- [Connecting Claude](https://github.com/AienTech/dossier/wiki/Connecting-Claude): the MCP connector, in Claude's apps and on the command line.
-- [Backups and restore](https://github.com/AienTech/dossier/wiki/Backups-and-restore): exports, nightly backups and database dumps.
-- <a name="upgrading"></a>[Upgrading](https://github.com/AienTech/dossier/wiki/Upgrading) to a new version.
-- [Troubleshooting](https://github.com/AienTech/dossier/wiki/Troubleshooting): what the common errors mean, and what to do about them.
-- [Privacy](https://github.com/AienTech/dossier/wiki/Privacy): what stays on your server and what leaves it. [PRIVACY.md](PRIVACY.md) has the details.
-- [Environment variables](https://github.com/AienTech/dossier/wiki/Environment-variables): every setting the server reads.
-
-## Community
-
-Join [Dossier on Discord](https://discord.gg/4pfxADVSf9), where people looking for work help each other get hired: job markets country by country, honest resume feedback, interview practice, and help setting Dossier up. Bugs still go to [GitHub issues](https://github.com/AienTech/dossier/issues/new/choose), so they don't get lost.
+`./hunt.sh` works on a server too. Start it with `HUNT_NO_BROWSER=1 ./hunt.sh`; it still listens on `localhost` only. To reach it from elsewhere, put a reverse proxy with HTTPS in front (Caddy, nginx or Traefik), and set `DOSSIER_PUBLIC_URL` in `.env.hunt` to its address. See [SECURITY.md](SECURITY.md).
 
 ## Known limitations
 
-- **Desktop only:** made for a laptop or desktop browser, not for phones.
-- **Single user:** one password and one profile; there are no accounts.
-- **English interface:** the app itself is in English. Documents can be written in other languages; in the 21 built-in ones, their headings, dates and language levels are in that language too, and in one added with **Other language…** those stay in English.
-- **One instance:** run a single copy of the app per database. The nightly backups, the AI job queue and the PDF browser live inside the app's process.
+- Made for a laptop or desktop browser, not for phones.
+- One user: one password, no accounts.
+- Run one copy of hunt per database.
 
-## Performance and sizing
+## Privacy and security
 
-Measured on 28 September 2026 with the production build in a container limited to 2 vCPUs and 1 GB:
-
-- **PDFs:** the base resume renders in about 0.25 s, or 1 s when Chromium has to start first (it closes after five idle minutes). Two render at a time and the rest queue: six requested at once are done in 1.4 s. Dossier used at most about 520 MB, Chromium included, so give the container at least 768 MB.
-- **Screens:** with ten times the demo data (90 applications), the dashboard and the applications list answer in 20–90 ms, and every query takes under a millisecond. With 900 applications they take up to about 0.2 s, mostly rendering; the tables are indexed for the queries they get.
-- **Interactions** (changing a status, moving a card, switching tabs, opening an editor, typing, picking a theme) respond within 32 ms, and within about 100 ms on a CPU four times slower.
-
-## Security
-
-What protects your data, how to run Dossier safely and how to report a problem: see [SECURITY.md](SECURITY.md).
+hunt sends nothing about you anywhere on its own. What leaves your computer goes to the AI and job sources you choose. The update check asks this repository's GitHub releases, and you can turn it off. [PRIVACY.md](PRIVACY.md) has every detail. [SECURITY.md](SECURITY.md) covers how your data is protected and how to report a problem privately.
 
 ## Development
 
-Working on Dossier itself: see [DEVELOPMENT.md](DEVELOPMENT.md).
+To work on hunt itself, see [DEVELOPMENT.md](DEVELOPMENT.md). The development stack (`docker compose up`, the `hunt-dev` project on port 3000) runs side by side with the one `./hunt.sh` starts.
 
-## License
+**Forking hunt?** Point [`src/lib/releases.ts`](src/lib/releases.ts) at your repository. That's where the update check and the sidebar's links come from.
 
-Dossier is free software under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and share it; if you run a changed version for others over a network, you must offer them its source code.
+## License and credits
+
+hunt is free software under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and share it; if you run a changed version for others over a network, you must offer them its source code.
+
+hunt is built on [Dossier](https://github.com/AienTech/dossier) by the Dossier contributors, under the same license. That's why some settings are still named `DOSSIER_…`. Code ported from other projects is credited in [NOTICE](NOTICE).
