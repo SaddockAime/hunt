@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 
-import { formatShortDate } from "@/lib/dates";
 import type { WeekActivity } from "@/lib/dashboard";
 
 // The weekly activity chart (E9-8): applications started and sent per week.
@@ -81,7 +80,7 @@ export function ActivityChart({ weeks }: { weeks: WeekActivity[] }) {
                           index < 2 ? "left-0" : index > weeks.length - 3 ? "right-0" : "left-1/2 -translate-x-1/2"
                         }`}
                       >
-                        <span className="block text-muted">Week of {formatShortDate(week.start)}</span>
+                        <span className="block text-muted">Week of {week.label}</span>
                         <span className="block">
                           <strong className="font-medium text-ink">{week.created}</strong> started ·{" "}
                           <strong className="font-medium text-ink">{week.sent}</strong> sent
@@ -94,7 +93,7 @@ export function ActivityChart({ weeks }: { weeks: WeekActivity[] }) {
               <div className="flex text-label text-muted">
                 {weeks.map((week, index) => (
                   <span key={week.start.toISOString()} className="flex-1 overflow-visible whitespace-nowrap">
-                    {index % every === 0 ? formatShortDate(week.start) : ""}
+                    {index % every === 0 ? week.label : ""}
                   </span>
                 ))}
               </div>
@@ -122,7 +121,7 @@ export function ActivityChart({ weeks }: { weeks: WeekActivity[] }) {
                 {weeks.map((week) => (
                   <tr key={week.start.toISOString()} className="border-t border-line">
                     <th scope="row" className="py-1 font-normal">
-                      {formatShortDate(week.start)}
+                      {week.label}
                     </th>
                     <td className="py-1 text-right text-ink">{week.created}</td>
                     <td className="py-1 text-right text-ink">{week.sent}</td>

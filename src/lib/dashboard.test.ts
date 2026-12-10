@@ -127,16 +127,26 @@ describe("weekly activity (E9-8)", () => {
       now,
       { period: "30d" },
     ).weeks;
-    expect(weeks.map((week) => week.start.toDateString())).toEqual([
-      "Mon Aug 24 2026",
-      "Mon Aug 31 2026",
-      "Mon Sep 07 2026",
-      "Mon Sep 14 2026",
-      "Mon Sep 21 2026",
-      "Mon Sep 28 2026",
+    expect(weeks.map((week) => [week.start.toISOString().slice(0, 10), week.label])).toEqual([
+      ["2026-08-24", "24 Aug"],
+      ["2026-08-31", "31 Aug"],
+      ["2026-09-07", "7 Sep"],
+      ["2026-09-14", "14 Sep"],
+      ["2026-09-21", "21 Sep"],
+      ["2026-09-28", "28 Sep"],
     ]);
     expect(weeks.at(-2)).toMatchObject({ created: 2, sent: 1 });
     expect(weeks.at(-1)).toMatchObject({ created: 1, sent: 1 });
+  });
+
+  it("counts weeks in the user's time zone, and labels them on the server so every browser shows the same (hunt)", () => {
+    // Sunday 27 September 2026, 23:30 in UTC, is already Monday 28 in Kigali.
+    const late = new Date(Date.UTC(2026, 8, 27, 23, 30));
+    const kigali = dashboardFigures([app("k", { createdAt: late, sentAt: null })], new Date(Date.UTC(2026, 8, 28, 12)), { period: "30d", timeZone: "Africa/Kigali" }).weeks;
+    expect(kigali.at(-1)).toMatchObject({ label: "28 Sep", created: 1 });
+    const utc = dashboardFigures([app("k", { createdAt: late, sentAt: null })], new Date(Date.UTC(2026, 8, 28, 12)), { period: "30d", timeZone: "UTC" }).weeks;
+    expect(utc.at(-2)).toMatchObject({ label: "21 Sep", created: 1 });
+    expect(utc.at(-1)).toMatchObject({ label: "28 Sep", created: 0 });
   });
 
   it("starts at the first application for all time, and shows at most a year", () => {

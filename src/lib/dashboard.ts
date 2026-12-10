@@ -1,6 +1,7 @@
 import { ApplicationStatus, FunnelStage } from "@/generated/prisma/enums";
 import { applicationFlag, daysQuiet, flagInLine } from "@/lib/application-flag";
-import { daysBetween, formatDay } from "@/lib/dates";
+import { dayOf } from "@/lib/calendar-view";
+import { daysBetween, formatDay, formatShortCalendarDate } from "@/lib/dates";
 import { FUNNEL_STAGES, STATUSES } from "@/lib/status";
 
 // Every dashboard figure (E9-6, PRD §6.7 and §8), worked out on the server
@@ -69,8 +70,14 @@ export type NeedsYouItem = {
 
 /** One week of the activity chart (E9-8): applications started and sent in it. */
 export type WeekActivity = {
-  /** The Monday the week starts on, in the server's time zone. */
+  /** The Monday the week starts on, in the user's time zone, as a calendar date (UTC midnight). */
   start: Date;
+  /**
+   * That Monday as the chart says it, "8 Dec" (or "29 Dec 2025" in another
+   * year), made on the server: the browser shows it as given, so a browser
+   * in another time zone can't render a different day (hunt: React #418).
+   */
+  label: string;
   created: number;
   sent: number;
 };
@@ -183,32 +190,39 @@ export function dashboardFigures(
       sent: all.filter((application) => rank(application.furthestStage) >= rank(FunnelStage.SENT)).length,
       heardBack: all.filter((application) => rank(application.furthestStage) >= rank(FunnelStage.SCREENING)).length,
     },
-    weeks: weeklyActivity(applications, now, since),
+    weeks: weeklyActivity(applications, now, since, timeZone),
   };
 }
 
-/** The Monday of a date's week, at midnight in the server's time zone. */
-function weekStart(date: Date): Date {
-  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  return start;
+/** The calendar day a moment falls on in `timeZone` (the server's when not given), as UTC midnight in milliseconds. */
+function dayIn(moment: Date, timeZone: string | undefined): number {
+  return Date.parse(`${dayOf(moment, timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)}T00:00:00Z`);
 }
+
+/** The Monday of a calendar day's week, as UTC midnight in milliseconds. */
+const mondayOf = (day: number) => day - ((new Date(day).getUTCDay() + 6) % 7) * DAY_MS;
 
 /**
  * The period's applications (the same ones the funnel counts) by the week
  * they were created and the week they were sent, from the week the period
  * starts (or the first application's, for all time) to this one, at most a
- * year.
+ * year. Weeks run Monday to Sunday in the user's time zone.
  */
-function weeklyActivity(applications: readonly DashboardApplication[], now: Date, since: number | null): WeekActivity[] {
+function weeklyActivity(applications: readonly DashboardApplication[], now: Date, since: number | null, timeZone?: string): WeekActivity[] {
   if (applications.length === 0) return [];
   const first = since ?? Math.min(...applications.map((application) => application.createdAt.getTime()));
+  const today = dayIn(now, timeZone);
+  // Mid-year, so the year compared with is this one in every time zone.
+  const thisYear = new Date(Date.UTC(new Date(today).getUTCFullYear(), 6, 1));
   const weeks: WeekActivity[] = [];
-  for (let start = weekStart(new Date(first)); start <= now; start = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7)) {
-    weeks.push({ start, created: 0, sent: 0 });
+  for (let start = mondayOf(dayIn(new Date(first), timeZone)); start <= today; start += 7 * DAY_MS) {
+    weeks.push({ start: new Date(start), label: formatShortCalendarDate(new Date(start), thisYear), created: 0, sent: 0 });
   }
   const recent = weeks.slice(-MAX_WEEKS);
-  const indexOf = (date: Date) => recent.findIndex((week, index) => date >= week.start && (index === recent.length - 1 || date < recent[index + 1].start));
+  const indexOf = (date: Date) => {
+    const day = dayIn(date, timeZone);
+    return recent.findIndex((week, index) => day >= week.start.getTime() && (index === recent.length - 1 || day < recent[index + 1].start.getTime()));
+  };
   for (const application of applications) {
     const created = indexOf(application.createdAt);
     if (created >= 0) recent[created].created += 1;

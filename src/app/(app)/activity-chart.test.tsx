@@ -6,7 +6,7 @@ import type { WeekActivity } from "@/lib/dashboard";
 
 import { ActivityChart } from "./activity-chart";
 
-const week = (day: number, created: number, sent: number): WeekActivity => ({ start: new Date(2026, 8, day), created, sent });
+const week = (day: number, created: number, sent: number): WeekActivity => ({ start: new Date(Date.UTC(2026, 8, day)), label: `${day} Sep`, created, sent });
 const weeks = [week(7, 2, 0), week(14, 1, 2), week(21, 3, 1), week(28, 1, 0)];
 
 describe("the weekly activity chart (E9-8)", () => {
