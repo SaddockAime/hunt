@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type ReactNode } from "react";
 
+import { EmployerCheck } from "@/components/employer-check";
 import { FilterChip, FilterChips, listingList, listingPreview, ListingRow, listingScreen, listingSplit, ListingTabs, PreviewBody, PreviewCard, PreviewFacts, PreviewHeader, PreviewReasons, RowTag, SourceBar } from "@/components/listing";
 import { PageHeader } from "@/components/page-header";
+import { SafetyNotice, SafetyTag } from "@/components/safety-notice";
 import { ScoreRing } from "@/components/score-ring";
 import { linksAttribution, SourceAttribution } from "@/components/source-attribution";
 import { toast, toastResult } from "@/components/toast";
@@ -16,12 +18,16 @@ import { useJob } from "@/hooks/use-job";
 import { AGENT_MAX_SOURCE_REQUESTS_PER_DAY } from "@/lib/agent/limits";
 import type { AgentCandidateView, AgentView } from "@/lib/agent/view";
 import { coversLine, fitWords, withoutPoints } from "@/lib/posting-coverage";
+import { neverShowCompany } from "@/lib/safety/actions";
 
 import { approveAgentDraft, dismissAgentCandidate, prepareAgentDraft, restoreAgentCandidate, runAgentNow } from "./actions";
 import { QuickReview } from "./quick-review";
 import { AGENT_TABS, type AgentTab } from "./tabs";
 
 type ScanResult = { message: string };
+
+/** hunt: the employer check found something to look at first: its site doesn't answer, or its web address is brand new. */
+const employerWarns = (candidate: AgentCandidateView) => Boolean(candidate.employer?.flags.some((flag) => flag.level !== "good"));
 
 /** The tabs (E32-5, PL3): drafts waiting, what it scored that passes the cut-off, and what it left out, with why. */
 const TAB_LABELS: Record<AgentTab, string> = { drafts: "Drafts to review", finds: "Best finds", skipped: "Skipped" };
@@ -44,6 +50,8 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
   const [runJobId, setRunJobId] = useState(view.runJobId);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<AgentCandidateView | null>(null);
+  // hunt: the find whose company "Never show this company" is asking about.
+  const [blocking, setBlocking] = useState<AgentCandidateView | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Quick review (hunt, C7): the Best finds shown when it started.
@@ -93,6 +101,12 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
         },
       });
       router.refresh();
+    });
+
+  /** hunt: never show this company. Its finds without a draft leave the lists with it. */
+  const block = (candidate: AgentCandidateView) =>
+    startTransition(async () => {
+      if (toastResult(await neverShowCompany({ name: candidate.company })).ok) router.refresh();
     });
 
   const prepare = (candidate: AgentCandidateView) =>
@@ -261,7 +275,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
                         )
                       }
                       title={candidate.title}
-                      tag={tab === "drafts" ? <RowTag tone="success">Draft</RowTag> : undefined}
+                      tag={tab === "drafts" ? <RowTag tone="success">Draft</RowTag> : candidate.safety.verdict !== "clear" ? <SafetyTag verdict={candidate.safety.verdict} /> : employerWarns(candidate) ? <SafetyTag verdict="check" /> : undefined}
                       sub={[candidate.company, candidate.facts].filter(Boolean).join(" · ")}
                       meta={
                         tab === "skipped"
@@ -287,6 +301,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
             onPrepare={() => prepare(selected)}
             onApprove={() => approve(selected)}
             onDismiss={() => (tab === "drafts" ? setConfirming(selected) : dismiss(selected))}
+            onBlock={() => setBlocking(selected)}
           />
         )}
       </div>
@@ -315,6 +330,17 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
           setConfirming(null);
         }}
       />
+      <ConfirmDialog
+        open={blocking !== null}
+        onOpenChange={(open) => !open && setBlocking(null)}
+        title={`Never show ${blocking?.company ?? "this company"}?`}
+        description="Its postings are dismissed, and what later searches and the job agent find from it stays out. Drafts and applications you've made aren't touched. You can unblock it in Settings → Job search."
+        confirmLabel="Never show it"
+        onConfirm={() => {
+          if (blocking) block(blocking);
+          setBlocking(null);
+        }}
+      />
     </div>
   );
 }
@@ -328,6 +354,7 @@ function AgentPreview({
   onPrepare,
   onApprove,
   onDismiss,
+  onBlock,
 }: {
   candidate: AgentCandidateView;
   tab: AgentTab;
@@ -336,6 +363,8 @@ function AgentPreview({
   onPrepare: () => void;
   onApprove: () => void;
   onDismiss: () => void;
+  /** hunt: "Never show this company". */
+  onBlock: () => void;
 }) {
   const headingId = useId();
   const reasons = [...candidate.reasons.map((text) => ({ text: withoutPoints(text), good: true })), ...candidate.redFlags.map((text) => ({ text: withoutPoints(text), good: false }))];
@@ -377,9 +406,16 @@ function AgentPreview({
           </>
         }
         quiet={
-          <Button variant="text" size="sm" onClick={onDismiss}>
-            {tab === "drafts" ? "Dismiss with its draft" : "Dismiss"}
-          </Button>
+          <>
+            {tab !== "drafts" && candidate.company && (
+              <Button variant="text" size="sm" onClick={onBlock}>
+                Never show this company
+              </Button>
+            )}
+            <Button variant="text" size="sm" onClick={onDismiss}>
+              {tab === "drafts" ? "Dismiss with its draft" : "Dismiss"}
+            </Button>
+          </>
         }
       />
       {candidate.error && (
@@ -387,6 +423,8 @@ function AgentPreview({
           The last try at a draft didn&apos;t work: {candidate.error}
         </p>
       )}
+      <SafetyNotice check={candidate.safety} />
+      <EmployerCheck company={candidate.company} url={candidate.url} description={candidate.description} initial={candidate.employer} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <PreviewCard label="How it fits">
           <div className="flex items-center gap-3.5">

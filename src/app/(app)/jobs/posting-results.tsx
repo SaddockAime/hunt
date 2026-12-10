@@ -3,9 +3,11 @@
 import { shortPlace, whereLine } from "@/lib/job-search/where";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
+import { EmployerCheck } from "@/components/employer-check";
 import { FitDetails } from "@/components/fit-details";
+import { SafetyNotice, SafetyTag } from "@/components/safety-notice";
 import { ScoreMenu } from "@/components/score-menu";
 import { listingList, listingPreview, ListingRow, listingSplit, PreviewBody, PreviewCard, PreviewFacts, PreviewHeader, RowTag } from "@/components/listing";
 import { ScoreRing } from "@/components/score-ring";
@@ -18,8 +20,10 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useJob } from "@/hooks/use-job";
 import { openPendingTab, sendPendingTab } from "@/lib/claude-tab";
 import { cn } from "@/lib/cn";
-import { isBoardLink } from "@/lib/dedupe";
+import { companyKey, isBoardLink } from "@/lib/dedupe";
 import type { JobView } from "@/lib/jobs/runner";
+import { neverShowCompany } from "@/lib/safety/actions";
+import { checkPosting, type SafetyVerdict } from "@/lib/safety/rules";
 import { postedAgo, postingKey, type FoundPosting, type LibraryFilters, type PostingState, type ProfileFit, type ShownPosting } from "@/lib/job-search/search";
 import { portalNames, postingPage, sourceInfo } from "@/lib/job-search/sources";
 
@@ -117,6 +121,8 @@ export function PostingResults(props: PostingResultsProps) {
   // Postings selected in the Archive, by postingKey, and whether "Remove all" is asking.
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [confirmingRemoveAll, setConfirmingRemoveAll] = useState(false);
+  // hunt: the posting whose company "Never show this company" is asking about.
+  const [blocking, setBlocking] = useState<ShownPosting | null>(null);
   // Postings being scored (#208), with the step under way, by postingKey.
   const [scoring, setScoring] = useState<Record<string, { jobId: string; step: string | null }>>({});
 
@@ -179,6 +185,17 @@ export function PostingResults(props: PostingResultsProps) {
         },
       },
     });
+  };
+
+  /** hunt: never show this company. Its postings here are dismissed with it; applications stay. */
+  const block = async (posting: ShownPosting) => {
+    const result = toastResult(await neverShowCompany({ name: posting.company }));
+    if (!result.ok) return;
+    const key = companyKey(posting.company);
+    const gone = (entry: ShownPosting) => companyKey(entry.company) === key && entry.state.applicationId === null;
+    const next = visible.find((entry) => !gone(entry));
+    setPostings((list) => list.map((entry) => (gone(entry) ? { ...entry, state: { ...entry.state, dismissed: true, saved: false, new: false, archived: false } } : entry)));
+    if (next && show !== "dismissed") setSelectedKey(postingKey(next));
   };
 
   const score = async (posting: ShownPosting, profiles?: string) => {
@@ -354,6 +371,7 @@ export function PostingResults(props: PostingResultsProps) {
           onSave={() => void save(selected)}
           onUnsave={() => void unsave(selected)}
           onDismiss={() => void dismiss(selected)}
+          onBlock={() => setBlocking(selected)}
           onRestore={() => void restore(selected, false)}
           scoring={scoring[postingKey(selected)] ?? null}
           onScore={(profiles) => void score(selected, profiles)}
@@ -368,6 +386,14 @@ export function PostingResults(props: PostingResultsProps) {
           {!selected.state.dismissed && selected.state.agent && <AgentDraft agent={selected.state.agent} />}
         </PostingDetail>
       )}
+      <ConfirmDialog
+        open={blocking !== null}
+        onOpenChange={(open) => !open && setBlocking(null)}
+        title={`Never show ${blocking?.company ?? "this company"}?`}
+        description="Its postings are dismissed, and what later searches and the job agent find from it stays out. Applications you've made aren't touched. You can unblock it in Settings → Job search."
+        confirmLabel="Never show it"
+        onConfirm={() => blocking && void block(blocking)}
+      />
     </div>
   );
 }
@@ -435,6 +461,9 @@ function PostingList({
     onSelect(target.dataset.posting!);
   };
 
+  // hunt: the safety check's verdict for each row, from the text the list has.
+  const verdicts = useMemo(() => new Map(postings.map((posting) => [postingKey(posting), checkPosting(posting).verdict])), [postings]);
+
   return (
     <ul aria-label="Postings" className="flex flex-col border-t border-line" onKeyDown={move}>
       {postings.map((posting) => {
@@ -468,7 +497,7 @@ function PostingList({
                 )
               }
               title={title}
-              tag={<StateBadges state={posting.state} now={now} />}
+              tag={<StateBadges state={posting.state} now={now} verdict={verdicts.get(key) ?? "clear"} />}
               sub={[posting.company, whereLine(posting, home)].filter(Boolean).join(" · ")}
               meta={[
                 postedAgo(posting.postedAt, now),
@@ -494,7 +523,7 @@ function PostingList({
   );
 }
 
-function StateBadges({ state, now }: { state: PostingState; now: Date }) {
+function StateBadges({ state, now, verdict }: { state: PostingState; now: Date; verdict: SafetyVerdict }) {
   const badges = [
     // In the Archive, nothing is new; one a search found again there is "Still listed" (E22-7).
     state.archived ? state.stillListedAt && `Still listed · ${postedAgo(state.stillListedAt, now)}` : state.new && "New",
@@ -502,9 +531,10 @@ function StateBadges({ state, now }: { state: PostingState; now: Date }) {
     state.saved && "Saved",
     state.dismissed && "Dismissed",
   ].filter(Boolean) as string[];
-  if (badges.length === 0) return null;
+  if (badges.length === 0 && verdict === "clear") return null;
   return (
     <span className="flex shrink-0 gap-1">
+      <SafetyTag verdict={verdict} />
       {badges.map((badge) => (
         <RowTag key={badge}>{badge}</RowTag>
       ))}
@@ -523,6 +553,7 @@ function PostingDetail({
   onSave,
   onUnsave,
   onDismiss,
+  onBlock,
   onRestore,
   scoring,
   onScore,
@@ -539,6 +570,8 @@ function PostingDetail({
   onSave: () => void;
   onUnsave: () => void;
   onDismiss: () => void;
+  /** hunt: "Never show this company". */
+  onBlock: () => void;
   onRestore: () => void;
   /** While it's being scored (#208): the step under way. */
   scoring: { step: string | null } | null;
@@ -573,6 +606,9 @@ function PostingDetail({
   }, [initial]);
 
   const { state } = posting;
+  // hunt: checked again on the whole text, once it's here.
+  const whole = text.status === "loading" ? initial.description : text.text;
+  const safety = useMemo(() => checkPosting({ ...initial, description: whole, complete: text.status === "ready" }), [initial, whole, text.status]);
   const ago = postedAgo(posting.postedAt, now);
   const link = bestLink(posting);
   const portals = portalNames(state.foundOn.length > 0 ? state.foundOn.map((entry) => entry.portal) : [posting.source]);
@@ -656,13 +692,23 @@ function PostingDetail({
             </Button>
           ) : (
             !state.dismissed && (
-              <Button variant="text" size="sm" onClick={onDismiss}>
-                Dismiss
-              </Button>
+              <>
+                {posting.company && !state.applicationId && (
+                  <Button variant="text" size="sm" onClick={onBlock}>
+                    Never show this company
+                  </Button>
+                )}
+                <Button variant="text" size="sm" onClick={onDismiss}>
+                  Dismiss
+                </Button>
+              </>
             )
           )
         }
       />
+
+      <SafetyNotice check={safety} />
+      {!state.archived && !state.dismissed && <EmployerCheck company={posting.company} url={link ?? ""} description={whole} />}
 
       {state.applicationId && (
         <p role="note" className="rounded-card bg-track px-4 py-3 text-meta">

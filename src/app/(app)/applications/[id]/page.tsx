@@ -29,6 +29,7 @@ import { profileUpdate } from "@/lib/profile-update";
 import { refineSuggestions } from "@/lib/refine-suggestions";
 import { resumeContent, sectionsWithContent } from "@/lib/resume-content";
 import { sectionName } from "@/lib/resume-sections";
+import { loadEmployerCheck } from "@/lib/safety/employer";
 import { loadThemes } from "@/lib/theme-data";
 import { userTimeZone } from "@/lib/time-zone";
 
@@ -235,6 +236,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       letterDate={letterDate}
       initialTab={tabFrom(tab)}
       aiReady={aiReady}
+      employerCheck={await loadEmployerCheck(company)}
       rewriting={rewriting}
       messages={messages}
       history={history}

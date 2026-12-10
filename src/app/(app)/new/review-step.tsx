@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { FitDetails } from "@/components/fit-details";
+import { EmployerCheck } from "@/components/employer-check";
+import { SafetyNotice } from "@/components/safety-notice";
 import { ScoreRing } from "@/components/score-ring";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { Tone } from "@/generated/prisma/enums";
+import { checkPosting } from "@/lib/safety/rules";
 import { coverageBand, matchScore, type Match, type MatchResult, type Requirement } from "@/lib/application-data";
 import { applicationFlag } from "@/lib/application-flag";
 import { cn } from "@/lib/cn";
@@ -128,6 +131,11 @@ export function ReviewStep({
   const [showPosting, setShowPosting] = useState(false);
   const readOut = useRef<HTMLHeadingElement>(null);
   const flag = deadlineFlag(details.deadline);
+  // hunt: what to look at before writing anything for it (safety/rules.ts).
+  const safety = useMemo(
+    () => (posting.trim() ? checkPosting({ title: details.title, company: details.company, description: posting, url: postingUrl }) : null),
+    [posting, postingUrl, details.title, details.company],
+  );
   const ready = match !== null;
   const edit = () => {
     setEditing(true);
@@ -270,6 +278,9 @@ export function ReviewStep({
                       </button>
                     </p>
                   </section>
+
+                  {safety && <SafetyNotice check={safety} />}
+                  {safety && <EmployerCheck company={details.company} url={postingUrl} description={posting} />}
 
                   {showPosting && <PostingCard posting={posting} postingUrl={postingUrl} match={match} onHide={() => setShowPosting(false)} />}
 

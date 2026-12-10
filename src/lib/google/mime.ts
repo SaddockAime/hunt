@@ -1,5 +1,9 @@
 import { randomBytes } from "node:crypto";
 
+import { FREEMAIL } from "@/lib/free-mail";
+
+export { FREEMAIL };
+
 // Building and reading email messages (RFC 5322, MIME) for Gmail (E15-2,
 // E15-3). Only what Dossier sends and reads: a plain text body with PDF
 // attachments, and the text of replies.
@@ -124,12 +128,6 @@ export function decodeHeader(value: string): string {
 export function domainOf(address: string): string {
   return address.split("@")[1]?.trim().toLowerCase() ?? "";
 }
-
-/** Domains where anyone can have an address, so they don't tell a company apart. */
-export const FREEMAIL = new Set([
-  "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "me.com",
-  "gmx.de", "gmx.net", "web.de", "proton.me", "protonmail.com", "aol.com", "mail.com", "t-online.de",
-]);
 
 /**
  * The reply's own words: quoted lines and everything after "On … wrote:"

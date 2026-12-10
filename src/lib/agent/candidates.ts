@@ -89,11 +89,14 @@ export const candidateCoverage = (candidate: { covered: number; requirements: nu
 });
 
 /** Why a run left a posting unscored (E32-5, PL3). Under the cut-off isn't kept: it follows the cut-off as it is now. */
-export type SkipReason = "budget" | "known" | "dismissed";
+export type SkipReason = "budget" | "known" | "dismissed" | "scam" | "blocked";
 
 /** A skip as the Skipped tab says it. */
 export const SKIP_WORDS: Record<SkipReason, string> = {
   budget: "Past the run's scoring limit: it stays in Positions unscored",
   known: "Already in Positions: saved, applied for or archived",
   dismissed: "Dismissed earlier",
+  // hunt: the safety check (safety/rules.ts) found a danger sign, so it isn't scored or drafted.
+  scam: "Looks like a scam: it asks for money, bank details or a code",
+  blocked: "From a company you blocked",
 };

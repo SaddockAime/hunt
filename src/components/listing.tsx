@@ -213,10 +213,9 @@ export function ListingRow({
 }
 
 /** A row's tag: "New", "Saved", "Applied", "Draft". */
-export function RowTag({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "success" }) {
-  return (
-    <span className={cn("flex-none rounded-[5px] px-1.5 py-px text-[11.5px]", tone === "success" ? "bg-success/15 text-success" : "bg-track text-ink")}>{children}</span>
-  );
+export function RowTag({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "success" | "warning" | "danger" }) {
+  const tones = { plain: "bg-track text-ink", success: "bg-success/15 text-success", warning: "bg-warning-surface text-warning", danger: "bg-danger-surface text-danger" };
+  return <span className={cn("flex-none rounded-[5px] px-1.5 py-px text-[11.5px]", tones[tone])}>{children}</span>;
 }
 
 /** The top of the preview: kicker, title, sub, then the actions with a quiet one on the right. */

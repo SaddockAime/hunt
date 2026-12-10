@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,9 @@ import { cn } from "@/lib/cn";
 import { LETTER_BLANKS } from "@/lib/letter-template";
 
 import { loadLetterTemplate, makeWithoutAi } from "./actions";
+import { EmployerCheck } from "@/components/employer-check";
+import { SafetyNotice } from "@/components/safety-notice";
+import { checkPosting } from "@/lib/safety/rules";
 
 // hunt: "Without AI": a Draft application from the base resume and a cover
 // letter template with blanks, filled in for this job. Free and instant;
@@ -38,6 +41,11 @@ export function WithoutAi({
   }, []);
 
   const ready = template !== null && Boolean(company.trim() || role.trim());
+  // hunt: what to look at before making anything for it (safety/rules.ts).
+  const safety = useMemo(
+    () => (from.posting.trim() ? checkPosting({ title: role, company, description: from.posting, url: from.postingUrl }) : null),
+    [from.posting, from.postingUrl, role, company],
+  );
   const make = async () => {
     if (making || !ready) return;
     setMaking(true);
@@ -55,6 +63,8 @@ export function WithoutAi({
           goes to an AI. You can change every part afterwards.
         </p>
       </div>
+      {safety && safety.flags.some((flag) => flag.level !== "good") && <SafetyNotice check={safety} />}
+      {safety && <EmployerCheck company={company} url={from.postingUrl} description={from.posting} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Company" value={company} onChange={(event) => setCompany(event.target.value)} />
         <Input label="Role" value={role} onChange={(event) => setRole(event.target.value)} />

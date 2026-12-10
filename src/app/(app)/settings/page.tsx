@@ -22,6 +22,7 @@ import { lastKnownTimeZone, userTimeZone } from "@/lib/time-zone";
 import { appVersion } from "@/lib/version";
 import { prisma } from "@/lib/prisma";
 import { loadProfileName } from "@/lib/profile-data";
+import { listBlockedCompanies } from "@/lib/safety/blocked";
 import { scoringProblem } from "@/lib/scoring";
 import { loadScoringConfig, scoringView } from "@/lib/scoring/config";
 import { agentCoversOf } from "@/lib/settings";
@@ -72,7 +73,11 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           <AiBehaviour initial={{ creativity: settings.creativity, strict: settings.strict, showDiff: settings.showDiff, dailyNoteAi: settings.dailyNoteAi }} />
         </>
       ) : section === "jobs" ? (
-        <JobSearchSection initial={await jobSearchViewWithUpdates()} archiveDays={settings.archiveAfterDays} />
+        <JobSearchSection
+          initial={await jobSearchViewWithUpdates()}
+          archiveDays={settings.archiveAfterDays}
+          blocked={(await listBlockedCompanies()).map(({ id, name }) => ({ id, name }))}
+        />
       ) : section === "scoring" ? (
         <ScoringSection initial={scoringView(await loadScoringConfig())} />
       ) : section === "agent" ? (

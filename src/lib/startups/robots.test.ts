@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clearRobotsCache, robotsAllowed } from "./robots";
+import { clearRobotsCache, robotsAllowed, robotsAnswered } from "./robots";
 
 const site = vi.hoisted(() => ({ answer: { ok: false, error: "x" } as { ok: true; html: string; url: string } | { ok: false; error: string; status?: number }, asked: 0 }));
 vi.mock("./http", () => ({
-  ROBOTS_TOKEN: "dossier",
+  ROBOTS_TOKENS: ["hunt", "dossier"],
   getSitePage: async () => {
     site.asked += 1;
     return site.answer;
@@ -35,5 +35,22 @@ describe("following a startup's robots.txt (#222)", () => {
     clearRobotsCache();
     site.answer = { ok: false, error: "unreachable" };
     expect(await robotsAllowed("https://a.com/careers")).toBe(false);
+  });
+
+  it("tells a site that said no from one that didn't answer, without asking twice (hunt)", async () => {
+    for (const [answer, answered] of [
+      [{ ok: true, html: "User-agent: *\nDisallow: /", url: "https://a.com/robots.txt" }, true],
+      [{ ok: false, error: "missing", status: 404 }, true],
+      [{ ok: false, error: "no", status: 403 }, true],
+      [{ ok: false, error: "failing", status: 503 }, false],
+      [{ ok: false, error: "unreachable" }, false],
+    ] as const) {
+      clearRobotsCache();
+      site.asked = 0;
+      site.answer = answer;
+      await robotsAllowed("https://a.com/");
+      expect(await robotsAnswered("https://a.com/careers")).toBe(answered);
+      expect(site.asked).toBe(1);
+    }
   });
 });

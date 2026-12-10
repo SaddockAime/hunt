@@ -36,6 +36,7 @@ import { foundFromPosting, storePosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { withoutSectionsOff } from "@/lib/resume-sections";
+import { checkPosting, SAFETY_ADVICE, SAFETY_VERDICT_LABEL, type SafetyCheck } from "@/lib/safety/rules";
 import { levelsProblem, listProfiles, loadProfileLevels, loadProfileSettings, loadProfileWorkplace, profileNamed } from "@/lib/profiles";
 import { LOCATION_FITS, SENIORITY_FITS } from "@/lib/scoring/factors";
 import { MAX_LINES } from "@/lib/scoring/posting-lines";
@@ -69,9 +70,22 @@ const failure = (message: string): CallToolResult => ({ content: [{ type: "text"
 const POSTED = POSTED_WITHIN.map((option) => option.value) as [PostedWithin, ...PostedWithin[]];
 const LEVELS = EXPERIENCE_LEVELS.map((option) => option.value) as [ExperienceLevel, ...ExperienceLevel[]];
 
+/**
+ * hunt: what the safety check found in a posting (safety/rules.ts), as Claude
+ * is told it, so it warns the user before writing anything for a scam.
+ */
+function safetyLine(check: SafetyCheck) {
+  return {
+    verdict: SAFETY_VERDICT_LABEL[check.verdict],
+    advice: SAFETY_ADVICE[check.verdict],
+    warning_signs: check.flags.filter((flag) => flag.level !== "good").map((flag) => (flag.quote ? `${flag.text}: “${flag.quote}”` : flag.text)),
+  };
+}
+
 /** A posting as Claude sees it in a list: numbered, without its whole text. */
 function postingLine(posting: ShownPosting | FoundPosting, number: number) {
   const state = "state" in posting ? posting.state : null;
+  const safety = checkPosting(posting);
   return {
     number,
     title: posting.title,
@@ -85,6 +99,8 @@ function postingLine(posting: ShownPosting | FoundPosting, number: number) {
     saved: state?.saved || undefined,
     applied: state?.applicationId ? true : undefined,
     fit: state?.score ?? undefined,
+    // Only when there's something to look at first.
+    safety: safety.verdict === "clear" ? undefined : safetyLine(safety),
     snippet: posting.description.replace(/\s+/g, " ").slice(0, 280),
   };
 }
@@ -207,6 +223,7 @@ export function createDossierServer(origin: string): McpServer {
         "To draft an application, you write it yourself: call get_profile and get_posting, write a tailored resume and cover letter " +
         "from facts in the profile only (never invent experience, employers, numbers or degrees; say what's missing instead), " +
         "show the user a short summary, then save it with save_application. Read or update applications with the other tools. " +
+        "Postings carry hunt's scam check (safety): never draft an application for one that's 'Likely a scam' without telling the user why first, and never advise paying a fee or sending ID, bank details or codes to an employer. " +
         "Nothing is ever sent for the user: drafts wait in hunt for them to review and download as PDFs.",
     },
   );
@@ -467,7 +484,8 @@ export function createDossierServer(origin: string): McpServer {
     {
       title: "Read a posting",
       description:
-        "The whole text of a job posting, from a search (search_id and number), one hunt handed over (posting_id or paste_id) or a link (posting_url), to write an application from or score.",
+        "The whole text of a job posting, from a search (search_id and number), one hunt handed over (posting_id or paste_id) or a link (posting_url), to write an application from or score. " +
+        "Its safety says what hunt's scam check found in the wording: when it's 'Likely a scam' or 'Check before you apply', tell the user the warning signs before anything else.",
       inputSchema: z.object({
         posting_id: postingSource.posting_id,
         paste_id: postingSource.paste_id,
@@ -480,7 +498,8 @@ export function createDossierServer(origin: string): McpServer {
     async (input) => {
       const posting = await resolvePosting(input);
       if ("error" in posting) return failure(posting.error);
-      return text({ url: posting.url || undefined, title: posting.title, company: posting.company, place: posting.place, text: posting.text });
+      const safety = checkPosting({ title: posting.title ?? "", company: posting.company ?? "", description: posting.text, url: posting.url, unnamed: posting.company === undefined });
+      return text({ url: posting.url || undefined, title: posting.title, company: posting.company, place: posting.place, safety: safetyLine(safety), text: posting.text });
     },
   );
 

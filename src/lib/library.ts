@@ -73,6 +73,8 @@ async function keep(
   found: readonly FoundPosting[],
   { now = new Date(), seenAt = null, db = prisma }: { now?: Date; seenAt?: Date | null; db?: Db },
 ): Promise<void> {
+  // hunt: a blocked company's postings arrive dismissed (safety/blocked.ts).
+  const blocked = found.length > 0 ? new Set((await db.blockedCompany.findMany({ select: { companyKey: true } })).map((row) => row.companyKey)) : new Set<string>();
   for (const posting of found) {
     const where = { source_externalId: { source: posting.source, externalId: posting.externalId } };
     const existing = await db.posting.findUnique({ where, select: { id: true, complete: true, dismissedAt: true, removedAt: true, lastFoundAt: true, mergedIntoId: true } });
@@ -84,7 +86,17 @@ async function keep(
       const same = await sameJobAs(posting, db);
       id = (
         await db.posting.create({
-          data: { source: posting.source, externalId: posting.externalId, ...fieldsOf(posting), ...keys, description: posting.description, complete: posting.complete, lastFoundAt: now, seenAt, mergedIntoId: same },
+          data: {
+            source: posting.source,
+            externalId: posting.externalId,
+            ...fieldsOf(posting),
+            ...keys,
+            description: posting.description,
+            complete: posting.complete,
+            lastFoundAt: now,
+            mergedIntoId: same,
+            ...(keys.matchCompany && blocked.has(keys.matchCompany) ? { dismissedAt: now, seenAt: now } : { seenAt }),
+          },
           select: { id: true },
         })
       ).id;

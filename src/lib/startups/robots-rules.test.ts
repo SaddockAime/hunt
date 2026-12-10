@@ -40,6 +40,10 @@ describe("robots.txt rules (RFC 9309, #222)", () => {
 
   it("allows everything without rules, and robots.txt itself always", () => {
     expect(robotsAllow(parseRobots("", "dossier"), "/anything")).toBe(true);
+    // hunt answers to its own name and to Dossier's.
+    expect(robotsAllow(parseRobots("User-agent: hunt\nDisallow: /", ["hunt", "dossier"]), "/careers")).toBe(false);
+    expect(robotsAllow(parseRobots("User-agent: Dossier\nDisallow: /", ["hunt", "dossier"]), "/careers")).toBe(false);
+    expect(robotsAllow(parseRobots("User-agent: otherbot\nDisallow: /", ["hunt", "dossier"]), "/careers")).toBe(true);
     expect(robotsAllow("all", "/x")).toBe(true);
     expect(robotsAllow("none", "/x")).toBe(false);
     expect(robotsAllow(parseRobots("User-agent: *\nDisallow: /", "dossier"), "/robots.txt")).toBe(true);

@@ -4,6 +4,7 @@ import { useOptimistic, useRef, useState, useTransition } from "react";
 
 import { changeStatus } from "@/components/change-status";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -113,28 +114,55 @@ export function StatusControl({
  * went out, which is optional: the last item just marks it. With the email
  * since E30-2, where sending finishes.
  */
-export function MarkAsSent({ id, variant = "secondary" }: { id: string; variant?: "primary" | "secondary" }) {
+export function MarkAsSent({
+  id,
+  variant = "secondary",
+  warning,
+}: {
+  id: string;
+  variant?: "primary" | "secondary";
+  /** hunt: the posting shows signs of a scam (safety/rules.ts), so it asks before recording the send. */
+  warning?: boolean;
+}) {
   const [, startTransition] = useTransition();
+  const trigger = useRef<HTMLButtonElement>(null);
+  /** The way chosen, while the warning asks. */
+  const [asking, setAsking] = useState<{ value?: SentVia } | null>(null);
+  const mark = (value?: SentVia) =>
+    startTransition(async () => {
+      await (value ? changeStatus(id, ApplicationStatus.SENT, value) : changeStatus(id, ApplicationStatus.SENT));
+    });
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant={variant}>Mark as sent</Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuLabel>How did you send it?</DropdownMenuLabel>
-        {SENT_WAYS.map(({ value, label }) => (
-          <DropdownMenuItem
-            key={label}
-            onSelect={() =>
-              startTransition(async () => {
-                await (value ? changeStatus(id, ApplicationStatus.SENT, value) : changeStatus(id, ApplicationStatus.SENT));
-              })
-            }
-          >
-            {label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button ref={trigger} variant={variant}>
+            Mark as sent
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>How did you send it?</DropdownMenuLabel>
+          {SENT_WAYS.map(({ value, label }) => (
+            <DropdownMenuItem key={label} onSelect={() => (warning ? setAsking({ value }) : mark(value))}>
+              {label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {warning && (
+        <ConfirmDialog
+          open={asking !== null}
+          onOpenChange={(open) => !open && setAsking(null)}
+          title="This posting looks like a scam"
+          description="It asks for money, bank details or a code, which a real employer never does to hire you. If you sent your application anyway, don't pay anything or send documents."
+          confirmLabel="I've checked, mark as sent"
+          onConfirm={() => {
+            mark(asking?.value);
+            setAsking(null);
+          }}
+          returnFocusTo={trigger}
+        />
+      )}
+    </>
   );
 }

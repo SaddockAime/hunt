@@ -148,6 +148,32 @@ describe("the Claude connector's tools (#221)", () => {
     expect(await tool("set_application_status", { id: "gone", status: "SENT" })).toMatchObject({ isError: true });
   });
 
+  it("tells Claude what the scam check found in a posting, in a list and in full (hunt)", async () => {
+    const { askSource } = await import("@/lib/job-search/find");
+    const search = await storeSearch([found("p1", "Product Designer"), found("p2", "Brand Designer")]);
+    vi.mocked(askSource).mockResolvedValueOnce({
+      ok: true,
+      source: "JSEARCH",
+      postings: [{ ...found("p3", "Data Entry Clerk"), description: "Data Entry Clerk wanted. Shortlisted candidates must pay a registration fee before the interview." }, found("p4", "UX Writer")],
+      next: null,
+    } as never);
+    const postings = (await tool("more_jobs", { search_id: search.id })).json.postings as Record<string, unknown>[];
+    expect(postings[0]).toMatchObject({
+      title: "Data Entry Clerk",
+      safety: { verdict: "Likely a scam", advice: expect.stringContaining("Don't pay anything"), warning_signs: expect.arrayContaining([expect.stringContaining("must pay a registration fee")]) },
+    });
+    // Nothing to look at first: nothing said.
+    expect(postings[1]).not.toHaveProperty("safety");
+
+    const scam = await handOffPastedPosting({ text: "Work from home!\nTo start, send your bank PIN and a deposit of 20,000 RWF by Mobile Money.", url: "" });
+    const pasteId = /paste_id "([^"]+)"/.exec(new URL(scam).searchParams.get("q")!)![1];
+    expect((await tool("get_posting", { paste_id: pasteId })).json.safety).toMatchObject({ verdict: "Likely a scam" });
+    // Pasted text has no company field: that alone is no warning.
+    const fine = await handOffPastedPosting({ text: "Acme Relief is hiring a field officer in Kigali. " + "You plan activities with district partners and write donor reports. ".repeat(6), url: "https://acmerelief.org/jobs/1" });
+    const fineId = /paste_id "([^"]+)"/.exec(new URL(fine).searchParams.get("q")!)![1];
+    expect((await tool("get_posting", { paste_id: fineId })).json.safety).toEqual({ verdict: "No warning signs found", advice: expect.stringContaining("can't tell you the employer is real"), warning_signs: [] });
+  });
+
   it("reads a posting from wherever Claude got it", async () => {
     const search = await storeSearch([found("p1", "Product Designer"), found("p2", "Brand Designer", false)]);
     expect((await tool("get_posting", { search_id: search.id, number: 1 })).json).toMatchObject({ title: "Product Designer", url: "https://jobs.example/p1" });

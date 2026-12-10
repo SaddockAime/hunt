@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/toast";
 import type { AgentCandidateView, AgentView } from "@/lib/agent/view";
 
+import { neverShowCompany } from "@/lib/safety/actions";
+
 import { approveAgentDraft, dismissAgentCandidate, prepareAgentDraft, runAgentNow } from "./actions";
 import { AgentScreen } from "./agent-screen";
 
@@ -14,6 +16,7 @@ vi.mock("@/lib/agent/limits", async (importOriginal) => ({ ...(await importOrigi
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/agent" }));
 vi.mock("@/hooks/use-job", () => ({ useJob: () => null }));
+vi.mock("@/lib/safety/actions", () => ({ neverShowCompany: vi.fn(async () => ({ ok: true, data: { dismissed: 1 } })), checkEmployerNow: vi.fn() }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: { ok: boolean }) => result }));
 vi.mock("./actions", () => ({
   runAgentNow: vi.fn(async () => ({ ok: true, data: { jobId: "run-1", reused: false } })),
@@ -39,6 +42,8 @@ const card = (id: string, score: number, extra: Partial<AgentCandidateView> = {}
   error: null,
   applicationId: null,
   draftJobId: null,
+  safety: { verdict: "clear", flags: [] },
+  employer: null,
   ...extra,
 });
 const view: AgentView = {
@@ -191,6 +196,29 @@ describe("AgentScreen (E16-6)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Dismiss draft" }));
     expect(dismissAgentCandidate).toHaveBeenCalledWith({ candidateId: "d1" });
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Dismissed, with its draft. It won't come back."));
+  });
+
+  it("never shows a find's company again, once confirmed, and not from a draft (hunt)", async () => {
+    const user = userEvent.setup();
+    const { unmount } = open({}, "finds");
+    await user.click(screen.getByRole("button", { name: "Never show this company" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Never show Company f1?" });
+    await user.click(within(dialog).getByRole("button", { name: "Never show it" }));
+    await waitFor(() => expect(neverShowCompany).toHaveBeenCalledWith({ name: "Company f1" }));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    unmount();
+
+    open({}, "drafts");
+    expect(screen.queryByRole("button", { name: "Never show this company" })).not.toBeInTheDocument();
+  });
+
+  it("shows what was found about a find's employer, or offers to look (hunt)", () => {
+    const employer = { company: "Company f1", site: "https://companyf1.example", from: "link" as const, reached: "ok" as const, title: "Company f1: design studio", description: "", about: "", careers: false, emails: [], registeredAt: null, flags: [], brief: null, checkedAt: "2026-10-20T07:00:00.000Z" };
+    const { unmount } = open({ finds: [card("f1", 80, { employer })] }, "finds");
+    expect(within(screen.getByRole("region", { name: "Employer check" })).getByText("Company f1: design studio")).toBeInTheDocument();
+    unmount();
+    open({}, "finds");
+    expect(within(screen.getByRole("region", { name: "Employer check" })).getByRole("button", { name: "Check this employer" })).toBeInTheDocument();
   });
 
   it("labels an Adzuna posting's draft with a link to Adzuna, as its terms ask", () => {

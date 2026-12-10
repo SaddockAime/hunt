@@ -6,11 +6,12 @@ type Rule = { allow: boolean; pattern: string };
 export type RobotsRules = Rule[] | "all" | "none";
 
 /**
- * The rules in a robots.txt that apply to `token` ("dossier"): the groups
- * naming it, or else the "*" groups (RFC 9309 §2.2.1). Groups for the same
- * agent are merged.
+ * The rules in a robots.txt that apply to `token` ("hunt"; several when a
+ * product answers to more than one name): the groups naming it, or else the
+ * "*" groups (RFC 9309 §2.2.1). Groups for the same agent are merged.
  */
-export function parseRobots(text: string, token: string): RobotsRules {
+export function parseRobots(text: string, token: string | readonly string[]): RobotsRules {
+  const tokens = (typeof token === "string" ? [token] : token).map((name) => name.toLowerCase());
   const groups: { agents: string[]; rules: Rule[] }[] = [];
   let current: { agents: string[]; rules: Rule[] } | null = null;
   let lastWasAgent = false;
@@ -34,7 +35,7 @@ export function parseRobots(text: string, token: string): RobotsRules {
     // An empty Disallow allows everything; it adds no rule.
     if (value) current.rules.push({ allow: key === "allow", pattern: value });
   }
-  const own = groups.filter((group) => group.agents.includes(token.toLowerCase()));
+  const own = groups.filter((group) => group.agents.some((agent) => tokens.includes(agent)));
   const chosen = own.length > 0 ? own : groups.filter((group) => group.agents.includes("*"));
   return chosen.flatMap((group) => group.rules);
 }

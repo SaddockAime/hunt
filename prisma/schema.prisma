@@ -1175,6 +1175,33 @@ model StartupBlock {
   createdAt DateTime @default(now())
 }
 
+// ─── hunt: safety ────────────────────────────────────────────────────────────
+
+/// What "Check this employer" found (src/lib/safety/employer.ts): the
+/// employer's own site and how long its web address has existed. A cache,
+/// one row per employer, read again after a month: exports leave it out.
+model EmployerCheck {
+  id          String   @id @default(cuid())
+  /// The employer's name as companies are matched ("acme relief", companyKey).
+  companyKey  String   @unique
+  /// What was found (employerFindingsSchema).
+  findings    Json
+  /// The check's version, e.g. "hunt-employer@1".
+  checkedWith String
+  checkedAt   DateTime @default(now())
+}
+
+/// A company the user never wants to see again: Positions and the job agent
+/// leave its postings out. Part of the user's data: exports include it.
+model BlockedCompany {
+  id         String   @id @default(cuid())
+  /// The name as companies are matched (companyKey).
+  companyKey String   @unique
+  /// The name as the posting wrote it, for the list in Settings.
+  name       String
+  createdAt  DateTime @default(now())
+}
+
 // ─── Google: Gmail and Calendar (E15) ────────────────────────────────────────
 
 /// The connected Google account; at most one row, with id "google". It

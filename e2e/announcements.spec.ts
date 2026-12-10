@@ -114,7 +114,7 @@ test("asks with nothing about the install, and is told when nothing changed", as
   const [first, ...rest] = (await fakeAnnouncementRequests()).slice(before);
   expect(rest).toEqual([]);
   expect(first.url).toBe("/v1/announcements");
-  expect(first.headers["user-agent"]).toBe("Dossier");
+  expect(first.headers["user-agent"]).toBe("hunt");
   // Only what any HTTP client sends (the last two come with cache: "no-store"): no cookie, ID, key or version.
   const fromFetch = ["accept", "accept-encoding", "accept-language", "connection", "host", "sec-fetch-mode", "user-agent", "cache-control", "pragma"];
   expect(Object.keys(first.headers).filter((header) => !fromFetch.includes(header))).toEqual([]);
@@ -201,7 +201,7 @@ test("floats over the page, leaving the sidebar to the update notice, and stays 
 
   await page.goto("/");
   await expect(region(page, security)).toBeVisible();
-  await expect(page.locator("aside").getByRole("region", { name: "Dossier 99.0.0 is out" })).toBeVisible();
+  await expect(page.locator("aside").getByRole("region", { name: "hunt 99.0.0 is out" })).toBeVisible();
   await expect(page.locator("aside").getByRole("region", { name: security.title })).toHaveCount(0);
   await expect(region(page, security)).toBeInViewport({ ratio: 1 });
   await expectAccessibleNotice(page);

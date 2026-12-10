@@ -23,6 +23,7 @@ export const USAGE_TASKS = [
   { task: "classify-reply", label: "Reading replies", hint: "Employers' mail from Gmail, read in the background" },
   { task: "draft-reply", label: "Drafting answers", hint: "Your answers to employers' replies" },
   { task: "daily-note", label: "Daily notes", hint: "The dashboard's note, once a day" },
+  { task: "employer-brief", label: "Checking employers", hint: "Check this employer, on a posting or an application" },
   { task: "connection-check", label: "Connection checks", hint: "Test connection in Settings" },
 ] as const;
 

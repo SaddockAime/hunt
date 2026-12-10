@@ -133,6 +133,9 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       await tx.notificationChannel.deleteMany();
       await tx.startup.deleteMany();
       await tx.startupBlock.deleteMany();
+      // hunt: the companies never shown come from the file; what was found about employers is looked up again.
+      await tx.blockedCompany.deleteMany();
+      await tx.employerCheck.deleteMany();
       // Scores of postings (#208) belong to the profile being replaced; they're left out of exports, since they can be made again.
       await tx.postingScore.deleteMany();
       // Mail from Gmail belongs to the applications being replaced; the next check fetches what's still relevant.
@@ -323,6 +326,7 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
         })),
       });
       await tx.startupBlock.createMany({ data: [...new Map(startupBlocks.map((block) => [block.hash, block])).values()] });
+      await tx.blockedCompany.createMany({ data: [...new Map(data.blockedCompanies.map((company) => [company.companyKey, company])).values()] });
       // The channels, each keeping the secret it had here; a new webhook gets one of its own.
       await tx.notificationChannel.createMany({
         data: data.notificationChannels.map((channel) => {

@@ -15,8 +15,8 @@ import { appVersion } from "@/lib/version";
 
 const STARTUPS_INFO_URL = `${REPOSITORY_URL}/blob/main/PRIVACY.md#startups`;
 export const STARTUPS_USER_AGENT = `Mozilla/5.0 (compatible; hunt/${appVersion}; +${STARTUPS_INFO_URL})`;
-/** The product token robots.txt rules name. */
-export const ROBOTS_TOKEN = "dossier";
+/** The product tokens robots.txt rules name: hunt's own, and Dossier's, the project it's built on, so rules written for Dossier keep hunt out too. */
+export const ROBOTS_TOKENS: readonly string[] = ["hunt", "dossier"];
 
 const TIMEOUT_MS = 20_000;
 const MAX_BYTES = 5 * 1024 * 1024;

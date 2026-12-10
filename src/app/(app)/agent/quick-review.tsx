@@ -4,6 +4,8 @@ import { Dialog } from "radix-ui";
 import { useState, type KeyboardEvent } from "react";
 
 import { PreviewBody, PreviewReasons } from "@/components/listing";
+import { EmployerCheck } from "@/components/employer-check";
+import { SafetyNotice } from "@/components/safety-notice";
 import { ScoreRing } from "@/components/score-ring";
 import { Button, buttonClassName } from "@/components/ui/button";
 import type { AgentCandidateView } from "@/lib/agent/view";
@@ -98,6 +100,8 @@ export function QuickReview({
                   </p>
                 </div>
               </div>
+              <SafetyNotice check={candidate.safety} />
+              <EmployerCheck key={candidate.id} company={candidate.company} url={candidate.url} description={candidate.description} initial={candidate.employer} />
               {reasons.length > 0 && <PreviewReasons reasons={reasons} />}
               {text && (
                 <div role="region" aria-label="Posting text" className="rounded-card border border-line-card px-4 py-3">

@@ -22,6 +22,7 @@ import { ARCHIVE_DAYS, DEFAULT_ARCHIVE_DAYS } from "@/lib/settings";
 
 import { keepWithdrawnPortal, removePortal, savePortalField, savePortalKey, setPortalOn, testPortal, updatePortal, updateSettings } from "./actions";
 import { AddPortal } from "./add-portal";
+import { BlockedCompanies } from "./blocked-companies";
 import { BrowsePortals } from "./browse-portals";
 import { SettingsSectionIntro } from "./settings-screen";
 
@@ -120,7 +121,16 @@ function InstalledActions({ portal, apply, track }: { portal: PortalView; apply:
   );
 }
 
-export function JobSearchSection({ initial, archiveDays = DEFAULT_ARCHIVE_DAYS }: { initial: JobSearchSettingsView; archiveDays?: number }) {
+export function JobSearchSection({
+  initial,
+  archiveDays = DEFAULT_ARCHIVE_DAYS,
+  blocked = [],
+}: {
+  initial: JobSearchSettingsView;
+  archiveDays?: number;
+  /** hunt: the companies never shown. */
+  blocked?: readonly { id: string; name: string }[];
+}) {
   const track = useTrackSave();
   const [view, setView] = useState(initial);
   const [days, setDays] = useState(archiveDays);
@@ -168,6 +178,7 @@ export function JobSearchSection({ initial, archiveDays = DEFAULT_ARCHIVE_DAYS }
             ))}
           </Select>
         </Card>
+        <BlockedCompanies initial={blocked} />
       </div>
     </>
   );

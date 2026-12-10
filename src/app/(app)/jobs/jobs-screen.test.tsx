@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { DEFAULT_FILTERS, EMPTY_QUERY, type LibraryFilters, type PostingState, type ShownPosting, type StoredSearch } from "@/lib/job-search/search";
+import { neverShowCompany } from "@/lib/safety/actions";
 
 import {
   acceptArbeitsagenturNote,
@@ -35,6 +36,7 @@ vi.mock("../agent/actions", () => ({ prepareAgentDraft: vi.fn() }));
 vi.mock("next/link", () => ({ default: ({ href, ...props }: ComponentProps<"a">) => <a href={href} {...props} /> }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 vi.mock("@/hooks/use-job", () => ({ useJob: vi.fn() }));
+vi.mock("@/lib/safety/actions", () => ({ neverShowCompany: vi.fn(), checkEmployerNow: vi.fn() }));
 vi.mock("./actions", () => ({
   acceptArbeitsagenturNote: vi.fn(),
   retryPortalSearch: vi.fn(),
@@ -299,6 +301,35 @@ describe("the results", () => {
     vi.mocked(toast).mock.calls[0][1]!.action!.onClick();
     await waitFor(() => expect(restorePosting).toHaveBeenCalledWith({ source: "JSEARCH", externalId: "a", saved: true }));
     expect(await screen.findByRole("heading", { level: 2, name: "Designer a" })).toBeInTheDocument();
+  });
+
+  it("never shows a company again, once confirmed: its postings leave the list, applications stay (hunt)", async () => {
+    vi.mocked(neverShowCompany).mockResolvedValue({ ok: true, data: { dismissed: 2 } });
+    renderScreen({
+      ...found([
+        posting("a", { company: "Shady Deals Ltd" }),
+        posting("b", { company: "SHADY DEALS" }),
+        posting("c"),
+        posting("d", { company: "Shady Deals", state: { ...state, applicationId: "app-1" } }),
+      ]),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Never show this company" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Never show Shady Deals Ltd?" });
+    expect(within(dialog).getByText(/Applications you've made aren't touched/)).toBeInTheDocument();
+    expect(neverShowCompany).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Never show it" }));
+
+    await waitFor(() => expect(neverShowCompany).toHaveBeenCalledWith({ name: "Shady Deals Ltd" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Designer c" })).toBeInTheDocument();
+    const rows = within(screen.getByRole("list", { name: "Postings" }));
+    expect(rows.queryByRole("button", { name: /^Designer a/ })).not.toBeInTheDocument();
+    expect(rows.queryByRole("button", { name: /^Designer b/ })).not.toBeInTheDocument();
+    expect(rows.getByRole("button", { name: /^Designer d/ })).toBeInTheDocument();
+  });
+
+  it("offers to check the employer of the posting that's open (hunt)", () => {
+    renderScreen({ ...found([posting("a")]) });
+    expect(within(screen.getByRole("region", { name: "Employer check" })).getByRole("button", { name: "Check this employer" })).toBeInTheDocument();
   });
 
   it("brings back a dismissed posting from Dismissed", async () => {

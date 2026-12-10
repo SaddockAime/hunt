@@ -46,8 +46,11 @@ test("multiple searches persist CRUD/order/toggles, enforce the cap across tabs,
   await page.getByRole("button", { name: "Save search", exact: true }).click();
   await expect(page.getByRole("form", { name: "New recurring search" }).getByRole("alert")).toContainText("name");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  // hunt keeps up to five searches: four here, so the next one takes the last slot.
   await addSearch(page, "Design");
   await addSearch(page, "Remote");
+  await addSearch(page, "Nearby");
+  await addSearch(page, "Research");
   const original = await names();
 
   // A second tab opens an editor before the first tab fills the last slot.
@@ -55,13 +58,13 @@ test("multiple searches persist CRUD/order/toggles, enforce the cap across tabs,
   const other = await context.newPage();
   await other.goto("/settings?section=agent");
   await other.getByRole("button", { name: "Add search", exact: true }).click();
-  await other.getByLabel("Search name", { exact: true }).fill("Fourth");
+  await other.getByLabel("Search name", { exact: true }).fill("Sixth");
   await other.getByLabel("What", { exact: true }).fill("Engineer");
   await other.getByLabel("Country", { exact: true }).selectOption("nl");
   await addSearch(page, "<script>literal</script>");
   await other.getByRole("button", { name: "Save search", exact: true }).click();
-  await expect(other.getByRole("form").getByRole("alert")).toContainText("three");
-  expect(await names()).toHaveLength(3);
+  await expect(other.getByRole("form").getByRole("alert")).toContainText("five");
+  expect(await names()).toHaveLength(5);
   await other.close();
   await expect(page.getByRole("button", { name: "Add search", exact: true })).toBeDisabled();
 
@@ -76,7 +79,7 @@ test("multiple searches persist CRUD/order/toggles, enforce the cap across tabs,
   await expect(page.getByRole("switch", { name: "Remote", exact: true })).toHaveAttribute("aria-checked", "false");
   await page.reload();
   expect(await names()).toEqual([
-    { ...original[1], enabled: false }, { ...original[0], name: "Renamed design" },
+    { ...original[1], enabled: false }, { ...original[0], name: "Renamed design" }, original[2], original[3],
     expect.objectContaining({ name: "<script>literal</script>", enabled: true }),
   ]);
   await expect(page.getByRole("switch", { name: "Remote", exact: true })).toHaveAttribute("aria-checked", "false");
@@ -107,7 +110,7 @@ test("multiple searches persist CRUD/order/toggles, enforce the cap across tabs,
   await sql(`DELETE FROM "AgentSearch" WHERE id = $1`, [original[0].id]);
   await page.getByRole("button", { name: "Save search", exact: true }).click();
   await expect(page.getByRole("form").getByRole("alert")).toContainText("no longer exists");
-  expect(await names()).toEqual([expect.objectContaining({ name: "<script>literal</script>" })]);
+  expect(await names()).toEqual([original[2], original[3], expect.objectContaining({ name: "<script>literal</script>" })]);
 });
 
 test("a stale tab toggles only enabled and validates the current query's country without overwriting edits", async ({ page, context }) => {
@@ -126,8 +129,9 @@ test("a stale tab toggles only enabled and validates the current query's country
   await other.getByRole("button", { name: "Move down: Renamed elsewhere", exact: true }).click();
   await expect(other.getByRole("button", { name: "Move down: Renamed elsewhere", exact: true })).toBeDisabled();
   const currentRow = () => sql(`SELECT id, name, query, sort, enabled FROM "AgentSearch" WHERE id = $1`, [original.id]);
+  // The button goes off as soon as it's pressed; the row follows once the server has moved it.
+  await expect.poll(async () => (await currentRow())[0]).toMatchObject({ name: "Renamed elsewhere", query: { keywords: "Engineer", place: "Utrecht", country: "nl" }, sort: 1, enabled: true });
   const [edited] = await currentRow();
-  expect(edited).toMatchObject({ name: "Renamed elsewhere", query: { keywords: "Engineer", place: "Utrecht", country: "nl" }, sort: 1, enabled: true });
 
   // This tab has not refreshed: its switch still carries the old name/query/order.
   await page.getByRole("switch", { name: "Design", exact: true }).click();
@@ -169,7 +173,8 @@ test("all searches share scores/quota, retain partial source results and immutab
   expect(await fakeJobSearches()).toBe(before + 3);
   // The runs and limits are one click away (E32-5).
   await page.getByText("Runs, searches and limits").click();
-  await expect(page.getByText("JSearch: 0 of 3", { exact: true })).toBeVisible();
+  // hunt lets each portal be asked ten times a day: three are spent.
+  await expect(page.getByText("JSearch: 7 of 10", { exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "What it found" })).toBeVisible();
   // Two scored; the third, past the limit of 2, waits under Skipped (E32-5).
   expect(await sql(`SELECT count(*)::int AS count FROM "AgentCandidate" WHERE "skipReason" IS NULL`)).toEqual([{ count: 2 }]);
@@ -179,7 +184,8 @@ test("all searches share scores/quota, retain partial source results and immutab
   await expect(page.getByText(/Design: 3 found · 3 new to agent · Every portal answered/)).toBeVisible();
   await expect(page.getByText(/Overlap: 3 found · 3 new to agent · Every portal answered/)).toBeVisible();
   await page.getByRole("button", { name: "Run all now", exact: true }).click();
-  await expect(page.getByText(/The agent needs 3 requests to JSearch this run, but may send each portal only 3 in 24 hours/)).toBeVisible();
+  // Requests are left, but a run by hand waits an hour after the last: nothing is asked.
+  await expect(page.getByText(/The agent ran less than an hour ago\. Try again in \d+ minutes?\./).first()).toBeVisible();
   expect(await fakeJobSearches()).toBe(before + 3);
   await accessible(page);
   await capture(page, "agent-searches-results-desktop");
@@ -203,7 +209,7 @@ test("all searches share scores/quota, retain partial source results and immutab
   const response = await page.request.get("/api/export");
   expect(response.ok()).toBe(true);
   const exported = await response.json();
-  expect(exported.schemaVersion).toBe(16);
+  expect(exported.schemaVersion).toBe(17);
   expect(exported.agentSearches.map((search: { name: string }) => search.name)).toEqual(["New design name", "Unavailable"]);
   // Each candidate's searches, the skipped one's too.
   expect(exported.agentCandidateSearches).toHaveLength(6);

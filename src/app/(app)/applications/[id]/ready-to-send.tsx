@@ -4,11 +4,15 @@ import { Check, Copy, Download, ExternalLink } from "lucide-react";
 import { useState, useTransition } from "react";
 
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
+import { EmployerCheck } from "@/components/employer-check";
+import { SafetyNotice } from "@/components/safety-notice";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { copyText } from "@/lib/copy-text";
 import type { Basics } from "@/lib/profile";
+import type { EmployerFindings } from "@/lib/safety/employer";
+import type { SafetyCheck } from "@/lib/safety/rules";
 
 import { savePostingLink } from "./actions";
 import { MarkAsSent } from "./status-control";
@@ -38,6 +42,8 @@ export function ReadyToSend({
   hasResume,
   hasLetter,
   onCopyLetter,
+  safety,
+  employer = null,
 }: {
   applicationId: string;
   /** The saved link to the posting, or "". */
@@ -46,6 +52,10 @@ export function ReadyToSend({
   hasResume: boolean;
   hasLetter: boolean;
   onCopyLetter: () => Promise<void>;
+  /** What the safety check found in the posting; null when there's no posting text to check. */
+  safety: SafetyCheck | null;
+  /** The employer to look up, with what was found in the last month; null when there's no posting text. */
+  employer?: { company: string; description: string; found: EmployerFindings | null } | null;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   const fields = FIELDS.flatMap(({ key, label }) => {
@@ -67,6 +77,10 @@ export function ReadyToSend({
         </h2>
         <p className="text-meta text-muted">Apply on the employer&apos;s page with these. hunt never sends anything for you.</p>
       </div>
+
+      {/* Before anything goes out: what to look at first, when there's something. */}
+      {safety && safety.flags.some((flag) => flag.level !== "good") && <SafetyNotice check={safety} />}
+      {employer && <EmployerCheck company={employer.company} url={postingUrl} description={employer.description} initial={employer.found} />}
 
       <ol className="flex flex-col gap-3.5 text-sm">
         <Step n={1} title="Open where to apply">
@@ -118,7 +132,7 @@ export function ReadyToSend({
 
         <Step n={hasResume || hasLetter ? 4 : 3} title="Sent it? Say so">
           <div className="self-start">
-            <MarkAsSent id={applicationId} />
+            <MarkAsSent id={applicationId} warning={safety?.verdict === "scam"} />
           </div>
         </Step>
       </ol>

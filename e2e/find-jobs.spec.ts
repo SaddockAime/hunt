@@ -100,7 +100,8 @@ test("scores a posting against the profile, and keeps the score (#208)", async (
   // Coverage, never a number out of 100 (E32-2), then each part of the fit as a reason (E25-6).
   const detail = page.getByRole("region", { name: "Senior Product Designer, Payments" });
   await expect(detail.getByRole("img", { name: /^\d+ of \d+ requirements covered$/ })).toBeVisible({ timeout: 30_000 });
-  await expect(detail.getByRole("listitem").first()).toHaveText(/^✓In favour: Requirements: You show 2 of 2 must-haves\.$/);
+  // Under How it fits: the safety check's own signs come before it (hunt).
+  await expect(detail.getByRole("region", { name: "How it fits" }).getByRole("listitem").first()).toHaveText(/^✓In favour: Requirements: You show 2 of 2 must-haves\.$/);
   await expect(detail.getByText(/Your product design roles match/)).toBeVisible();
   await expect(page.locator("body")).not.toContainText("of 100");
   await expect(page.getByRole("list", { name: "Postings" }).getByRole("img", { name: /^\d+ of \d+ requirements covered$/ })).toBeVisible();
@@ -137,8 +138,9 @@ test("scores with Jev once it's chosen in Settings → Scoring (#274)", async ({
   // Jev answers the same questions (E25): every factor at the top but the past work, a level below.
   const scored = page.getByRole("region", { name: "Senior Product Designer, Payments" });
   await expect(scored.getByRole("img", { name: /^\d+ of \d+ requirements covered$/ })).toBeVisible({ timeout: 30_000 });
-  await expect(scored.getByRole("listitem").first()).toHaveText(/^✓In favour: Requirements: You show 2 of 2 must-haves\.$/);
-  await expect(scored.getByRole("listitem").nth(1)).toHaveText(/^✓In favour: Work experience: You've done similar work, in another setting or with other tools\.$/);
+  const fit = scored.getByRole("region", { name: "How it fits" });
+  await expect(fit.getByRole("listitem").first()).toHaveText(/^✓In favour: Requirements: You show 2 of 2 must-haves\.$/);
+  await expect(fit.getByRole("listitem").nth(1)).toHaveText(/^✓In favour: Work experience: You've done similar work, in another setting or with other tools\.$/);
   expect((await sql<{ scoredWith: string }>(`SELECT "scoredWith" FROM "PostingScore"`))[0]?.scoredWith).toBe("score-posting-jev@2 (jev-1.14.0)");
 
   await sql(`DELETE FROM "PostingScore"`);
@@ -151,7 +153,7 @@ test("searches FreeHire, which needs no key and has no radius", async ({ page })
   await page.goto("/settings?section=jobs");
   // Any number of portals can be on (E22-3); this one searches FreeHire alone.
   await page.getByRole("switch", { name: /^FreeHire/ }).click();
-  await expect(page.getByText("No key needed. Dossier searches FreeHire's public catalogue at freehire.me.")).toBeVisible();
+  await expect(page.getByText("No key needed. hunt searches FreeHire's public catalogue at freehire.me.")).toBeVisible();
   await on("FREEHIRE", true);
   await page.getByRole("switch", { name: /^JSearch/ }).click();
   await on("JSEARCH", false);

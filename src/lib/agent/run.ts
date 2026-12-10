@@ -6,6 +6,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { AgentCandidateStatus } from "@/generated/prisma/enums";
 import { AiError } from "@/lib/ai/errors";
 import { dayOf } from "@/lib/calendar-view";
+import { companyKey } from "@/lib/dedupe";
 import { credentialsFor, enabledPortals, loadJobSearchConfig, type JobSearchConfig } from "@/lib/job-search/config";
 import { countryName } from "@/lib/job-search/countries";
 import { remoteElsewhere } from "@/lib/job-search/where";
@@ -18,11 +19,14 @@ import { logServerError } from "@/lib/log";
 import type { EventData } from "@/lib/notifications/events";
 import { emit } from "@/lib/notifications/notify";
 import { runPortals } from "@/lib/posting-searches";
-import { byBestFit, coverageOf, coversLine, passes } from "@/lib/posting-coverage";
+import { byBestFit, coverageOf, coversLine, passes, type Covers } from "@/lib/posting-coverage";
 import { isAiConfigured } from "@/lib/ai/config";
 import { saveScore } from "@/lib/posting-scores";
 import { postingStates } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
+import { blockedCompanyKeys } from "@/lib/safety/blocked";
+import { checkEmployer, loadEmployerChecks } from "@/lib/safety/employer";
+import { checkPosting } from "@/lib/safety/rules";
 import { inBatches } from "@/lib/query-batches";
 import { levelsProblem, listProfiles, profileIdOr, type LevelsProblem } from "@/lib/profiles";
 import { breakdownOf, type PostingFit } from "@/lib/fit";
@@ -35,6 +39,7 @@ import { lastKnownTimeZone } from "@/lib/time-zone";
 import { attributeAgentCandidates } from "./attribution";
 import { agentDedupeKey, candidateCoverage, candidateData, stringsOf, type SkipReason } from "./candidates";
 import { agentDraftJob, draftJobKey } from "./draft";
+import { AGENT_EMPLOYER_CHECKS_PER_RUN } from "./limits";
 import { reconcileInterruptedRuns, recordRunEnd, recordSourceRequest, reserveRun } from "./runs";
 import { listAgentSearches } from "./searches";
 import { withAgentScanLock } from "./scan-lock";
@@ -367,7 +372,16 @@ async function evaluateAgentPostings(
   /** The profile a posting is scored with (E24-6): its search's, "all" for every profile (E25-5); the first when none is given. */
   profileOf: (posting: FoundPosting) => string | null | "all" = () => null,
 ): Promise<AgentScanResult> {
-  const fresh = await newPostings(postings);
+  const unseen = await newPostings(postings);
+  // hunt: nothing from a blocked company is scored, and neither is a posting that asks for money, bank details or a code.
+  // Both wait under Skipped, saying why.
+  const blockedKeys = await blockedCompanyKeys();
+  const unwanted = unseen.filter((posting) => blockedKeys.has(companyKey(posting.company)));
+  const scams = unseen.filter((posting) => !unwanted.includes(posting) && checkPosting(posting).verdict === "scam");
+  if (unwanted.length > 0) await skipCandidates(unwanted, "blocked");
+  if (scams.length > 0) await skipCandidates(scams, "scam");
+  const left = new Set([...unwanted, ...scams]);
+  const fresh = left.size > 0 ? unseen.filter((posting) => !left.has(posting)) : unseen;
   const counts = { found: postings.length, fresh: fresh.length, skipped: postings.length - fresh.length, drafted: 0 };
   // The queue's cut-off (E32-2).
   const covers = agentCoversOf(settings);
@@ -442,6 +456,9 @@ async function evaluateAgentPostings(
   // What the scoring limit left out waits under Skipped (E32-5), still new to a later run.
   if (!context.signal.aborted) await skipCandidates(fresh.filter((posting) => targetsOf(posting).length > 0 && !evaluated.includes(posting)), "budget");
 
+  // hunt: the employers of this run's best finds are looked up, so the warning is there before anyone reads them.
+  if (!context.signal.aborted) await lookUpEmployers(kept, covers, context);
+
   // Auto-draft (#197, off by default): the best of this run's, one job each.
   let drafted = 0;
   // Drafts need an AI provider; with the basic match and no AI (hunt), the user makes them without AI.
@@ -474,6 +491,39 @@ async function evaluateAgentPostings(
   // Some were scored, but a profile's postings wait for its levels (E24-6).
   const waitingFor = scored > 0 && blocked ? ` Postings found for “${blocked.name}” wait until its levels are chosen in Profile → Jobs it's for.` : "";
   return { ...counts, scored, drafted, message: message + waitingFor };
+}
+
+/**
+ * hunt: "Check this employer" for the best finds of a run (safety/employer.ts):
+ * a few employers, each once a month, without the AI model. What a site or the
+ * registry does never stops the run.
+ */
+async function lookUpEmployers(kept: readonly string[], covers: Covers, context: JobContext): Promise<void> {
+  if (kept.length === 0) return;
+  const best = (
+    await prisma.agentCandidate.findMany({
+      where: { id: { in: [...kept] }, status: AgentCandidateStatus.SCORED, skipReason: null },
+      select: { company: true, url: true, description: true, covered: true, requirements: true, mustMissing: true, createdAt: true },
+    })
+  )
+    .map((candidate) => ({ ...candidate, coverage: candidateCoverage(candidate), at: candidate.createdAt.getTime() }))
+    .filter((candidate) => passes(candidate.coverage, covers))
+    .sort(byBestFit);
+  const done = new Set((await loadEmployerChecks(best.map((candidate) => candidate.company))).keys());
+  let looked = 0;
+  for (const { company, url, description } of best) {
+    if (looked >= AGENT_EMPLOYER_CHECKS_PER_RUN || context.signal.aborted) break;
+    const key = companyKey(company);
+    if (!key || done.has(key)) continue;
+    done.add(key);
+    if (looked === 0) await context.step("Looking up the best finds' employers");
+    looked += 1;
+    try {
+      await checkEmployer({ company, url, description }, new Date(), { brief: false });
+    } catch (error) {
+      logServerError("job agent employer check", error);
+    }
+  }
 }
 
 /**
@@ -515,6 +565,10 @@ async function skipKnown(postings: readonly FoundPosting[]): Promise<void> {
       if (!state) return false;
       return reason === "dismissed" ? state.dismissed : !state.dismissed && (state.saved || state.applicationId !== null || state.archived);
     });
-  await skipCandidates(of("dismissed"), "dismissed");
+  // hunt: one from a blocked company arrived dismissed (library.ts): it says so.
+  const blockedKeys = await blockedCompanyKeys();
+  const fromBlocked = (posting: FoundPosting) => blockedKeys.has(companyKey(posting.company));
+  await skipCandidates(of("dismissed").filter(fromBlocked), "blocked");
+  await skipCandidates(of("dismissed").filter((posting) => !fromBlocked(posting)), "dismissed");
   await skipCandidates(of("known"), "known");
 }

@@ -15,3 +15,4 @@ export { scorePosting } from "./score-posting";
 export { answerQuestion } from "./answer-question";
 export { prepareInterview } from "./prepare-interview";
 export { writeMessage } from "./write-message";
+export { employerBrief } from "./employer-brief";

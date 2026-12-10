@@ -43,6 +43,16 @@ vi.mock("@/lib/jobs/runner", async (importOriginal) => ({
 }));
 // Notifications (E26-4): which events were emitted, and with what.
 vi.mock("@/lib/notifications/notify", () => ({ emit: vi.fn(async () => 0) }));
+// hunt: the employers of the best finds are looked up; no test goes to a website for it.
+const employers = vi.hoisted(() => ({ checked: [] as string[], known: [] as string[] }));
+vi.mock("@/lib/safety/employer", () => ({
+  checkEmployer: vi.fn(async ({ company }: { company: string }, _now: Date, options: { brief?: boolean }) => {
+    if (options.brief !== false) throw new Error("the agent asked for an AI brief");
+    employers.checked.push(company);
+    if (company === "Broken Site") throw new Error("socket hang up");
+  }),
+  loadEmployerChecks: vi.fn(async () => new Map(employers.known.map((key) => [key, {}]))),
+}));
 // The sweep also removes old PDF zips, which isn't what's tested here.
 vi.mock("@/lib/jobs/zip-pdfs", () => ({ removeOldZips: async () => {} }));
 vi.mock("@/lib/profile-data", async () => {
@@ -130,6 +140,7 @@ const context = (abort?: AbortController): JobContext & { steps: string[] } => {
 beforeEach(async () => {
   await resetDatabase(prisma());
   Object.assign(fake, { postings: page, searches: 0, source: "JSEARCH", extra: [], ai: true, failOn: null, onScore: () => {} });
+  Object.assign(employers, { checked: [], known: [] });
   await saveSettings({ agentEnabled: true });
   await prisma().agentSearch.create({ data: { name: "My search", query } });
 });
@@ -284,7 +295,7 @@ describe("runAgentScan (E16-3)", () => {
     const run = context();
     const result = await runAgentScan({ manual: false }, run, now);
     expect(fake.searches).toBe(1);
-    expect(run.steps).toEqual(["Searching for new postings", "Scoring 3 postings"]);
+    expect(run.steps).toEqual(["Searching for new postings", "Scoring 3 postings", "Looking up the best finds' employers"]);
     // Only the senior posting's requirements are covered; the others list none, so they don't pass the cut-off (E32-2).
     expect(result).toEqual({ found: 3, fresh: 3, scored: 3, drafted: 0, skipped: 0, message: "1 new posting is waiting for a look." });
     const candidates = await prisma().agentCandidate.findMany({ orderBy: { score: "desc" } });
@@ -472,6 +483,70 @@ describe("runAgentScan (E16-3)", () => {
       ["b", null, true],
       ["c", null, true],
     ]);
+  });
+
+  it("never scores or drafts a posting that asks for money: it waits under Skipped, on later runs too (hunt)", async () => {
+    await saveSettings({ agentAutoDraft: true });
+    fake.postings = [...page, posting("scam", "Senior Product Designer", "2026-10-19T12:00:00Z", { description: "Senior Product Designer wanted. Shortlisted candidates must pay a registration fee before the interview." })];
+    const scoredTitles: string[] = [];
+    fake.onScore = (title) => scoredTitles.push(title);
+    const result = await runAgentScan({ manual: true }, context(), now);
+    expect(result).toMatchObject({ found: 4, fresh: 3, scored: 3 });
+    expect(scoredTitles).toHaveLength(3);
+    expect(await prisma().agentCandidate.findMany({ where: { skipReason: "scam" }, select: { externalId: true, status: true, applicationId: true } })).toEqual([{ externalId: "scam", status: "SCORED", applicationId: null }]);
+    expect(await prisma().postingScore.count({ where: { externalId: "scam" } })).toBe(0);
+    // A later run finds it again and leaves it where it is.
+    const next = await runAgentScan({ manual: true }, context(), new Date(now.getTime() + 4 * hour));
+    expect(next).toMatchObject({ fresh: 0, scored: 0 });
+    expect(await prisma().agentCandidate.count({ where: { externalId: "scam" } })).toBe(1);
+  });
+
+  it("looks up the employers of its best finds: each once, a few a run, without the AI model, and a site that fails stops nothing (hunt)", async () => {
+    employers.known = ["known co"];
+    const senior = (id: string, company: string) => posting(id, `Senior Product Designer ${id}`, "2026-10-19T00:00:00Z", { company });
+    fake.postings = [
+      senior("k", "Known Co"),
+      senior("e1", "Acme Relief"),
+      senior("e2", "ACME RELIEF Ltd"),
+      senior("e3", "Borealis"),
+      senior("e4", "Cobalt"),
+      senior("e5", "Dune"),
+      senior("e6", "Ember"),
+      senior("e7", "Fjord"),
+      // The newest, so the first looked up: its site fails.
+      senior("x", "Broken Site"),
+      // Under the cut-off: not worth a look-up.
+      posting("low", "Office Manager", "2026-10-17T00:00:00Z", { company: "Grey" }),
+    ];
+    const job = context();
+    const result = await runAgentScan({ manual: true }, job, now);
+    expect(result).toMatchObject({ found: 10, scored: 10 });
+    expect(employers.checked).toHaveLength(5);
+    expect(new Set(employers.checked.map((name) => name.toLowerCase().replace(/ ltd$/, ""))).size).toBe(5);
+    expect(employers.checked).toContain("Broken Site");
+    expect(employers.checked).not.toContain("Known Co");
+    expect(employers.checked).not.toContain("Grey");
+    expect(job.steps).toContain("Looking up the best finds' employers");
+  });
+
+  it("looks no employer up when nothing passes the cut-off (hunt)", async () => {
+    fake.postings = [posting("low", "Office Manager", "2026-10-17T00:00:00Z")];
+    const job = context();
+    await runAgentScan({ manual: true }, job, now);
+    expect(employers.checked).toEqual([]);
+    expect(job.steps).not.toContain("Looking up the best finds' employers");
+  });
+
+  it("never scores what a blocked company posts: it waits under Skipped, saying so (hunt)", async () => {
+    await prisma().blockedCompany.create({ data: { companyKey: "shady deals", name: "Shady Deals" } });
+    fake.postings = [...page, posting("blocked", "Senior Product Designer", "2026-10-19T12:00:00Z", { company: "Shady Deals Ltd" })];
+    const scoredTitles: string[] = [];
+    fake.onScore = (title) => scoredTitles.push(title);
+    const result = await runAgentScan({ manual: true }, context(), now);
+    expect(result).toMatchObject({ found: 4, scored: 3 });
+    expect(scoredTitles).toHaveLength(3);
+    expect(await prisma().agentCandidate.findMany({ where: { skipReason: { not: null } }, select: { externalId: true, skipReason: true, applicationId: true } })).toEqual([{ externalId: "blocked", skipReason: "blocked", applicationId: null }]);
+    expect(await prisma().postingScore.count({ where: { externalId: "blocked" } })).toBe(0);
   });
 
   it("stops without asking the source when it's off, not set up, or has run 3 times in 24 hours", async () => {

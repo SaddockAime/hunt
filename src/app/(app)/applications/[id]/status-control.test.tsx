@@ -97,6 +97,22 @@ describe("the status control (E8-1)", () => {
     await user.click(screen.getByRole("menuitem", { name: "Just mark it as sent" }));
     expect(changeStatus).toHaveBeenLastCalledWith("app-1", "SENT");
   });
+
+  it("asks first when the posting looks like a scam, and records nothing on Cancel (hunt)", async () => {
+    const user = userEvent.setup();
+    render(<MarkAsSent id="app-1" warning />);
+    await user.click(screen.getByRole("button", { name: "Mark as sent" }));
+    await user.click(screen.getByRole("menuitem", { name: "By email" }));
+    const dialog = screen.getByRole("alertdialog", { name: "This posting looks like a scam" });
+    expect(changeStatus).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(changeStatus).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Mark as sent" }));
+    await user.click(screen.getByRole("menuitem", { name: "By email" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "I've checked, mark as sent" }));
+    expect(changeStatus).toHaveBeenCalledWith("app-1", "SENT", "EMAIL");
+  });
 });
 
 describe("the next interview's date (E9-9)", () => {

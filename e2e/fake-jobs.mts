@@ -72,6 +72,14 @@ const SITES: Record<string, Record<string, string>> = {
   },
   "harbourlight.example": { "/careers": "<p>Write to careers@harbourlight.example</p>" },
   "quietco.example": { "/careers": "<p>We do not accept unsolicited applications.</p><p>hello@quietco.example</p>" },
+  // An employer's own site, for "Check this employer" (hunt): robots.txt keeps hunt out of /careers.
+  "portside.example": {
+    "/robots.txt": "User-agent: hunt\nDisallow: /careers",
+    "/": '<html><head><title>Portside: software for harbours</title><meta name="description" content="Planning tools for port operators."></head><body><p>Write to hello@portside.example</p></body></html>',
+    "/about": "<h1>About</h1><p>Portside has built planning software for harbour operators in Rotterdam and Antwerp since 2016, with a team of forty.</p>",
+    "/careers": "<p>jobs@portside.example</p>",
+    "/jobs": "<p>Open roles, each with its own page.</p>",
+  },
   "tulipworks.example": { "/robots.txt": "User-agent: Dossier\nDisallow: /", "/careers": "<p>jobs@tulipworks.example</p>" },
 };
 /** The startups' pages the app asked for, with its user agent, so a spec can check it was polite. */
@@ -150,6 +158,11 @@ createServer((request, response) => {
   if (url.pathname === "/pings") return send(response, 200, { pings });
   if (url.pathname === "/startup-requests") return send(response, 200, { requests: siteRequests });
   if (url.pathname.startsWith("/startups/")) return startups(url.pathname, request, response);
+  // The public look-up of web address registrations (hunt): one address it knows, registered long ago.
+  if (url.pathname.startsWith("/rdap/domain/")) {
+    const known = url.pathname === "/rdap/domain/portside.example";
+    return send(response, known ? 200 : 404, known ? { objectClassName: "domain", events: [{ eventAction: "registration", eventDate: "2016-04-02T09:00:00Z" }] } : { errorCode: 404 });
+  }
   // A notification channel's webhook (E26-2): it keeps what it got, for a spec to check the signature.
   if (url.pathname === "/webhook-sink" && request.method === "POST") {
     let body = "";

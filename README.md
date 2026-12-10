@@ -18,6 +18,7 @@
 - **One profile, every CV:** write it once, or import an existing resume (PDF, Word or Markdown), and print a clean base resume in one of twelve themes.
 - **Find jobs:** ReliefWeb (NGO, UN and development jobs in every country), We Work Remotely, company boards (Greenhouse, Lever, Ashby) and remote feeds from the portal catalog, plus JSearch and Adzuna if you add their free keys. The same job from several sources shows once.
 - **A job agent that never applies:** up to five saved searches, run once a day. It scores what's new against your profile and keeps the best for you to review: Apply, Later or Skip, by keyboard if you like.
+- **A scam check on every posting:** hunt reads each posting's wording for the signs of a fake job, such as a fee to apply, a request for bank details, ID copies or codes, pay by mobile money or crypto, or contact only over WhatsApp, and says "Likely a scam" or "Check before you apply" with the posting's own words. The job agent never scores or drafts a likely scam. **Check this employer** reads the employer's own website and how old its web address is, and **Never show this company** keeps a company out for good. It works without AI, and it can't prove an employer is real: it shows you what there is to see.
 - **A tailored CV and cover letter for each job,** using only facts from your profile. What the posting asks for and you don't have is shown as a gap, never made up. Documents can be in English, French, Swahili, Kinyarwanda and more.
 - **Ready to send:** the employer's page, both PDFs, and your details a click away to copy into their form. Then **Mark as sent**. hunt never sends anything for you.
 - **Track everything:** a board from draft to offer, and a dashboard with your week-by-week progress and what's worth a look next.
@@ -184,6 +185,7 @@ It pulls the latest code with git and rebuilds hunt. Your data stays. Settings â
 - Made for a laptop or desktop browser, not for phones.
 - One user: one password, no accounts.
 - Run one copy of hunt per database.
+- The scam check reads English and French wording. It can miss a scam and can warn about a real job, so read its reasons, and never pay to apply.
 
 ## Privacy and security
 

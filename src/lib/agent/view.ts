@@ -3,6 +3,7 @@ import "server-only";
 import { AgentCandidateStatus, JobStatus } from "@/generated/prisma/enums";
 import { isAiConfigured } from "@/lib/ai/config";
 import { formatDateTime } from "@/lib/dates";
+import { companyKey } from "@/lib/dedupe";
 import { loadJobSearchConfig } from "@/lib/job-search/config";
 import { postedAgo } from "@/lib/job-search/search";
 import { sourceInfo } from "@/lib/job-search/sources";
@@ -10,6 +11,8 @@ import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
 import { lastKnownTimeZone } from "@/lib/time-zone";
 import { byBestFit, COVERS_LABELS, passes, type Covers, type Coverage } from "@/lib/posting-coverage";
+import { loadEmployerChecks, type EmployerFindings } from "@/lib/safety/employer";
+import { checkPosting, type SafetyCheck } from "@/lib/safety/rules";
 import { agentCoversOf, type AgentSearchRun } from "@/lib/settings";
 
 import { candidateCoverage, SKIP_WORDS, stringsOf, type SkipReason } from "./candidates";
@@ -50,6 +53,10 @@ export type AgentCandidateView = {
   draftJobId: string | null;
   /** The posting's text, for the preview (E32-5). */
   description: string;
+  /** hunt: what the safety check found in it (safety/rules.ts). */
+  safety: SafetyCheck;
+  /** hunt: what "Check this employer" found for its company in the last month, if it was looked up (safety/employer.ts). */
+  employer: EmployerFindings | null;
   /** Under Skipped (E32-5): why it was left out. */
   why?: string;
 };
@@ -134,6 +141,7 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
   const draftJob = new Map(draftJobs.map((job) => [job.key?.replace(/^agent-candidate:/, ""), job.id]));
 
   const setupProblem = await agentSetupProblem();
+  const employers = await loadEmployerChecks([...candidates, ...scored, ...skippedRows].map((candidate) => candidate.company), now);
 
   const view = (candidate: (typeof candidates)[number]): AgentCandidateView => ({
     searches: candidate.searches,
@@ -156,6 +164,8 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
     applicationId: candidate.applicationId,
     draftJobId: draftJob.get(candidate.id) ?? null,
     description: candidate.description,
+    safety: checkPosting(candidate),
+    employer: employers.get(companyKey(candidate.company)) ?? null,
   });
   const last = settings.agentRuns[0];
   const slots = planSlots(agentPlan(searches, config));

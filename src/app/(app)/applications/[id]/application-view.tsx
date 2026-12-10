@@ -3,7 +3,7 @@
 import { Download, FileCheck, FileText, NotebookPen, Reply, Send, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 
 import { plainUnit, type UnitRenderer } from "@/components/documents/document-page";
 import { DocumentPreview } from "@/components/documents/document-preview";
@@ -94,6 +94,8 @@ import { Composer, type ComposerMode } from "./composer";
 import { LatestReply, type ChatEntry } from "./latest-reply";
 import { LanguageMenu, ToneMenu } from "./letter-menus";
 import { ReadyToSend } from "./ready-to-send";
+import type { EmployerFindings } from "@/lib/safety/employer";
+import { checkPosting } from "@/lib/safety/rules";
 import { MarkAsSent, StatusControl } from "./status-control";
 import { SectionsMenu } from "./sections-menu";
 import { ThemeMenu } from "./theme-menu";
@@ -262,6 +264,8 @@ export type ApplicationViewProps = {
   initialTab: Tab;
   /** Whether an AI provider is set up; without one, the AI buttons point to Settings. */
   aiReady: boolean;
+  /** hunt: what "Check this employer" found for the company in the last month, if it was looked up. */
+  employerCheck?: EmployerFindings | null;
   /** Units being rewritten in the background (E8-4), e.g. since before a reload. */
   rewriting: { jobId: string; document: DocumentKind; unitId: string }[];
   /** Every change across the documents, and the questions answered, newest first (E30-11). */
@@ -322,6 +326,7 @@ export function ApplicationView({
   checkingRequirements = null,
   initialTab,
   aiReady,
+  employerCheck = null,
   rewriting: rewritingAtLoad,
   messages,
   history = [],
@@ -332,6 +337,11 @@ export function ApplicationView({
   const [tab, setTab] = useState(initialTab);
   // Kept here: the Job posting tab is drawn again on every visit, and switching tabs doesn't reload the page.
   const [facts, setFacts] = useState(factsAtLoad);
+  // hunt: what the safety check finds in the posting it was made from; nothing without its text.
+  const safety = useMemo(
+    () => (posting.text.trim() ? checkPosting({ title: application.title, company: application.company, description: posting.text, url: posting.url }) : null),
+    [application.title, application.company, posting.text, posting.url],
+  );
   const [followLayout, showFollowLayout] = useOptimistic(application.followThemeLayout);
   const [photoChoice, showPhotoChoice] = useOptimistic(application.showPhoto);
   const showPhoto = photoChoice ?? profile.photo?.onResumes ?? false;
@@ -1204,7 +1214,7 @@ export function ApplicationView({
           </button>
         )}
         {application.status === "DRAFT" && !writingApp && (resume || letter) && (
-          <ReadyToSend applicationId={application.id} postingUrl={posting.url} basics={profile.basics} hasResume={Boolean(resume)} hasLetter={Boolean(letter)} onCopyLetter={copyLetter} />
+          <ReadyToSend applicationId={application.id} postingUrl={posting.url} basics={profile.basics} hasResume={Boolean(resume)} hasLetter={Boolean(letter)} onCopyLetter={copyLetter} safety={safety} employer={posting.text.trim() ? { company: application.company, description: posting.text, found: employerCheck } : null} />
         )}
         <FitPanel
           summary={
@@ -1357,7 +1367,7 @@ export function ApplicationView({
             onWrite={() => void writeEmail()}
             attachments={attachments}
             gmail={gmail && { sender: gmail.sender, sentBefore: gmail.sentBefore }}
-            markAsSent={application.status === "DRAFT" ? <MarkAsSent id={application.id} variant={email ? "secondary" : "primary"} /> : undefined}
+            markAsSent={application.status === "DRAFT" ? <MarkAsSent id={application.id} variant={email ? "secondary" : "primary"} warning={safety?.verdict === "scam"} /> : undefined}
             before={messageTab === "email" ? messageCard : null}
           />
         </TabsContent>

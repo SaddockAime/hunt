@@ -101,7 +101,7 @@ describe("importExport (E10-6)", () => {
     await prisma().agentSearch.create({ data: { id: "go-search", name: "Go", query: { keywords: "Go", place: "", country: "nl", radiusKm: 50, remoteOnly: false, postedWithin: "any" }, profileId: "backend" } });
     await prisma().startup.create({ data: { id: "go-startup", source: "HN", externalId: "go", company: "Gopher", roles: [], emails: [], links: [], reasons: [], profileId: "backend" } });
     const file = await asFile();
-    expect(file.schemaVersion).toBe(16);
+    expect(file.schemaVersion).toBe(17);
     expect(file.profiles?.map((profile) => profile.name)).toEqual(["Senior Product Designer", "Backend"]);
     await prisma().profile.deleteMany({ where: { id: "backend" } });
 
@@ -374,6 +374,29 @@ describe("importExport (E10-6)", () => {
     await importExport(prisma(), parsed.data);
     expect(await prisma().agentCandidate.count()).toBe(0);
     expect(await prisma().application.findUniqueOrThrow({ where: { id: draft.id } })).toMatchObject({ origin: "MANUAL", awaitingReview: false });
+  });
+
+  it("restores the companies never shown, drops what was found about employers, and reads older files as having none (hunt)", async () => {
+    await prisma().blockedCompany.create({ data: { companyKey: "shady deals", name: "Shady Deals Ltd", createdAt: new Date("2026-12-01T10:00:00Z") } });
+    const file = await asFile();
+    expect(file.blockedCompanies).toEqual([{ companyKey: "shady deals", name: "Shady Deals Ltd", createdAt: new Date("2026-12-01T10:00:00Z") }]);
+    expect(JSON.stringify(file)).not.toContain("employerCheck");
+
+    // What this install had is replaced by the file's.
+    await prisma().blockedCompany.create({ data: { companyKey: "other", name: "Other" } });
+    await prisma().employerCheck.create({ data: { companyKey: "acme relief", findings: {}, checkedWith: "hunt-employer@1" } });
+    await importExport(prisma(), file);
+    expect(await prisma().blockedCompany.findMany({ select: { companyKey: true, name: true, createdAt: true } })).toEqual(file.blockedCompanies);
+    expect(await prisma().employerCheck.count()).toBe(0);
+
+    const older = JSON.parse(JSON.stringify(file));
+    delete older.blockedCompanies;
+    older.schemaVersion = 16;
+    const parsed = parseExport(JSON.stringify(older));
+    expect(parsed).toMatchObject({ ok: true, data: { blockedCompanies: [] } });
+    if (!parsed.ok) return;
+    await importExport(prisma(), parsed.data);
+    expect(await prisma().blockedCompany.count()).toBe(0);
   });
 
   it("restores Startups with what the user did with them, and reads files from before them as having none (#222)", async () => {
