@@ -1442,7 +1442,7 @@ describe("the Offer column and drafted messages (E30-7, E30-8)", () => {
 
   it("shows a drafted message to copy, and I sent it", async () => {
     const user = userEvent.setup();
-    const messageDraft = { kind: "decline" as const, to: "careers@ledgerly.example", subject: "Re: Offer", body: "Thank you, but…", writtenWith: "write-message@1", at: "2026-11-17T10:00:00.000Z" };
+    const messageDraft = { kind: "decline" as const, to: "careers@ledgerly.example", subject: "Re: Offer", body: "Thank you, but…", writtenWith: "write-message@2", at: "2026-11-17T10:00:00.000Z" };
     open({ messageDraft, initialTab: "email" });
     const card = screen.getByRole("region", { name: "Declining politely" });
     expect(within(card).getByRole("textbox", { name: "Message" })).toHaveValue("Thank you, but…");
@@ -1452,7 +1452,7 @@ describe("the Offer column and drafted messages (E30-7, E30-8)", () => {
   });
 
   it("offers Send reply instead when it can go out in the Gmail thread", () => {
-    const messageDraft = { kind: "accept" as const, to: "", subject: "Re: Offer", body: "Yes!", writtenWith: "write-message@1", at: "2026-11-17T10:00:00.000Z" };
+    const messageDraft = { kind: "accept" as const, to: "", subject: "Re: Offer", body: "Yes!", writtenWith: "write-message@2", at: "2026-11-17T10:00:00.000Z" };
     const gmail = { sender: { from: "jane@gmail.com" }, sentBefore: true, emails: [], moveTo: [], reading: true };
     open({ messageDraft, initialTab: "conversation", threadReady: true, gmail });
     const card = screen.getByRole("region", { name: "Your acceptance" });

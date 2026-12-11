@@ -7,6 +7,8 @@ import { isFrameUnit } from "@/lib/letter-frame";
 import type { ProfileData } from "@/lib/profile";
 import { TONES } from "@/lib/tones";
 import { isVerbatimUnit } from "@/lib/unit-text";
+import { packSignOff } from "@/lib/writing/packs";
+import { polish } from "@/lib/writing/polish";
 
 import { guardSources, unverifiedFacts } from "../fact-guard";
 
@@ -16,7 +18,6 @@ import {
   CREATIVITY,
   jobForPrompt,
   languageRule,
-  NO_EM_DASHES,
   profileForPrompt,
   requirementTexts,
   servedRequirements,
@@ -24,10 +25,11 @@ import {
   system,
   truthfulness,
   UNTRUSTED_POSTING,
+  writingStyle,
   type Task,
 } from "./prompt-parts";
 
-const REFINE_CHAT_VERSION = "refine-chat@10";
+const REFINE_CHAT_VERSION = "refine-chat@11";
 
 const answerSchema = z.object({
   reply: z.string(),
@@ -92,7 +94,7 @@ export const refineChat: Task<RefineInput, Refinement> = async (provider, input,
   const looking = viewing ? LOOKING_AT[viewing] : null;
   const answer = await provider.complete({
     task: "refine-chat",
-    system: system(INSTRUCTIONS, SERVES_RULE, `Current letter tone: ${TONES[tone].label}.`, truthfulness(options.strict), candidateFacts(profile, facts), CREATIVITY[options.creativity], languageRule(options.language), UNTRUSTED_POSTING, NO_EM_DASHES),
+    system: system(INSTRUCTIONS, SERVES_RULE, `Current letter tone: ${TONES[tone].label}.`, truthfulness(options.strict), candidateFacts(profile, facts), CREATIVITY[options.creativity], languageRule(options.language), UNTRUSTED_POSTING, writingStyle(options.language ?? extracted.language, { voice: options.voice })),
     messages: [
       {
         role: "user",
@@ -126,7 +128,8 @@ export const refineChat: Task<RefineInput, Refinement> = async (provider, input,
   if (!answer.declined) {
     for (const edit of answer.edits) {
       const unit = documents[edit.document].find((entry) => entry.id === edit.unitId);
-      const text = edit.text.trim();
+      // hunt: only typography is tidied (src/lib/writing/polish.ts).
+      const text = polish(edit.text.trim(), options.language ?? extracted.language, edit.document === DocumentKind.RESUME ? "resume" : edit.document === DocumentKind.EMAIL ? "email" : "letter");
       // A certification, publication or custom section stays as the candidate wrote it (#293, #218, #298).
       if (unit && text && text !== unit.text && !isVerbatimUnit(unit.id)) {
         // E6-6: in strict mode, note what the profile and posting don't back.
@@ -144,14 +147,14 @@ export const refineChat: Task<RefineInput, Refinement> = async (provider, input,
         });
       }
     }
-    // A new tone brings its own sign-off in English letters (APP-10).
+    // A new tone brings its own sign-off (APP-10), where hunt knows the language's (src/lib/writing/packs.ts).
     const signOff = letter.find((unit) => unit.id === SIGN_OFF_UNIT);
-    const english = /^english$/i.test(options.language ?? extracted.language ?? "English");
-    if (newTone && signOff && english) {
+    const toneSignOff = newTone ? packSignOff(options.language ?? extracted.language ?? "English", newTone) : null;
+    if (newTone && signOff && toneSignOff) {
       edits.set(`${DocumentKind.COVER_LETTER} ${SIGN_OFF_UNIT}`, {
         document: DocumentKind.COVER_LETTER,
         unitId: SIGN_OFF_UNIT,
-        text: TONES[newTone].signOff,
+        text: toneSignOff,
         previousText: signOff.text,
       });
     }

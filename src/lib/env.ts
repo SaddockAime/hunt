@@ -5,6 +5,7 @@ import path from "node:path";
 import { z } from "zod";
 
 import { isPasswordHash } from "@/lib/auth/password-hash";
+import { withGeneratedSecret } from "@/lib/generated-secret";
 
 const SECRET_MIN_LENGTH = 32;
 const GENERATE_SECRET = "for example the output of `openssl rand -base64 32`";
@@ -38,7 +39,7 @@ const schema = z.object({
   ),
   DOSSIER_SECRET: required(
     "DOSSIER_SECRET",
-    `Set it to a random string of at least ${SECRET_MIN_LENGTH} characters, ${GENERATE_SECRET}.`,
+    `Set it to a random string of at least ${SECRET_MIN_LENGTH} characters, ${GENERATE_SECRET}, or leave it out and give hunt a data folder it can write to (DOSSIER_DATA_DIR, /data by default): it makes one there.`,
   ).pipe(
     z.string().min(SECRET_MIN_LENGTH, {
       error: (issue) =>
@@ -232,7 +233,8 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
 let cached: Env | undefined;
 
 function load(): Env {
-  cached ??= parseEnv(process.env);
+  // hunt: without DOSSIER_SECRET, the one made in the data folder (generated-secret.ts).
+  cached ??= parseEnv(withGeneratedSecret(process.env));
   return cached;
 }
 

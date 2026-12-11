@@ -7,6 +7,8 @@ import { customSectionUnits } from "@/lib/custom-section-units";
 import { certificationLabel, resumeCertifications, resumeCustomSections, resumePublications, sameName, type ProfileData } from "@/lib/profile";
 import { lineText } from "@/lib/changed-lines";
 import { inEditorOrder, skillsText } from "@/lib/skill-groups";
+import { isVerbatimUnit } from "@/lib/unit-text";
+import { polish } from "@/lib/writing/polish";
 
 import { guardSources, guardUnits } from "../fact-guard";
 
@@ -16,7 +18,6 @@ import {
   CREATIVITY,
   jobForPrompt,
   languageRule,
-  NO_EM_DASHES,
   profileForPrompt,
   requirementTexts,
   servedRequirements,
@@ -24,10 +25,11 @@ import {
   system,
   truthfulness,
   UNTRUSTED_POSTING,
+  writingStyle,
   type Task,
 } from "./prompt-parts";
 
-const TAILOR_RESUME_VERSION = "tailor-resume@10";
+const TAILOR_RESUME_VERSION = "tailor-resume@11";
 
 /** A bullet, and which requirements it serves (E30-4); a plain line from a model that leaves them out. */
 // Nullable as well as optional: strict JSON schemas (zodResponseFormat) refuse a field that's only optional.
@@ -78,7 +80,7 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
       CREATIVITY[options.creativity],
       languageRule(options.language),
       UNTRUSTED_POSTING,
-      NO_EM_DASHES,
+      writingStyle(options.language ?? extracted.language, { resume: true }),
     ),
     messages: [
       {
@@ -98,7 +100,10 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
     signal: options.signal,
   });
   // The languages line in the resume's language: the chosen one, or the posting's.
-  const units = resumeUnits(profile, answer, documentLabels(options.language ?? extracted.language), { keepSkillOrder, requirements: requirementTexts(extracted, match) });
+  const units = resumeUnits(profile, answer, documentLabels(options.language ?? extracted.language), { keepSkillOrder, requirements: requirementTexts(extracted, match) }).map((unit) =>
+    // hunt: the typography of what the model wrote is tidied; what comes from the profile word for word stays.
+    isVerbatimUnit(unit.id) || unit.id === "skills" || unit.id === "languages" ? unit : { ...unit, text: polish(unit.text, options.language ?? extracted.language, "resume") },
+  );
   // E6-6: in strict mode, note what the profile and posting don't back.
   return {
     data: options.strict ? guardUnits(units, guardSources(profile, extracted, posting, facts)) : units,

@@ -5,7 +5,7 @@
 #   ./hunt.sh stop             stop hunt (your data is kept)
 #   ./hunt.sh update           get the latest hunt and restart it
 #   ./hunt.sh logs             follow hunt's log
-#   ./hunt.sh reset-password   forget the password, then choose a new one in the browser
+#   ./hunt.sh reset-password   forget the password (and two-step sign-in), then choose a new one in the browser
 #   ./hunt.sh help             this list
 #
 # It needs Docker (Docker Desktop on macOS and Windows, Docker Engine on
@@ -179,10 +179,11 @@ reset_password() {
   if [ -n "$(setting DOSSIER_PASSWORD)" ]; then
     fail "Your password is set with DOSSIER_PASSWORD in $ENV_FILE. Remove that line, then run ./hunt.sh reset-password again."
   fi
-  step "Forgetting the password"
+  step "Forgetting the password and two-step sign-in"
   compose up -d
   wait_until_ready
-  compose exec -T app rm -f /data/password-hash
+  # Two-step sign-in goes too: whoever lost the password may have lost the phone. Turn it on again in Settings → Sign-in.
+  compose exec -T app rm -f /data/password-hash /data/two-step.json
   compose restart app >/dev/null
   wait_until_ready
   show_and_open

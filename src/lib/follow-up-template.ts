@@ -4,6 +4,8 @@
 // The message is only ever drafted: the user reads it, changes it and sends
 // it themselves.
 
+import { stylePack } from "@/lib/writing/packs";
+
 export const FOLLOW_UP_BLANKS = ["company", "role", "name", "date"] as const;
 type FollowUpBlank = (typeof FOLLOW_UP_BLANKS)[number];
 
@@ -15,6 +17,28 @@ Thank you for your time and consideration.
 
 Kind regards,
 {name}`;
+
+/** hunt: the default in French, as a French follow-up is written. */
+const FRENCH_FOLLOW_UP_TEMPLATE = `Madame, Monsieur,
+
+Je vous ai adressé le {date} ma candidature au poste de {role} chez {company}. Ce poste m'intéresse toujours beaucoup, et je peux vous envoyer tout document utile.
+
+Je vous remercie de votre attention et me tiens à votre disposition pour un entretien.
+
+Cordialement,
+{name}`;
+
+const FOLLOW_UP_TEMPLATES: Record<string, string> = { en: DEFAULT_FOLLOW_UP_TEMPLATE, fr: FRENCH_FOLLOW_UP_TEMPLATE };
+
+/** The default template in the application's language, English for one without its own. */
+export function defaultFollowUpTemplate(language: string | null | undefined): string {
+  return FOLLOW_UP_TEMPLATES[stylePack(language).tag] ?? DEFAULT_FOLLOW_UP_TEMPLATE;
+}
+
+/** Whether a template is one of hunt's defaults, which isn't kept as the user's own. */
+export function isDefaultFollowUpTemplate(template: string): boolean {
+  return Object.values(FOLLOW_UP_TEMPLATES).some((entry) => entry.trim() === template.trim());
+}
 
 export const MAX_FOLLOW_UP_TEMPLATE = 5_000;
 
@@ -30,19 +54,23 @@ export type FollowUpValues = {
 };
 
 /** The template's text with its blanks filled in; a blank with nothing to fill it reads naturally or drops out. */
-export function fillFollowUpTemplate(template: string, values: FollowUpValues): string {
+export function fillFollowUpTemplate(template: string, values: FollowUpValues, language?: string | null): string {
   const date = values.date.trim();
+  const words = stylePack(language).words;
   const filled: Record<FollowUpBlank, string> = {
-    company: values.company.trim() || "your organisation",
-    role: values.role.trim() || "advertised",
+    // English says "your organisation" here, as it always has.
+    company: values.company.trim() || (words.and === "and" ? "your organisation" : words.yourCompany),
+    role: values.role.trim() || words.advertised,
     name: values.name.trim(),
-    date: date || "recently",
+    date: date || words.recently,
   };
   return (
     template
       .replace(/\r\n?/g, "\n")
-      // Without a day, "on {date}" goes rather than saying "on recently".
-      .replace(/[ \t]+on \{date\}/g, date ? " on {date}" : " recently")
+      // French: without a role, "au poste proposé" rather than "au poste de proposé".
+      .replace(/au poste de \{role\}/g, values.role.trim() ? "au poste de {role}" : "au poste proposé")
+      // Without a day, "on {date}" (French "le {date}") goes rather than saying "on recently".
+      .replace(/[ \t]+(on|le) \{date\}/g, (whole, word: string) => (date ? ` ${word} {date}` : ` ${filled.date}`))
       .replace(/\{(\w+)\}/g, (whole, name: string) => ((FOLLOW_UP_BLANKS as readonly string[]).includes(name) ? filled[name as FollowUpBlank] : whole))
       .split("\n")
       .map((line) => line.trimEnd())
@@ -52,7 +80,9 @@ export function fillFollowUpTemplate(template: string, values: FollowUpValues): 
   );
 }
 
-/** "Following up on my application: Backend Engineer". */
-export function followUpSubject(role: string): string {
-  return role.trim() ? `Following up on my application: ${role.trim()}` : "Following up on my application";
+/** "Following up on my application: Backend Engineer", in French "Suivi de ma candidature : …". */
+export function followUpSubject(role: string, language?: string | null): string {
+  const french = stylePack(language).tag === "fr";
+  const lead = french ? "Suivi de ma candidature" : "Following up on my application";
+  return role.trim() ? `${lead}${french ? "\u00a0:" : ":"} ${role.trim()}` : lead;
 }

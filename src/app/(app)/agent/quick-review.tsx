@@ -8,6 +8,7 @@ import { EmployerCheck } from "@/components/employer-check";
 import { SafetyNotice } from "@/components/safety-notice";
 import { ScoreRing } from "@/components/score-ring";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { KEY_HINT, PHONE_ACTIONS, PHONE_SHEET } from "@/components/ui/phone-sheet";
 import type { AgentCandidateView } from "@/lib/agent/view";
 import { fitWords, withoutPoints } from "@/lib/posting-coverage";
 
@@ -74,7 +75,7 @@ export function QuickReview({
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
         <Dialog.Content
           onKeyDown={onKeyDown}
-          className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[min(760px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-dialog border border-line-popover bg-card p-6 shadow-menu"
+          className={`fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[min(760px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-dialog border border-line-popover bg-card p-6 shadow-menu ${PHONE_SHEET}`}
         >
           <div className="flex items-baseline justify-between gap-4">
             <Dialog.Title className="font-serif text-[22px] leading-tight">Quick review</Dialog.Title>
@@ -118,7 +119,7 @@ export function QuickReview({
                   )}
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+              <div className={`flex flex-wrap items-center gap-2 border-t border-line pt-4 ${PHONE_ACTIONS}`}>
                 <Button size="sm" onClick={() => decide("apply")}>
                   Apply <Key>A</Key>
                 </Button>
@@ -157,7 +158,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 
 function Key({ children }: { children: string }) {
   return (
-    <kbd aria-hidden="true" className="ml-1 rounded border border-current/30 px-1 font-sans text-[11px] leading-4 opacity-70">
+    <kbd aria-hidden="true" className={KEY_HINT}>
       {children}
     </kbd>
   );

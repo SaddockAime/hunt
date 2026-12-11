@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { AiProvider, Creativity, DateFormat, JobStatus, PaperSize, Tone } from "@/generated/prisma/enums";
 import { MAX_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
+import { MAX_WRITING_VOICE } from "@/lib/writing/voice";
 import { action, ActionError } from "@/lib/action";
 import { lockAgentSearches } from "@/lib/agent/searches";
 import { AiError, createProvider } from "@/lib/ai";
@@ -29,6 +30,7 @@ import { checkForUpdate } from "@/lib/update-check";
 import { redirectProblem } from "@/lib/connector/oauth";
 import { countTailoredDocuments, deleteAllDownloads, zipPdfsJob } from "@/lib/jobs/zip-pdfs";
 import { disconnectGoogle } from "@/lib/google/account";
+import { forgetMicrosoftToken } from "@/lib/mail/microsoft";
 import { prisma } from "@/lib/prisma";
 import { loadScoringConfig, SCORER_KEY_CONTEXT, scoringView } from "@/lib/scoring/config";
 import { testScorer } from "@/lib/scoring";
@@ -405,6 +407,8 @@ export const updateSettings = action(
     documentsToWrite: z.enum(DOCUMENTS_TO_WRITE).optional(),
     /** hunt: the follow-up message used without AI; null for the default. */
     followUpTemplate: z.string().max(MAX_FOLLOW_UP_TEMPLATE).nullable().optional(),
+    /** hunt: a sample of the user's own writing; null without one. */
+    writingVoice: z.string().max(MAX_WRITING_VOICE).nullable().optional(),
     nightlyBackup: z.boolean().optional(),
     jobRetentionHours: z.number().refine(isJobRetention).optional(),
     updateCheck: z.boolean().optional(),
@@ -449,6 +453,7 @@ export const deleteEverything = action(z.object({ confirm: z.literal("DELETE") }
   for (const job of unfinished) await cancelJob(job.id);
   // Revokes Dossier's access at Google too (E15-1).
   await disconnectGoogle().catch(() => {});
+  forgetMicrosoftToken();
 
   await prisma.$transaction(async (tx) => {
     await lockAgentSearches(tx);
@@ -473,8 +478,9 @@ export const deleteEverything = action(z.object({ confirm: z.literal("DELETE") }
     await tx.startupBlock.deleteMany();
     await tx.blockedCompany.deleteMany();
     await tx.employerCheck.deleteMany();
-    // Mail fetched from Gmail (E15-3).
+    // Mail fetched from Gmail (E15-3), and hunt's mailbox with its password or token.
     await tx.emailMessage.deleteMany();
+    await tx.mailAccount.deleteMany();
     // Applications take their history, documents, chat and notes along.
     await tx.application.deleteMany();
     await tx.experience.deleteMany();

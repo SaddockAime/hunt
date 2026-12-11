@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { passwordIsSet } from "@/lib/auth/password-store";
+import { twoStepIsOn } from "@/lib/auth/two-step-store";
 import { getSession } from "@/lib/auth/session";
 import { isDesktopApp } from "@/lib/desktop";
 import { isDesktopClient } from "@/lib/desktop-client";
@@ -39,9 +40,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <DesktopBrowserWait next={safeNextPath(typeof next === "string" ? next : null)} expired={link === "expired"} />
         ) : (
           <>
-            <LoginForm next={typeof next === "string" ? next : undefined} keepsSession={isDesktopClient((await headers()).get("user-agent"))} />
+            <LoginForm next={typeof next === "string" ? next : undefined} keepsSession={isDesktopClient((await headers()).get("user-agent"))} twoStep={twoStepIsOn()} />
             <p className="text-meta leading-[1.6] text-pretty text-muted">
               Forgot your password? Run <code className="font-mono text-label">./hunt.sh reset-password</code> and choose a new one.
+              {twoStepIsOn() && " Lost your phone? Use a recovery code instead of the 6-digit code."}
             </p>
           </>
         )}

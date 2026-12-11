@@ -3,9 +3,11 @@ import { z } from "zod";
 import type { Extracted } from "@/lib/application-data";
 import type { ProfileData } from "@/lib/profile";
 
-import { applicationFacts, jobForPrompt, languageRule, MAX_POSTING_CHARACTERS, NO_EM_DASHES, profileForPrompt, system, truthfulness, UNTRUSTED_POSTING, type Task } from "./prompt-parts";
+import { polish } from "@/lib/writing/polish";
 
-const ANSWER_FORM_VERSION = "answer-form@1";
+import { applicationFacts, jobForPrompt, languageRule, MAX_POSTING_CHARACTERS, profileForPrompt, system, truthfulness, UNTRUSTED_POSTING, writingStyle, type Task } from "./prompt-parts";
+
+const ANSWER_FORM_VERSION = "answer-form@2";
 
 // hunt: "Paste the form's questions". An application form's own questions,
 // pasted by the user, each with a draft answer to copy into the form. From
@@ -46,7 +48,7 @@ export type FormAnswer = { question: string; answer: string };
 export const answerForm: Task<AnswerFormInput, FormAnswer[]> = async (provider, { questions, profile, extracted, facts, posting }, options) => {
   const answer = await provider.complete({
     task: "answer-form",
-    system: system(INSTRUCTIONS, truthfulness(options.strict), languageRule(options.language), UNTRUSTED_FORM, UNTRUSTED_POSTING, NO_EM_DASHES),
+    system: system(INSTRUCTIONS, truthfulness(options.strict), languageRule(options.language), UNTRUSTED_FORM, UNTRUSTED_POSTING, writingStyle(options.language ?? extracted.language, { voice: options.voice })),
     messages: [
       {
         role: "user",
@@ -67,7 +69,7 @@ export const answerForm: Task<AnswerFormInput, FormAnswer[]> = async (provider, 
     signal: options.signal,
   });
   const data = answer.answers
-    .map((entry) => ({ question: entry.question.trim(), answer: entry.answer.trim() }))
+    .map((entry) => ({ question: entry.question.trim(), answer: polish(entry.answer.trim(), options.language ?? extracted.language, "email") }))
     .filter((entry) => entry.question && entry.answer)
     .slice(0, MAX_FORM_ANSWERS);
   return { data, promptVersion: ANSWER_FORM_VERSION };

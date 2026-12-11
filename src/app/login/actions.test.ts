@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { knownBrowser, rememberBrowser } from "@/lib/auth/known-browser";
 import { startLoginAttempt } from "@/lib/auth/login-throttle";
 import { passwordMatches, startSession } from "@/lib/auth/session";
+import { secondStepPasses, twoStepIsOn } from "@/lib/auth/two-step-store";
 import { prisma } from "@/lib/prisma";
 import { loadProfileName } from "@/lib/profile-data";
 
@@ -28,6 +29,7 @@ vi.mock("@/lib/auth/login-throttle", () => ({ startLoginAttempt: vi.fn() }));
 vi.mock("@/lib/auth/known-browser", () => ({ knownBrowser: vi.fn(async () => null), rememberBrowser: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/profile-data", () => ({ loadProfileName: vi.fn() }));
+vi.mock("@/lib/auth/two-step-store", () => ({ twoStepIsOn: vi.fn(() => false), secondStepPasses: vi.fn(() => false) }));
 
 const succeeded = vi.fn();
 const letThrough = () => vi.mocked(startLoginAttempt).mockResolvedValue({ allowed: true, succeeded });
@@ -155,5 +157,38 @@ describe("signInWithForm", () => {
       /^redirect \/$/,
     );
     expect(startSession).toHaveBeenCalledWith({ persistent: false });
+  });
+});
+
+describe("two-step sign-in (hunt)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(passwordMatches).mockImplementation(async (candidate) => candidate === "correct horse");
+    letThrough();
+    vi.mocked(loadProfileName).mockResolvedValue("Jane Doe");
+    vi.mocked(twoStepIsOn).mockReturnValue(true);
+    vi.mocked(secondStepPasses).mockImplementation((code) => code === "123456");
+  });
+
+  it("asks for the code after the right password, and starts no session without it", async () => {
+    await expect(signIn({ password: "correct horse", remember: false })).resolves.toEqual({ ok: false, error: loginMessages.needCode });
+    await expect(signIn({ password: "correct horse", code: "999999", remember: false })).resolves.toEqual({ ok: false, error: loginMessages.wrongCode });
+    expect(startSession).not.toHaveBeenCalled();
+    // A wrong code counts as a failed attempt, as a wrong password does.
+    expect(succeeded).not.toHaveBeenCalled();
+  });
+
+  it("doesn't check a code when the password is wrong", async () => {
+    await expect(signIn({ password: "hunter2", code: "123456", remember: false })).resolves.toEqual({ ok: false, error: loginMessages.wrong });
+    expect(secondStepPasses).not.toHaveBeenCalled();
+  });
+
+  it("signs in with the password and the code, from the page's own form too", async () => {
+    await expect(signIn({ password: "correct horse", code: "123456", remember: false })).resolves.toMatchObject({ ok: true });
+    expect(succeeded).toHaveBeenCalled();
+    const data = new FormData();
+    data.set("password", "correct horse");
+    data.set("code", "123456");
+    await expect(signInWithForm(null, data)).rejects.toThrow(/^redirect \/$/);
   });
 });

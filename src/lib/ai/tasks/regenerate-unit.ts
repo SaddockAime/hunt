@@ -6,6 +6,8 @@ import { emailParts } from "@/lib/application-email";
 import { isFrameUnit } from "@/lib/letter-frame";
 import type { ProfileData } from "@/lib/profile";
 import { TONES } from "@/lib/tones";
+import { packSignOff } from "@/lib/writing/packs";
+import { polish } from "@/lib/writing/polish";
 import { bulletLines, isBulletUnit } from "@/lib/unit-text";
 
 import { guardSources, guardUnits } from "../fact-guard";
@@ -17,15 +19,15 @@ import {
   CREATIVITY,
   jobForPrompt,
   languageRule,
-  NO_EM_DASHES,
   profileForPrompt,
   system,
   truthfulness,
   UNTRUSTED_POSTING,
+  writingStyle,
   type Task,
 } from "./prompt-parts";
 
-const REGENERATE_UNIT_VERSION = "regenerate-unit@6";
+const REGENERATE_UNIT_VERSION = "regenerate-unit@7";
 
 /** What the letter's frame parts are, for the model (E8-11). */
 const FRAME_PARTS: Record<string, string> = {
@@ -92,7 +94,7 @@ export const regenerateUnit: Task<RegenerateInput, Unit> = async (provider, inpu
       CREATIVITY[options.creativity],
       languageRule(options.language),
       UNTRUSTED_POSTING,
-      NO_EM_DASHES,
+      writingStyle(options.language ?? extracted.language, { resume: kind === DocumentKind.RESUME, voice: options.voice }),
     ),
     messages: [
       {
@@ -113,10 +115,11 @@ export const regenerateUnit: Task<RegenerateInput, Unit> = async (provider, inpu
     creativity: options.creativity,
     signal: options.signal,
   });
-  const text = bullets ? bulletLines(answer.text) : answer.text.trim();
-  // An English sign-off stays the tone's.
-  const english = /^english$/i.test(options.language ?? extracted.language ?? "English");
-  const updated = { ...unit, text: unit.id === SIGN_OFF_UNIT && english ? TONES[tone].signOff : text || unit.text };
+  const language = options.language ?? extracted.language;
+  // hunt: only typography is tidied (src/lib/writing/polish.ts).
+  const text = polish(bullets ? bulletLines(answer.text) : answer.text.trim(), language, kind === DocumentKind.RESUME ? "resume" : kind === DocumentKind.EMAIL ? "email" : "letter");
+  // A sign-off stays the tone's own where hunt knows the language's (src/lib/writing/packs.ts).
+  const updated = { ...unit, text: unit.id === SIGN_OFF_UNIT ? (packSignOff(language, tone) ?? (text || unit.text)) : text || unit.text };
   return {
     // The letter's recipient and greeting aren't claims about the candidate.
     data:

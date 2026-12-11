@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>hunt can't be reached</title>
+    <link rel="icon" href="/icons/icon-192.png" />
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: light-dark(#f4f2ed, #22201d);
+        color: light-dark(#1d1c1a, #f0ede7);
+        font: 16px/1.5 system-ui, sans-serif;
+      }
+      main { max-width: 26rem; padding: 2rem 1.25rem; }
+      h1 { font-size: 1.25rem; margin: 1rem 0 0.5rem; }
+      p { color: light-dark(#69655d, #aaa59c); margin: 0 0 0.75rem; }
+      a {
+        display: inline-block;
+        margin-top: 0.5rem;
+        padding: 0.75rem 1.25rem;
+        border-radius: 8px;
+        background: light-dark(#222222, #ebe7df);
+        color: light-dark(#fbfaf7, #1d1c1a);
+        text-decoration: none;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" width="48" height="48" />
+      <h1>hunt can't be reached</h1>
+      <p>
+        This phone or computer is offline, or the server running hunt isn't answering. Nothing you've saved is lost:
+        it's all on the server.
+      </p>
+      <p>Check your connection (or your VPN, if you reach hunt through one), then try again.</p>
+      <p><a href="/">Try again</a></p>
+    </main>
+  </body>
+</html>

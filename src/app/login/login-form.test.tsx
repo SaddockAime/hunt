@@ -89,4 +89,19 @@ describe("LoginForm", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/profile"));
     expect(toastResult).toHaveBeenCalledWith(result);
   });
+
+  it("asks for the authenticator's code too when two-step sign-in is on, and goes back to it when it's wrong (hunt)", async () => {
+    vi.mocked(signIn).mockResolvedValue({ ok: false, error: loginMessages.wrongCode });
+    render(<LoginForm twoStep />);
+    const code = screen.getByLabelText("Code from your authenticator app");
+    expect(code).toHaveAttribute("name", "code");
+    expect(code).toHaveAttribute("autocomplete", "one-time-code");
+    expect(code).toHaveAttribute("inputmode", "numeric");
+    await userEvent.type(screen.getByLabelText("Password"), "correct horse");
+    await userEvent.type(code, "123456");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(signIn).toHaveBeenCalledWith({ password: "correct horse", code: "123456", remember: false, next: undefined });
+    expect(await screen.findByRole("alert")).toHaveTextContent(loginMessages.wrongCode);
+    expect(code).toHaveFocus();
+  });
 });

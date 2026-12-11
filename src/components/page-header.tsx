@@ -36,7 +36,7 @@ export function PageHeader({ title, description, actions, before, breadcrumb }: 
       </PageBar>
       {/* The screen's content starts 32px under the bar, after the description if there is one. */}
       {description ? (
-        <p className="max-w-[620px] px-10 pt-1 pb-8 text-lead text-pretty text-muted">{description}</p>
+        <p className="max-w-[620px] px-4 md:px-10 pt-1 pb-8 text-lead text-pretty text-muted">{description}</p>
       ) : (
         <div aria-hidden="true" className="h-8" />
       )}
@@ -59,7 +59,7 @@ export function PageBar({ children, compact = false }: { children: ReactNode; /*
         className={
           compact
             ? "flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3 rounded-t-panel border border-line-card border-b-line bg-surface px-7 py-[18px]"
-            : "flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-t-panel border border-b-0 border-line-card bg-surface px-10 pt-7 pb-4"
+            : "flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-t-panel border border-b-0 border-line-card bg-surface px-4 md:px-10 pt-7 pb-4"
         }
       >
         {children}

@@ -5,6 +5,8 @@ import type { Extracted, Match, Unit } from "@/lib/application-data";
 import { emailUnits, isEmailAddress } from "@/lib/application-email";
 import type { ProfileData } from "@/lib/profile";
 import { TONES } from "@/lib/tones";
+import { signOffFor } from "@/lib/writing/packs";
+import { polish } from "@/lib/writing/polish";
 
 import { guardSources, guardUnits } from "../fact-guard";
 
@@ -14,17 +16,17 @@ import {
   CREATIVITY,
   jobForPrompt,
   languageRule,
-  NO_EM_DASHES,
   postingForPrompt,
   profileForPrompt,
   system,
   truthfulness,
   UNTRUSTED_POSTING,
+  writingStyle,
   type Task,
 } from "./prompt-parts";
 import { withoutFrame } from "./write-cover-letter";
 
-const WRITE_EMAIL_VERSION = "write-email@2";
+const WRITE_EMAIL_VERSION = "write-email@3";
 
 const answerSchema = z.object({
   contactName: z.string().nullable(),
@@ -74,7 +76,7 @@ export const writeEmail: Task<EmailInput, Unit[]> = async (provider, { profile, 
       CREATIVITY[options.creativity],
       languageRule(options.language),
       UNTRUSTED_POSTING,
-      NO_EM_DASHES,
+      writingStyle(options.language ?? extracted.language, { voice: options.voice }),
     ),
     messages: [
       {
@@ -96,11 +98,11 @@ export const writeEmail: Task<EmailInput, Unit[]> = async (provider, { profile, 
     signal: options.signal,
   });
 
-  // English emails get the tone's own sign-off, as letters do; other languages keep the model's.
+  // hunt: the language's own sign-off for the tone, as letters have; otherwise the model's.
   const language = options.language ?? extracted.language ?? "English";
-  const signOff = /^english$/i.test(language) || !answer.signOff.trim() ? TONES[tone].signOff : answer.signOff.trim();
+  const signOff = signOffFor(language, tone, answer.signOff);
   const paragraphs = withoutFrame(answer.paragraphs.map((text) => ({ text })), signOff)
-    .map((paragraph) => paragraph.text.trim())
+    .map((paragraph) => polish(paragraph.text.trim(), language, "email"))
     .filter(Boolean);
   const body = [answer.greeting.trim(), ...paragraphs, [signOff, profile.basics.name.trim()].filter(Boolean).join("\n")]
     .filter(Boolean)

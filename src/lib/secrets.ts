@@ -29,6 +29,13 @@ export const GOOGLE_TOKEN: SecretKind = { purpose: "google-token-encryption", as
 /** The Google OAuth client's secret, entered in Settings → Google. */
 export const GOOGLE_CLIENT_SECRET: SecretKind = { purpose: "google-client-secret-encryption", associatedData: "dossier google client secret v1" };
 
+/** hunt: a mailbox's password (IMAP and SMTP) or Microsoft refresh token (mail/account.ts). */
+export const MAIL_SECRET: SecretKind = { purpose: "mail-secret-encryption", associatedData: "hunt mail secret v1" };
+/** hunt: the Microsoft app registration's client secret, entered in Settings → Mailbox. */
+export const MICROSOFT_CLIENT_SECRET: SecretKind = { purpose: "microsoft-client-secret-encryption", associatedData: "hunt microsoft client secret v1" };
+/** hunt: the authenticator key for two-step sign-in, kept in the data folder (auth/two-step-store.ts). */
+export const TWO_STEP_KEY: SecretKind = { purpose: "two-step-key-encryption", associatedData: "hunt two-step key v1" };
+
 const VERSION = "v1";
 const IV_BYTES = 12;
 const TAG_BYTES = 16;

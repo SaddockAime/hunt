@@ -2,9 +2,13 @@ import "server-only";
 
 import { headers } from "next/headers";
 
+import { MailAccountKind } from "@/generated/prisma/enums";
 import { formatShortDate } from "@/lib/dates";
 import { googleConnection } from "@/lib/google/account";
 import { loadGoogleClientConfig } from "@/lib/google/oauth";
+import { loadMailAccount } from "@/lib/mail/account";
+import { decryptSecret, MICROSOFT_CLIENT_SECRET } from "@/lib/secrets";
+import { loadSettings } from "@/lib/settings-data";
 
 // What Settings and the setup guide (E21) both show.
 
@@ -39,4 +43,36 @@ export function whenRan(date: Date | null, now = new Date()): string | null {
   if (days === 0) return `today at ${time}`;
   if (days === 1) return `yesterday at ${time}`;
   return `on ${formatShortDate(date, now)} at ${time}`;
+}
+
+/** hunt: the mailbox as Settings → Mailbox shows it: never its password or token. */
+export async function mailboxView() {
+  const account = await loadMailAccount();
+  if (!account) return null;
+  return {
+    kind: account.kind === MailAccountKind.MICROSOFT ? ("microsoft" as const) : ("imap" as const),
+    email: account.email,
+    imapHost: account.imapHost,
+    imapPort: account.imapPort,
+    smtpHost: account.smtpHost,
+    smtpPort: account.smtpPort,
+    username: account.username,
+    lastSync: whenRan(account.lastSyncAt),
+    syncProblem: account.syncProblem,
+  };
+}
+
+/** hunt: the Microsoft app registration as Settings → Mailbox shows it: the ID, and only whether a secret is there. */
+export async function microsoftClientView() {
+  const settings = await loadSettings();
+  let secretState: "set" | "none" | "unreadable" = "none";
+  if (settings.microsoftClientSecretEnc) {
+    try {
+      decryptSecret(MICROSOFT_CLIENT_SECRET, settings.microsoftClientSecretEnc);
+      secretState = "set";
+    } catch {
+      secretState = "unreadable";
+    }
+  }
+  return { id: settings.microsoftClientId ?? "", secretState };
 }

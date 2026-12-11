@@ -17,10 +17,22 @@ import { loginMessages } from "./messages";
  * signs in and the form's own submit never happens. Before they've run, the
  * browser posts the form to `signInWithForm` instead (#187).
  */
-export function LoginForm({ next, keepsSession = false }: { next?: string; /** In the desktop app's window, which keeps its sign-in anyway (#359). */ keepsSession?: boolean }) {
+export function LoginForm({
+  next,
+  keepsSession = false,
+  twoStep = false,
+}: {
+  next?: string;
+  /** In the desktop app's window, which keeps its sign-in anyway (#359). */
+  keepsSession?: boolean;
+  /** hunt: two-step sign-in is on, so a code goes with the password. */
+  twoStep?: boolean;
+}) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const codeInput = useRef<HTMLInputElement>(null);
   const [visible, setVisible] = useState(false);
   const [remember, setRemember] = useState(false);
   const [posted, formAction] = useActionState(signInWithForm, null);
@@ -29,7 +41,8 @@ export function LoginForm({ next, keepsSession = false }: { next?: string; /** I
 
   function fail(message: string) {
     setError(message);
-    input.current?.focus();
+    // A code problem goes back to the code; anything else to the password.
+    (message === loginMessages.needCode || message === loginMessages.wrongCode ? codeInput : input).current?.focus();
   }
 
   function submit(event: FormEvent) {
@@ -38,7 +51,7 @@ export function LoginForm({ next, keepsSession = false }: { next?: string; /** I
     if (!password) return fail(loginMessages.empty);
 
     startTransition(async () => {
-      const result = await signIn({ password, remember, next });
+      const result = await signIn({ password, code: twoStep ? code : undefined, remember, next });
       if (!result.ok) return fail(result.error);
       toastResult(result);
       router.replace(result.data.redirectTo);
@@ -93,6 +106,32 @@ export function LoginForm({ next, keepsSession = false }: { next?: string; /** I
           </p>
         )}
       </div>
+
+      {twoStep && (
+        <div className="flex flex-col gap-[7px]">
+          <label htmlFor="code" className="text-label text-muted">
+            Code from your authenticator app
+          </label>
+          <input
+            ref={codeInput}
+            id="code"
+            name="code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            spellCheck={false}
+            value={code}
+            onChange={(event) => {
+              setCode(event.target.value);
+              setError(null);
+            }}
+            aria-describedby="code-hint"
+            className={cn(controlClassName, "h-10 px-3 font-mono tracking-[0.15em]")}
+          />
+          <p id="code-hint" className="text-meta text-muted">
+            6 digits, or one of your recovery codes.
+          </p>
+        </div>
+      )}
 
       {!keepsSession && (
         <Checkbox

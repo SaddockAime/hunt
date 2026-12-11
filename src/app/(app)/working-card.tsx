@@ -38,7 +38,8 @@ export function WorkingCard({ working }: { working: Working }) {
       {rows.length === 0 ? (
         <p className="text-sm text-muted">Nothing sent in this period yet.</p>
       ) : (
-        <div className="overflow-x-auto">
+        // Scrolls sideways on a phone; focusable, so the keyboard can scroll it too.
+        <div role="region" aria-label="Replies and interviews, in numbers" tabIndex={0} className="overflow-x-auto">
           <table className="w-full min-w-[420px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-line text-label text-muted">

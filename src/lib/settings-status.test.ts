@@ -43,10 +43,27 @@ describe("portalTrouble (E34-1)", () => {
 });
 
 describe("settingsStatus (E34-1)", () => {
+  it("says how sign-in stands, and when recovery codes run low (hunt)", () => {
+    expect(settingsStatus({ ...healthy, signIn: { twoStep: false, recoveryLeft: 0, desktop: false } }).signin).toMatchObject({ tone: "off", state: "Password only" });
+    expect(settingsStatus({ ...healthy, signIn: { twoStep: true, recoveryLeft: 10, desktop: false } }).signin).toMatchObject({ tone: "on", state: "Password and a code from your phone", meta: "10 recovery codes left" });
+    const low = settingsStatus({ ...healthy, signIn: { twoStep: true, recoveryLeft: 1, desktop: false } });
+    expect(low.signin).toMatchObject({ tone: "look", meta: "1 recovery code left" });
+    expect(problemsBanner(low)).toEqual({ title: "One thing to look at.", summary: "Only 1 two-step recovery code is left.", fix: { label: "Make new codes", section: "signin" } });
+    expect(settingsStatus({ ...healthy, signIn: { twoStep: false, recoveryLeft: 0, desktop: true } }).signin).toMatchObject({ tone: "off", state: "The desktop app signs you in" });
+  });
+
+  it("shows the mailbox, and a failed check as a look (hunt)", () => {
+    const mailbox = { kind: "imap" as const, email: "jane@example.com", lastSync: "today at 09:56", problem: null };
+    expect(settingsStatus({ ...healthy, mailbox }).mailbox).toMatchObject({ tone: "on", state: "IMAP as jane@example.com", meta: "Checked for replies today at 09:56" });
+    const failing = settingsStatus({ ...healthy, mailbox: { ...mailbox, kind: "microsoft", problem: "Microsoft no longer accepts hunt's access." } });
+    expect(failing.mailbox).toMatchObject({ tone: "look", state: "Microsoft as jane@example.com", meta: "Microsoft no longer accepts hunt's access." });
+    expect(problemsBanner(failing)).toMatchObject({ summary: "The mailbox check failed.", fix: { label: "Check the mailbox", section: "mailbox" } });
+  });
+
   it("is all on when everything works, with a state, a meta and a note for each", () => {
     const status = settingsStatus(healthy);
     expect(Object.fromEntries(Object.entries(status).map(([id, section]) => [id, section.tone]))).toEqual({
-      ai: "on", documents: "on", scoring: "on", jobs: "on", agent: "on", google: "on", notifications: "on", connector: "off", data: "on", about: "on",
+      ai: "on", documents: "on", scoring: "on", jobs: "on", agent: "on", google: "on", mailbox: "off", notifications: "on", connector: "off", signin: "off", data: "on", about: "on",
     });
     expect(status.ai).toMatchObject({ state: "Anthropic · claude-sonnet-5-5 · tested 1.4 s", meta: "Your profile leaves the server when it writes", note: "Anthropic · claude-sonnet-5-5" });
     expect(status.documents.state).toBe("A4 · English · warm tone");

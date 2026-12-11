@@ -108,3 +108,29 @@ describe("the table (E9-3)", () => {
     expect(within(kestrel).getByRole("link", { name: "Product Designer, Mobile" })).toHaveAttribute("href", "/applications/kestrel");
   });
 });
+
+describe("on a phone (hunt)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener: () => {}, removeEventListener: () => {} }));
+    return () => vi.unstubAllGlobals();
+  });
+
+  it("shows each application as a card instead of the table", () => {
+    open();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const cards = within(screen.getByRole("list", { name: "Applications" })).getAllByRole("listitem");
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByRole("link", { name: "Product Designer, Mobile" })).toHaveAttribute("href", "/applications/kestrel");
+    expect(cards[0]).toHaveTextContent("Kestrel Maps · Amsterdam");
+    expect(cards[0]).toHaveTextContent("Sent 20 Sep");
+    expect(cards[1]).toHaveTextContent("Not sent");
+  });
+
+  it("changes a status in place", async () => {
+    const user = userEvent.setup();
+    open();
+    const [kestrel] = within(screen.getByRole("list", { name: "Applications" })).getAllByRole("listitem");
+    await user.selectOptions(within(kestrel).getByRole("combobox", { name: "Status of Product Designer, Mobile, Kestrel Maps" }), "INTERVIEW");
+    expect(changeStatus).toHaveBeenCalledWith("kestrel", "INTERVIEW");
+  });
+});

@@ -59,6 +59,7 @@ export function Sidebar({
     <SidebarFrame
       initialCollapsed={collapsed}
       initialApplicationCollapsed={applicationCollapsed}
+      counts={counts}
       brand={
         <>
           <BrandMark className="size-[30px]" />

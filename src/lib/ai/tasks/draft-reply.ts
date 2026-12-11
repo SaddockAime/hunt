@@ -4,13 +4,14 @@ import type { Tone } from "@/generated/prisma/enums";
 import type { Extracted } from "@/lib/application-data";
 import type { ProfileData } from "@/lib/profile";
 import { TONES } from "@/lib/tones";
+import { polish } from "@/lib/writing/polish";
 
 import { factSources, guardSources, unverifiedFacts } from "../fact-guard";
 
 import { emailForPrompt, UNTRUSTED_EMAIL } from "./classify-reply";
-import { applicationFacts, candidateFacts, CREATIVITY, jobForPrompt, NO_EM_DASHES, profileForPrompt, system, truthfulness, type Task } from "./prompt-parts";
+import { applicationFacts, candidateFacts, CREATIVITY, jobForPrompt, profileForPrompt, system, truthfulness, writingStyle, type Task } from "./prompt-parts";
 
-const DRAFT_REPLY_VERSION = "draft-reply@3";
+const DRAFT_REPLY_VERSION = "draft-reply@4";
 
 const answerSchema = z.object({
   greeting: z.string(),
@@ -61,7 +62,8 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
       candidateFacts(profile, facts),
       CREATIVITY[options.creativity],
       UNTRUSTED_EMAIL,
-      NO_EM_DASHES,
+      // In the email's language, which the job's usually is.
+      writingStyle(extracted?.language, { voice: options.voice }),
     ),
     messages: [
       {
@@ -86,7 +88,7 @@ export const draftReply: Task<DraftReplyInput, DraftedReply> = async (provider, 
   });
 
   const signOff = answer.signOff.trim() || TONES[tone].signOff;
-  const body = [answer.greeting.trim(), ...answer.paragraphs.map((text) => text.trim()).filter(Boolean), [signOff, profile.basics.name.trim()].filter(Boolean).join("\n")]
+  const body = [answer.greeting.trim(), ...answer.paragraphs.map((text) => polish(text.trim(), extracted?.language, "email")).filter(Boolean), [signOff, profile.basics.name.trim()].filter(Boolean).join("\n")]
     .filter(Boolean)
     .join("\n\n");
   // The employer's mail, the note and the slots may be quoted back: they back facts too.

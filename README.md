@@ -13,6 +13,16 @@
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs">
 </p>
 
+## What it saves you
+
+- **Hours of searching:** one search reaches every job source you switch on, and the job agent searches for you each morning and keeps only what fits.
+- **A blank page for every application:** a CV and cover letter tailored to each posting, from your own facts, in the posting's language and the usual style of letters there.
+- **Typing the same things into every form:** your details and your answers to the usual questions, a click away to copy.
+- **Losing track:** every application, where it stands, what you sent, and what needs you this week.
+- **Scams:** every posting is checked for the signs of a fake job before you spend time on it.
+
+hunt never sends an application on its own: you always press Send yourself.
+
 ## What hunt does
 
 - **One profile, every CV:** write it once, or import an existing resume (PDF, Word or Markdown), and print a clean base resume in one of twelve themes.
@@ -20,6 +30,7 @@
 - **A job agent that never applies:** up to five saved searches, run once a day. It scores what's new against your profile and keeps the best for you to review: Apply, Later or Skip, by keyboard if you like.
 - **A scam check on every posting:** hunt reads each posting's wording for the signs of a fake job, such as a fee to apply, a request for bank details, ID copies or codes, pay by mobile money or crypto, or contact only over WhatsApp, and says "Likely a scam" or "Check before you apply" with the posting's own words. The job agent never scores or drafts a likely scam. **Check this employer** reads the employer's own website and how old its web address is, and **Never show this company** keeps a company out for good. It works without AI, and it can't prove an employer is real: it shows you what there is to see.
 - **A tailored CV and cover letter for each job,** using only facts from your profile. What the posting asks for and you don't have is shown as a gap, never made up. Documents can be in English, French, Swahili, Kinyarwanda and more.
+- **Writing that reads like you wrote it:** letters and emails follow the usual way of writing them in each language: French letters close with "Veuillez agréer…", German ones with "Mit freundlichen Grüßen". hunt leaves out the stock phrases that give AI writing away ("passionate about", "leverage", "I am thrilled to"), and marks any that slip in with **Reads as generic** and a plainer way to say it. Paste a letter you wrote yourself under **Your writing voice**, and drafts follow your style.
 - **Ready to send:** the employer's page, both PDFs, and your details a click away to copy into their form. Then **Mark as sent**. hunt never sends anything for you.
 - **To apply, one after another:** every draft you've approved waits in one list, the soonest closing date first. **Start applying** goes through them one at a time: check the posting, open the employer's page, attach the PDFs, copy what the form asks for, then **I applied**. You apply yourself each time; hunt only records that you did, and how.
 - **Less typing:** write the answers forms always ask for (salary, notice period, right to work) once, and copy each with a click where you apply. hunt keeps each job's closing date, from the job source or the posting's own words: Positions says "Closes in 3 days" and can sort by it, the job agent puts what closes soon first and skips what has closed, and the dashboard's calendar shows the days your drafts must go out by. Before you spend time on an application, hunt looks once at the posting's page and says if it has gone. A second application to the same company says what you sent there before. A follow-up is filled in from a template you write once.
@@ -29,8 +40,10 @@
 - **What's working:** the dashboard counts what you sent by where you found the job, who started the application (you or the job agent) and how you sent it, with how many heard back and reached an interview.
 - **Free without AI, or with any key:** without AI, hunt gives a basic match score worked out on your computer, and letters and follow-ups from templates you write once. Paste a key from Anthropic, OpenAI, OpenRouter, Groq or Google Gemini (several have free plans), or run a local model, for tailored drafts and sharper scores.
 - **Your data stays with you:** in a database on your own computer, with nightly backups. No usage ping, no account, no cloud.
+- **On your phone too:** a tab bar and menu on small screens, application cards instead of tables, and the apply session full-screen with its buttons in reach of your thumb. Install it on your home screen; nothing of yours is kept on the phone. [docs/remote-access.md](docs/remote-access.md) shows how to reach your hunt from your phone.
+- **Easy to run anywhere:** a published image for Intel/AMD and ARM servers, one container with nothing to set, guided Google setup, two-step sign-in for a server on the internet, a **Get started** list on the dashboard and **Help** in plain words.
 
-Optional extras, in Settings: Gmail and Google Calendar, notifications, and using hunt from Claude through its MCP connector.
+Optional extras, in Settings: your mailbox (Gmail, Outlook or any provider), Google Calendar, notifications, and using hunt from Claude through its MCP connector.
 
 ## What you need
 
@@ -79,6 +92,7 @@ Use the port `./hunt.sh` printed if it isn't 3000. It's the `HUNT_PORT` line in 
 - **If no browser opens** (on a server, in WSL without a desktop, or with `HUNT_NO_BROWSER=1 ./hunt.sh`), copy the printed link into your browser yourself.
 - **Another port:** change `HUNT_PORT` in `.env.hunt`, then run `./hunt.sh` again.
 - **Only you can reach it:** hunt listens on `localhost` only, so other computers on your network can't open it.
+- **From your phone or another computer:** [docs/remote-access.md](docs/remote-access.md) shows three ways in (Tailscale, Cloudflare Tunnel, or a server's HTTPS), and how to install hunt on your phone's home screen.
 
 ## Get the most out of hunt
 
@@ -100,7 +114,7 @@ The setup guide asks for the essentials. These are the settings that make the bi
    - It scores up to 15 new postings a run. It can also prepare up to 3 drafts for the best ones (off by default).
    - It never applies: you review its finds on the Agent screen.
 7. **Settings → Notifications:** have the agent's finds come to you, by email (your mail provider's SMTP), on your phone through [ntfy](https://ntfy.sh), or to a webhook.
-8. **Settings → Google** (optional): connect Gmail and Calendar with your own Google OAuth client. You can then send applications from your own address, see employers' replies next to each application, and keep interviews in step with your calendar.
+8. **Settings → Mailbox** or **Settings → Google** (optional): connect any mailbox with an app password, Outlook and Microsoft 365 with Microsoft's sign-in ([guide](docs/mailbox.md)), or Gmail and Calendar with your own Google OAuth client. You can then send applications from your own address, see employers' replies next to each application, and keep interviews in step with your calendar.
 9. **Settings → Data and backups:** export everything now and then, and keep the file somewhere safe.
 
 ## Desktop app (Linux and Windows)
@@ -183,11 +197,18 @@ It pulls the latest code with git and rebuilds hunt. Your data stays. Settings �
 
 ## On a server
 
-`./hunt.sh` works on a server too. Start it with `HUNT_NO_BROWSER=1 ./hunt.sh`; it still listens on `localhost` only. To reach it from elsewhere, put a reverse proxy with HTTPS in front (Caddy, nginx or Traefik), and set `DOSSIER_PUBLIC_URL` in `.env.hunt` to its address. See [SECURITY.md](SECURITY.md).
+The quickest way is the published image in one container, with nothing to build or set:
+
+```bash
+docker compose -f compose.lite.yml up -d
+docker compose -f compose.lite.yml logs app   # the first-run link
+```
+
+With a domain, add `compose.caddy.yml` for HTTPS from Let's Encrypt. [docs/install.md](docs/install.md) has both, what hunt needs to run, and why serverless platforms can't run it. `./hunt.sh` works on a server too: start it with `HUNT_NO_BROWSER=1 ./hunt.sh`. Either way, turn on two-step sign-in in Settings → Sign-in once hunt can be reached from the internet. See [SECURITY.md](SECURITY.md).
 
 ## Known limitations
 
-- Made for a laptop or desktop browser, not for phones.
+- On a phone, the main screens, the apply session and the application cards fit the screen; writing and editing documents is still easier on a computer.
 - One user: one password, no accounts.
 - Run one copy of hunt per database.
 - The scam check reads English and French wording. It can miss a scam and can warn about a real job, so read its reasons, and never pay to apply.

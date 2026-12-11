@@ -10,6 +10,7 @@ import { knownBrowser, rememberBrowser } from "@/lib/auth/known-browser";
 import { startLoginAttempt } from "@/lib/auth/login-throttle";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { passwordMatches, startSession } from "@/lib/auth/session";
+import { secondStepPasses, twoStepIsOn } from "@/lib/auth/two-step-store";
 import { pausedForNewBrowsersMessage, tooManyAttemptsMessage } from "@/lib/auth/throttle";
 import { isDesktopClient } from "@/lib/desktop-client";
 import { prisma } from "@/lib/prisma";
@@ -26,10 +27,12 @@ import { loginMessages } from "./messages";
 export const signIn = publicAction(
   z.object({
     password: z.string(),
+    /** hunt: the authenticator's code or a recovery code, when two-step sign-in is on. */
+    code: z.string().max(64).optional(),
     remember: z.boolean(),
     next: z.string().optional(),
   }),
-  async ({ password, remember, next }, { toast }) => {
+  async ({ password, code = "", remember, next }, { toast }) => {
     if (!password) throw new ActionError(loginMessages.empty);
 
     // Counted before the password is checked, so a burst can't get past the limit (#329).
@@ -39,6 +42,8 @@ export const signIn = publicAction(
       throw new ActionError(message(attempt.waitMs));
     }
     if (!(await passwordMatches(password))) throw new ActionError(loginMessages.wrong);
+    // hunt: the second step, counted as an attempt like the password, so codes can't be guessed either.
+    if (twoStepIsOn() && !secondStepPasses(code)) throw new ActionError(code.trim() ? loginMessages.wrongCode : loginMessages.needCode);
     await attempt.succeeded();
 
     // The desktop app keeps its sign-in across launches (#359); a browser only when asked.
@@ -62,6 +67,7 @@ export type SignInFormState = { error: string } | null;
 export async function signInWithForm(_previous: SignInFormState, form: FormData): Promise<SignInFormState> {
   const result = await signIn({
     password: text(form, "password"),
+    code: text(form, "code") || undefined,
     remember: form.get("remember") === "on",
     next: text(form, "next") || undefined,
   });

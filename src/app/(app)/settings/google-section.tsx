@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 
 import { useTrackSave } from "@/components/save-tracker";
 import { toast, toastResult } from "@/components/toast";
@@ -12,7 +12,9 @@ import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
-import { checkInbox, disconnectGoogleAccount, saveGoogleClient, saveGoogleSettings } from "@/lib/google/actions";
+import { checkInbox, disconnectGoogleAccount, saveGoogleClient, saveGoogleSettings, testConnection } from "@/lib/google/actions";
+import { redirectProblem } from "@/lib/google/redirect-check";
+import type { ConnectionCheck } from "@/lib/google/test-connection";
 import { cn } from "@/lib/cn";
 
 import { SettingsSectionIntro } from "./settings-screen";
@@ -79,6 +81,7 @@ export function GoogleSection({
   initial,
   browserTimeZone,
   redirectUri,
+  publicUrlSet = false,
   inDesktopApp = false,
 }: {
   connection: GoogleConnectionView;
@@ -87,6 +90,8 @@ export function GoogleSection({
   browserTimeZone: string | null;
   /** The address to register in Google Cloud. */
   redirectUri: string;
+  /** hunt: whether DOSSIER_PUBLIC_URL fixes that address. */
+  publicUrlSet?: boolean;
   /** On this computer, in the desktop app: Google's sign-in opens in the browser, signed in by the app (#327). */
   inDesktopApp?: boolean;
 }) {
@@ -119,7 +124,7 @@ export function GoogleSection({
       router.refresh();
     });
 
-  if (connection.status === "not-configured") return <SetupSteps redirectUri={redirectUri} client={client} />;
+  if (connection.status === "not-configured") return <SetupSteps redirectUri={redirectUri} client={client} publicUrlSet={publicUrlSet} />;
 
   return (
     <>
@@ -155,6 +160,7 @@ export function GoogleSection({
               <Permission granted={connection.canRead} group="read" label="Read your mail, to find replies to your applications" />
               <Permission granted={connection.canUseCalendar} group="calendar" label="See when you're free and add interviews to your calendar" />
             </ul>
+            <TestConnection />
           </>
         ) : (
           <div className="flex flex-col items-start gap-3">
@@ -345,7 +351,52 @@ function Permission({ granted, group, label }: { granted: boolean; group: string
 }
 
 /** Before the server has a Google client: how to make one. */
-function SetupSteps({ redirectUri, client }: { redirectUri: string; client: GoogleClientView }) {
+/** hunt: one harmless read for each permission, to see that it works. Nothing is sent. */
+function TestConnection() {
+  const [checks, setChecks] = useState<ConnectionCheck[] | null>(null);
+  const [testing, startTesting] = useTransition();
+  const test = () =>
+    startTesting(async () => {
+      const result = await testConnection({});
+      if (result.ok) setChecks(result.data);
+      else toastResult(result);
+    });
+  return (
+    <div className="flex flex-col items-start gap-2 border-t border-line pt-3">
+      <Button variant="secondary" size="sm" onClick={test} disabled={testing}>
+        {testing ? "Testing…" : "Test connection"}
+      </Button>
+      {checks && (
+        <ul aria-label="Connection test" className="flex flex-col gap-1 text-meta">
+          {checks.map((check) => (
+            <li key={check.group} className={check.ok ? "text-ink" : "text-error"}>
+              <span aria-hidden="true">{check.ok ? "✓ " : "✗ "}</span>
+              {check.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** hunt: a link to a page of Google Cloud Console, in a new tab. */
+function Console({ path, children }: { path: string; children: ReactNode }) {
+  return (
+    <a href={`https://console.cloud.google.com${path}`} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2 hover:text-ink">
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+/**
+ * hunt: the guided setup. Each person uses their own Google OAuth client, so
+ * Google only ever deals with them: hunt has no Google app of its own. The
+ * steps follow Google Cloud Console's own names, each linked to its page.
+ */
+function SetupSteps({ redirectUri, client, publicUrlSet }: { redirectUri: string; client: GoogleClientView; publicUrlSet: boolean }) {
+  const problem = redirectProblem(redirectUri);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(redirectUri);
@@ -357,22 +408,38 @@ function SetupSteps({ redirectUri, client }: { redirectUri: string; client: Goog
   return (
     <>
       <SettingsSectionIntro title="Google">
-        Connect Gmail and Google Calendar to send applications, read replies and offer interview times. First, give this server a
-        Google OAuth client.
+        Connect Gmail and Google Calendar to send applications from your address, see replies next to each application and offer
+        interview times. Google asks for an OAuth client of your own first: about 10 minutes, once, in Google Cloud Console. It&apos;s free.
       </SettingsSectionIntro>
+      {problem && (
+        <p role="alert" className="rounded-card border border-warning-line bg-warning-surface px-4 py-3 text-sm text-ink">
+          {problem}
+        </p>
+      )}
       <Card className="flex flex-col gap-4 text-sm">
-        <ol className="flex list-decimal flex-col gap-2.5 pl-5">
+        <ol aria-label="Set up Google" className="flex list-decimal flex-col gap-3.5 pl-5">
           <li>
-            In <span className="font-medium">Google Cloud Console</span>, create a project and enable the{" "}
-            <span className="font-medium">Gmail API</span> and the <span className="font-medium">Google Calendar API</span>.
+            <Console path="/projectcreate">Create a project</Console> in Google Cloud Console, named hunt for example, with your
+            Google account.
           </li>
           <li>
-            Set up the <span className="font-medium">OAuth consent screen</span> as External, add yourself as a test user, then{" "}
-            <span className="font-medium">publish</span> it (In production). Unpublished, Google stops the access after 7 days.
+            In that project, turn on the <Console path="/apis/library/gmail.googleapis.com">Gmail API</Console> and the{" "}
+            <Console path="/apis/library/calendar-json.googleapis.com">Google Calendar API</Console>: <span className="font-medium">Enable</span> on each.
           </li>
           <li>
-            Create an <span className="font-medium">OAuth client ID</span> of type Web application, with this authorised redirect URI:
-            <span className="mt-1.5 flex items-center gap-2">
+            Open <Console path="/auth/overview">Google Auth Platform</Console> and press <span className="font-medium">Get started</span>.
+            Give the app a name (hunt) and your email, choose <span className="font-medium">External</span>, and finish.
+          </li>
+          <li>
+            Under <Console path="/auth/audience">Audience</Console>, press <span className="font-medium">Publish app</span>, so it says{" "}
+            <span className="font-medium">In production</span>. Left in Testing, Google stops hunt&apos;s access every 7 days. You don&apos;t
+            need Google&apos;s verification for your own use: when you connect, Google says it hasn&apos;t verified the app. It&apos;s yours,
+            so choose <span className="font-medium">Advanced</span>, then <span className="font-medium">Go to hunt</span>.
+          </li>
+          <li>
+            Under <Console path="/auth/clients">Clients</Console>, press <span className="font-medium">Create client</span>, choose{" "}
+            <span className="font-medium">Web application</span>, and add this under <span className="font-medium">Authorised redirect URIs</span>:
+            <span className="mt-1.5 flex flex-wrap items-center gap-2">
               <code className="rounded-control border border-line-field bg-input px-2 py-1 font-mono text-label [overflow-wrap:anywhere]">
                 {redirectUri}
               </code>
@@ -380,9 +447,26 @@ function SetupSteps({ redirectUri, client }: { redirectUri: string; client: Goog
                 Copy
               </Button>
             </span>
+            {!publicUrlSet && (
+              <span className="mt-1.5 block text-meta text-muted">
+                It&apos;s the address you opened hunt at. If you open hunt at another one too, set DOSSIER_PUBLIC_URL to the one to use, so
+                Google always gets this one.
+              </span>
+            )}
           </li>
-          <li>Paste the client&apos;s ID and secret below.</li>
+          <li>
+            Google shows the client&apos;s ID and secret. Paste them below, then press <span className="font-medium">Connect Google account</span>.
+          </li>
         </ol>
+        <div className="flex flex-col gap-1.5 border-t border-line pt-3.5">
+          <h3 className="text-control font-medium">What hunt asks Google for</h3>
+          <ul className="flex flex-col gap-1 text-meta text-muted">
+            <li>Sending applications and replies from your address: send email only (gmail.send). It can&apos;t read your mail with it.</li>
+            <li>Finding employers&apos; replies: read your mail (gmail.readonly). Mail that isn&apos;t about your applications is left alone.</li>
+            <li>Interview times: see when you&apos;re busy (calendar.freebusy) and add interviews (calendar.events).</li>
+          </ul>
+          <p className="text-meta text-muted">Google&apos;s page lets you untick any of them; hunt then does without that part.</p>
+        </div>
       </Card>
       <ClientCard initial={client} connected={false} />
     </>

@@ -25,6 +25,8 @@ import { messageJobKey } from "@/lib/jobs/write-message";
 import { messageDraftSchema } from "@/lib/message-draft";
 import { emailJobKey } from "@/lib/jobs/write-email";
 import { googleConnection } from "@/lib/google/account";
+import { loadMailAccount } from "@/lib/mail/account";
+import { sendingRoute } from "@/lib/mail/route";
 import { fromLine } from "@/lib/google/mime";
 import { pullInterviewEvents } from "@/lib/google/availability";
 import { applicationChoices, loadConversation } from "@/lib/google/inbox-data";
@@ -61,7 +63,7 @@ export async function generateMetadata({ params }: PageProps<"/applications/[id]
 export default async function ApplicationPage({ params, searchParams }: PageProps<"/applications/[id]">) {
   const [{ id }, { tab, start }] = await Promise.all([params, searchParams]);
   await pullCalendar(id);
-  const [{ application, profile, liveProfile, sent, settings, baseThemeId, extracted, resume, letter, email, includeReferences, sections, ownSections, letterDate }, aiReady, unitJobs, refineJobs, emailJobs, timeZone, google, emails, themes, resumeJobs, letterJobs, checkJobs, prepareJobs, messageJobs, profiles, writingJobs] =
+  const [{ application, profile, liveProfile, sent, settings, baseThemeId, extracted, resume, letter, email, includeReferences, sections, ownSections, letterDate }, aiReady, unitJobs, refineJobs, emailJobs, timeZone, google, emails, themes, resumeJobs, letterJobs, checkJobs, prepareJobs, messageJobs, profiles, writingJobs, route, mailbox] =
     await Promise.all([
       loadDocuments(id),
       isAiConfigured(),
@@ -80,6 +82,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       listProfiles(),
       // New application writing its documents on the server (E31-4).
       findUnfinishedJobs(writeApplicationJobKey(id)),
+      sendingRoute(),
+      loadMailAccount(),
     ]);
   // New application still writing its documents (E31-5): what it writes, and whether a notification will say when it's done.
   const last = writingJobs.at(-1);
@@ -190,7 +194,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       }
       messageDraft={readJson(messageDraftSchema, application.messageDraft)}
       writingMessage={messageJobs.at(-1)?.id ?? null}
-      threadReady={application.emailThreadId !== null && google.status === "connected" && google.canSend}
+      threadReady={application.emailThreadId !== null && route !== null && (route.kind !== "gmail" || (google.status === "connected" && google.canSend))}
       start={start === "prepare" || start === "follow-up" ? start : null}
       roles={liveProfile.experience.map((entry) => ({ id: entry.id, label: roleLabel(entry) }))}
       activity={activityTimeline({
@@ -216,11 +220,14 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       checkingRequirements={checkJobs.at(-1)?.id ?? null}
       attachments={{ resume: resume ? fileName("RESUME") : null, letter: letter ? fileName("COVER_LETTER") : null }}
       gmail={
-        google.status === "not-configured" && emails.length === 0
+        google.status === "not-configured" && emails.length === 0 && !route
           ? undefined
           : {
               sender:
-                google.status === "connected"
+                // hunt: the mailbox in Settings → Mailbox, when Gmail doesn't send (mail/route.ts).
+                route && route.kind !== "gmail"
+                  ? { from: fromLine(liveProfile.basics.name, route.address), via: route.kind }
+                  : google.status === "connected"
                   ? google.canSend
                     ? // As the mail goes out: "Jane Doe <jane@gmail.com>" (#358).
                       { from: fromLine(liveProfile.basics.name, google.email) }
@@ -229,7 +236,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               sentBefore: application.emailThreadId !== null,
               emails,
               moveTo,
-              reading: google.status === "connected" && google.canRead && settings.gmailRead,
+              reading: (google.status === "connected" && google.canRead && settings.gmailRead) || mailbox !== null,
             }
       }
       profile={profile}

@@ -2,6 +2,8 @@ import type { Creativity } from "@/generated/prisma/enums";
 import type { Extracted, Match } from "@/lib/application-data";
 import { citationText } from "@/lib/citation";
 import { factTexts, formatDateRange, formatMonthYear, languageLevelLabel, resumeCertifications, resumeCustomSections, resumePublications, type ProfileData } from "@/lib/profile";
+import { stylePack } from "@/lib/writing/packs";
+import { voiceForPrompt } from "@/lib/writing/voice";
 
 import type { AIProvider } from "../provider";
 
@@ -22,6 +24,8 @@ export type TaskOptions = {
   strict: boolean;
   /** SET-7: the language to write in, e.g. "Dutch"; the posting's language decides when null. */
   language: string | null;
+  /** hunt: a sample of the candidate's own writing to match (Settings → Documents → Your writing voice). */
+  voice?: string | null;
   signal?: AbortSignal;
 };
 
@@ -177,6 +181,36 @@ export function truthfulness(strict: boolean): string {
 
 /** House style for everything the model writes. */
 export const NO_EM_DASHES = "Never use em-dashes (\u2014). Use a comma, colon, full stop or parentheses instead.";
+
+/**
+ * hunt: how to write so it reads as a person wrote it, for what goes to an
+ * employer: the general rules against the usual machine rhythm, then the
+ * language's own conventions and the phrases to leave out
+ * (src/lib/writing/packs.ts). `language` is the document's, or the
+ * posting's when none is set; with neither, English's.
+ */
+export function writingStyle(language: string | null | undefined, { resume = false, voice = null }: { resume?: boolean; voice?: string | null } = {}): string {
+  const pack = stylePack(language);
+  const avoidList = pack.avoid.length > 0 && `Leave out these phrases, which read as stock or machine-written: ${pack.avoid.map((entry) => `"${entry.words}"`).join(", ")}.`;
+  // A resume's bullets are short and start alike, with a verb: only the words and the dashes apply.
+  if (resume) return [NO_EM_DASHES, "Where the language is not English, write as a native speaker would, not as a translation of English phrasing.", avoidList].filter(Boolean).join("\n");
+  return [
+    "Write like a capable person writing to another person, not like a brochure or a template:",
+    "- Vary sentence length: some short sentences, some longer ones.",
+    "- One concrete detail from the profile (a number, a name, a result) does more than three adjectives.",
+    "- Plain, common words that people use at work in this language, not inflated ones.",
+    "- No lists of three adjectives or three clauses in a row, no \"not only… but also\", no rhetorical questions, no exclamation marks.",
+    "- Don't announce what you're about to say, and don't end by summing up what you said.",
+    "- Don't start several sentences in a row the same way, nor most of them with \"I\".",
+    "- Where the language is not English, write as a native speaker would, not as a translation of English phrasing.",
+    `- ${NO_EM_DASHES}`,
+    ...pack.conventions.map((line) => `- ${line}`),
+    avoidList,
+    voiceForPrompt(voice),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
 
 /** SET-3, as wording, for every provider. */
 export const CREATIVITY: Record<Creativity, string> = {

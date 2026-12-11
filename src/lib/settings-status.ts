@@ -62,10 +62,14 @@ export type StatusInputs = {
   connector: { on: boolean };
   data: { nightly: boolean; retentionDays: number; lastBackup: Date | null; lastBackupWords: string | null; problem: string | null };
   about: { version: string; update: string | null; database: string; applications: number };
+  /** hunt: two-step sign-in; off when not given. */
+  signIn?: { twoStep: boolean; recoveryLeft: number; desktop: boolean };
+  /** hunt: the mailbox in Settings → Mailbox; off when not given. */
+  mailbox?: { kind: "imap" | "microsoft"; email: string; lastSync: string | null; problem: string | null } | null;
 };
 
 /** The sections whose problems the banner lists, in the order it lists them (ST2). */
-export const PROBLEM_ORDER = ["ai", "jobs", "scoring", "agent", "google", "notifications", "data", "about"] as const;
+export const PROBLEM_ORDER = ["ai", "jobs", "scoring", "agent", "google", "mailbox", "notifications", "signin", "data", "about"] as const;
 
 const DAY = 86_400_000;
 /** A nightly backup older than this needs a look (ST2). */
@@ -154,6 +158,14 @@ function googleStatus({ google }: StatusInputs): SectionStatus {
   return on(state, google.lastSync ? `Checked for replies ${google.lastSync}` : "Not checked yet", parts);
 }
 
+/** hunt: the mailbox read for replies and sent from. */
+function mailboxStatus({ mailbox }: StatusInputs): SectionStatus {
+  if (!mailbox) return off("IMAP, Outlook or Microsoft 365", "Not connected");
+  const state = `${mailbox.kind === "microsoft" ? "Microsoft" : "IMAP"} as ${mailbox.email}`;
+  if (mailbox.problem) return look(state, mailbox.problem, "Needs a look", { summary: "the mailbox check failed", fix: "Check the mailbox" });
+  return on(state, mailbox.lastSync ? `Checked for replies ${mailbox.lastSync}` : "Not checked yet", mailbox.email);
+}
+
 function notificationsStatus({ notifications }: StatusInputs): SectionStatus {
   const { channels } = notifications;
   if (channels.length === 0) return off("Email, ntfy or a webhook", "No channel yet");
@@ -173,6 +185,18 @@ function dataStatus({ data }: StatusInputs, now: Date): SectionStatus {
   return on(state, meta, data.lastBackupWords ? `Backed up ${data.lastBackupWords}` : state);
 }
 
+/** hunt: a few recovery codes left is worth a look: the phone can get lost. */
+const FEW_RECOVERY_CODES = 3;
+
+function signInStatus({ signIn }: StatusInputs): SectionStatus {
+  if (signIn?.desktop) return off("The desktop app signs you in", "Two-step sign-in is for hunt on a server");
+  if (!signIn?.twoStep) return off("Password only", "Two-step sign-in off");
+  const state = "Password and a code from your phone";
+  const meta = `${signIn.recoveryLeft} recovery ${signIn.recoveryLeft === 1 ? "code" : "codes"} left`;
+  if (signIn.recoveryLeft < FEW_RECOVERY_CODES) return look(state, meta, "Few recovery codes left", { summary: `only ${signIn.recoveryLeft} two-step recovery ${signIn.recoveryLeft === 1 ? "code is" : "codes are"} left`, fix: "Make new codes" });
+  return on(state, meta, "Two-step on");
+}
+
 function aboutStatus({ about }: StatusInputs): SectionStatus {
   const meta = `${about.database} · ${plural(about.applications, "application")}`;
   if (about.update) return look(`You have ${about.version} · ${about.update} is out`, meta, `${about.update} is out`, { summary: `version ${about.update} of hunt is out`, fix: "See what's new" });
@@ -189,8 +213,10 @@ export function settingsStatus(inputs: StatusInputs) {
     jobs: jobsStatus(inputs, now),
     agent: agentStatus(inputs, now),
     google: googleStatus(inputs),
+    mailbox: mailboxStatus(inputs),
     notifications: notificationsStatus(inputs),
     connector: inputs.connector.on ? on("Use hunt from Claude and other MCP apps", "On") : off("Use hunt from Claude and other MCP apps", "Off"),
+    signin: signInStatus(inputs),
     data: dataStatus(inputs, now),
     about: aboutStatus(inputs),
   } satisfies Record<string, SectionStatus>;

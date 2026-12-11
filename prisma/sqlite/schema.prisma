@@ -1265,6 +1265,42 @@ model GoogleAccount {
   updatedAt       DateTime  @updatedAt
 }
 
+/// hunt: how a mailbox other than Gmail's API is reached (MailAccount).
+enum MailAccountKind {
+  /// Any mail provider, with IMAP to read and SMTP to send.
+  IMAP
+  /// Outlook.com and Microsoft 365, through Microsoft Graph with the user's own app registration.
+  MICROSOFT
+}
+
+/// hunt: a mailbox besides the Gmail API: the user's own mail provider over
+/// IMAP and SMTP, or Microsoft through Graph. One at most, like GoogleAccount.
+/// Its mail goes into EmailMessage like Gmail's, with ids and threads
+/// prefixed by kind (src/lib/mail/incoming.ts). Never exported.
+model MailAccount {
+  id          String          @id @default("mail")
+  kind        MailAccountKind
+  /// The address mail goes out from.
+  email       String
+  /// IMAP and SMTP: the servers, and the user name to sign in with.
+  imapHost    String          @default("")
+  imapPort    Int             @default(993)
+  smtpHost    String          @default("")
+  smtpPort    Int             @default(465)
+  username    String          @default("")
+  /// The password (IMAP and SMTP) or the refresh token (Microsoft), encrypted (MAIL_SECRET).
+  secretEnc   String
+  /// Microsoft: the permissions granted, space-separated.
+  scopes      String          @default("")
+  /// Where the inbox check carries on from: "<uidvalidity>:<last uid>" for IMAP, Graph's delta link for Microsoft.
+  cursor      String?
+  lastSyncAt  DateTime?
+  /// Why the last check or send failed; null once one works again.
+  syncProblem String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
 enum EmailDirection {
   /// Sent from Dossier, or from Gmail in a thread Dossier knows.
   OUTGOING

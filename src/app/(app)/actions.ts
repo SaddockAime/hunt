@@ -17,6 +17,13 @@ export const rememberDashboardPeriod = action(z.object({ period: z.enum(["30d", 
   return null;
 });
 
+/** hunt: hides the dashboard's Get started list; Help lists the same steps. */
+export const hideGetStarted = action(z.object({}), async () => {
+  await saveSettings({ getStartedHidden: true });
+  revalidatePath("/");
+  return null;
+});
+
 /** Days without news before Needs you suggests a follow-up (E9-9). */
 export const rememberQuietDays = action(z.object({ days: z.number().int().min(1).max(60) }), async ({ days }) => {
   await saveSettings({ quietDays: days });

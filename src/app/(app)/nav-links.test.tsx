@@ -40,6 +40,7 @@ describe("NavLinks", () => {
       "Base resume",
       "Usage",
       "Settings",
+      "Help",
     ]);
     expect(screen.getByText("Track")).toBeInTheDocument();
     expect(screen.getByText("Find work")).toBeInTheDocument();

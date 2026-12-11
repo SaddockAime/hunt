@@ -53,8 +53,8 @@ export function InboxScreen({
         title="Inbox"
         description={
           connected
-            ? "Employers' replies from your Gmail, linked to their applications. Open one to see what it asks and draft your answer."
-            : "Connect Gmail in Settings → Google, and employers' replies show up here, linked to their applications."
+            ? "Employers' replies from your mail, linked to their applications. Open one to see what it asks and draft your answer."
+            : "Connect Gmail in Settings → Google, or any mailbox in Settings → Mailbox, and employers' replies show up here, linked to their applications."
         }
         actions={
           connected ? (
@@ -73,7 +73,7 @@ export function InboxScreen({
           )
         }
       />
-      <div className="flex max-w-[860px] flex-col gap-5 px-10 pb-[72px]">
+      <div className="flex max-w-[860px] flex-col gap-5 px-4 md:px-10 pb-[72px]">
         {connected && !aiReady && (
           // #358: said once for the page, not only when a mail is opened.
           <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-pretty text-warning">

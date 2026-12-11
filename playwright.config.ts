@@ -25,6 +25,15 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1400, height: 900 }, storageState: STORAGE_STATE },
+      // hunt: phone.spec.ts is for the phone project only.
+      testIgnore: /phone\.spec\.ts$/,
+      dependencies: ["setup"],
+    },
+    {
+      // hunt: hunt on a phone, a Pixel 7's screen with touch, in the same Chromium.
+      name: "phone",
+      testMatch: /phone\.spec\.ts$/,
+      use: { ...devices["Pixel 7"], storageState: STORAGE_STATE },
       dependencies: ["setup"],
     },
   ],

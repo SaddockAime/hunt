@@ -14,7 +14,8 @@ export function createNonce(): string {
  * nonce can't cover. Nothing loads from other hosts, and no other site may
  * frame Dossier. `upgrade-insecure-requests` only over HTTPS, so a server on
  * plain HTTP in a home network keeps working. Development needs eval for
- * React's error overlay.
+ * React's error overlay. hunt: the installed app's service worker (public/sw.js)
+ * comes from the same server; 'strict-dynamic' would otherwise refuse it.
  */
 export function contentSecurityPolicy(nonce: string, { dev = false, https = false }: { dev?: boolean; https?: boolean } = {}): string {
   return [
@@ -24,6 +25,7 @@ export function contentSecurityPolicy(nonce: string, { dev = false, https = fals
     "img-src 'self' blob: data:",
     "font-src 'self'",
     "connect-src 'self'",
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

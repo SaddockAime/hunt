@@ -41,6 +41,8 @@ test("connects Google, sends an application through Gmail, and answers the reply
   // Not set up yet: Settings → Google takes the OAuth client, then connects.
   await page.goto("/settings?section=google");
   await expect(page.getByRole("link", { name: "Connect Google account" })).toBeHidden();
+  // hunt: the guided steps, with the address to give Google.
+  await expect(page.getByRole("list", { name: "Set up Google" }).getByRole("listitem")).toHaveCount(6);
   await page.getByLabel("Client ID").fill("e2e-google-client.apps.googleusercontent.com");
   await page.getByLabel("Client ID").press("Enter");
   await page.getByLabel("Client secret").fill("e2e-google-secret");
@@ -52,6 +54,15 @@ test("connects Google, sends an application through Gmail, and answers the reply
     expect.arrayContaining(["https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/calendar.events"]),
   );
   await expectAccessible(page);
+  // hunt: Test connection reads once with each permission and sends nothing.
+  const sentBefore = (await fakeGoogle()).sent.length;
+  await page.getByRole("button", { name: "Test connection" }).click();
+  await expect(page.getByRole("list", { name: "Connection test" }).getByRole("listitem")).toHaveText([
+    "✓ Sending from your address: works.",
+    "✓ Reading your mail: works.",
+    "✓ Your calendar: works.",
+  ]);
+  expect((await fakeGoogle()).sent.length).toBe(sentBefore);
 
   // Sending: the email, from the account's address, with both PDFs, after a confirmation.
   await page.goto(`/applications/${ledgerly}?tab=email`);

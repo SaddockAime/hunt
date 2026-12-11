@@ -14,7 +14,8 @@ import { loadAnswerFacts } from "@/lib/answers-data";
 import { extractedOf, unitsSchema } from "@/lib/application-data";
 import { emailParts } from "@/lib/application-email";
 import { appliedBefore, appliedBeforeLine } from "@/lib/applied-before";
-import { DEFAULT_FOLLOW_UP_TEMPLATE, fillFollowUpTemplate, FOLLOW_UP_TEMPLATE_VERSION, followUpSubject } from "@/lib/follow-up-template";
+import { defaultFollowUpTemplate, fillFollowUpTemplate, FOLLOW_UP_TEMPLATE_VERSION, followUpSubject } from "@/lib/follow-up-template";
+import { knownLanguage } from "@/lib/document-language";
 import { profileOfApplication } from "@/lib/frozen-copy";
 import type { MessageDraft } from "@/lib/message-draft";
 import { prisma } from "@/lib/prisma";
@@ -68,22 +69,29 @@ export const lookUpAppliedBefore = action(z.object({ company: z.string().max(300
 export const draftFollowUpFromTemplate = action(z.object({ id }), async ({ id }): Promise<MessageDraft> => {
   const application = await prisma.application.findUnique({
     where: { id },
-    select: { company: true, role: true, title: true, sentAt: true, frozen: true, profileId: true, documents: { where: { kind: DocumentKind.EMAIL }, select: { units: true } } },
+    select: { company: true, role: true, title: true, language: true, sentAt: true, frozen: true, profileId: true, documents: { where: { kind: DocumentKind.EMAIL }, select: { units: true } } },
   });
   if (!application) throw new ActionError(GONE);
   if (!application.sentAt) throw new ActionError("Mark it as sent first: a follow-up is for an application that went out.");
   const [settings, profile, timeZone] = await Promise.all([loadSettings(), profileOfApplication(application.frozen, application.profileId), userTimeZone()]);
   const role = application.role.trim() || application.title.trim();
-  const body = fillFollowUpTemplate(settings.followUpTemplate?.trim() || DEFAULT_FOLLOW_UP_TEMPLATE, {
-    company: application.company,
-    role,
-    name: profile.basics.name,
-    // "2 November 2026", in the user's time zone.
-    date: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone }).format(application.sentAt),
-  });
+  // hunt: in the application's language, the default and the date too, where hunt has one.
+  const language = application.language || settings.docLanguage;
+  const locale = knownLanguage(language)?.tag;
+  const body = fillFollowUpTemplate(
+    settings.followUpTemplate?.trim() || defaultFollowUpTemplate(language),
+    {
+      company: application.company,
+      role,
+      name: profile.basics.name,
+      // "2 November 2026" ("2 novembre 2026"), in the user's time zone.
+      date: new Intl.DateTimeFormat(!locale || locale === "en" ? "en-GB" : locale, { day: "numeric", month: "long", year: "numeric", timeZone }).format(application.sentAt),
+    },
+    language,
+  );
   // To whoever the application's email went to, when there is one.
   const units = unitsSchema.safeParse(application.documents[0]?.units);
-  const draft: MessageDraft = { kind: "follow-up", to: units.success ? emailParts(units.data).to : "", subject: followUpSubject(role), body, writtenWith: FOLLOW_UP_TEMPLATE_VERSION, at: new Date().toISOString() };
+  const draft: MessageDraft = { kind: "follow-up", to: units.success ? emailParts(units.data).to : "", subject: followUpSubject(role, language), body, writtenWith: FOLLOW_UP_TEMPLATE_VERSION, at: new Date().toISOString() };
   await prisma.application.update({ where: { id }, data: { messageDraft: draft } });
   revalidatePath(`/applications/${id}`);
   return draft;

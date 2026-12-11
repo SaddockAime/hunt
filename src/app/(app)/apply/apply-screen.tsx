@@ -46,7 +46,7 @@ export function ApplyScreen({ queue, aiReady = false }: { queue: ApplyQueue; /**
           </Button>
         }
       />
-      <div className="flex max-w-[860px] flex-col gap-6 px-10 pb-16">
+      <div className="flex max-w-[860px] flex-col gap-6 px-4 md:px-10 pb-16">
         {queue.waiting.length > 0 && (
           <section aria-labelledby="apply-waiting" className={card}>
             <div className="flex flex-col gap-1 pb-3">

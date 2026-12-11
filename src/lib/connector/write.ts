@@ -17,7 +17,7 @@ import { loadFactTexts, loadProfile } from "@/lib/profile-data";
 import { loadProfileSettings } from "@/lib/profiles";
 import { sectionLayoutSchema, withoutSectionsOff } from "@/lib/resume-sections";
 import { loadSettings } from "@/lib/settings-data";
-import { TONES } from "@/lib/tones";
+import { signOffFor } from "@/lib/writing/packs";
 
 // An application written in Claude chat and saved through the connector
 // (#221, save_application): Claude reads the profile and the posting, writes
@@ -107,10 +107,9 @@ function letterUnits(letter: z.output<typeof writtenLetterSchema>, signOff: stri
   ]);
 }
 
-/** The tone's sign-off for a letter in English or without its own, else the letter's. */
-function signOffFor(letter: z.output<typeof writtenLetterSchema>, tone: Tone, language: string): string {
-  const english = /^english$/i.test(language.trim() || "English");
-  return english || !letter.sign_off.trim() ? TONES[tone].signOff : letter.sign_off.trim();
+/** hunt: the language's own sign-off for the tone where hunt knows it (src/lib/writing/packs.ts), else the letter's, else the English one. */
+function letterSignOff(letter: z.output<typeof writtenLetterSchema>, tone: Tone, language: string): string {
+  return signOffFor(language.trim() || "English", tone, letter.sign_off);
 }
 
 /** The units with names and numbers `sources` don't back marked; the recipient and greeting aren't claims about the candidate. */
@@ -146,7 +145,7 @@ export async function saveWrittenApplication(input: WrittenApplication): Promise
 
   const tone = settings.defaultTone;
   let resume = resumeUnits(profile, input.resume, documentLabels(details.language));
-  let letter = letterUnits(input.letter, signOffFor(input.letter, tone, details.language));
+  let letter = letterUnits(input.letter, letterSignOff(input.letter, tone, details.language));
   if (settings.strict) {
     const facts = input.note.trim() ? [input.note.trim()] : [];
     const sources = guardSources(profile, extracted, input.posting, facts);
@@ -230,7 +229,7 @@ export async function reviseWrittenApplication(
   const profile = withoutSectionsOff(fullProfile, sections.success ? sections.data : own.resumeSections);
   const language = application.language || "English";
   let resume = revision.resume ? resumeUnits(profile, revision.resume, documentLabels(language)) : null;
-  let letter = revision.letter ? letterUnits(revision.letter, signOffFor(revision.letter, application.tone, language)) : null;
+  let letter = revision.letter ? letterUnits(revision.letter, letterSignOff(revision.letter, application.tone, language)) : null;
   if (settings.strict) {
     const sources = guardSources(profile, extractedOf(application), application.postingText, facts);
     if (resume) resume = checked(resume, sources);

@@ -1,13 +1,15 @@
 "use client";
 
 import { Popover } from "radix-ui";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { Unit } from "@/lib/application-data";
 import { lineText } from "@/lib/changed-lines";
 import { cn } from "@/lib/cn";
 import { isBulletUnit } from "@/lib/unit-text";
+import { checkStyle, type StyleFlag } from "@/lib/writing/check-style";
+import type { PolishKind } from "@/lib/writing/polish";
 
 import styles from "./unit-frame.module.css";
 
@@ -40,6 +42,8 @@ export type UnitFrameProps = {
   onAskAi?: () => void;
   /** Takes it off a tailored resume (#217). */
   onLeaveOut?: () => void;
+  /** hunt: check what's written for wording that reads as generic, in the document's language; null for a part that isn't written prose. */
+  style?: { language: string | null; kind: PolishKind } | null;
 };
 
 const toolButton =
@@ -71,6 +75,7 @@ export function UnitFrame({
   onRegenerate,
   onAskAi,
   onLeaveOut,
+  style = null,
 }: UnitFrameProps) {
   const frame = useRef<HTMLDivElement>(null);
   const wasEditing = useRef(editing);
@@ -84,6 +89,11 @@ export function UnitFrame({
   }, [editing]);
 
   const flagged = !editing && unit.unverified && unit.unverified.length > 0;
+  // hunt: worked out as it's drawn, with no AI and no request (src/lib/writing/check-style.ts).
+  const styleLanguage = style?.language ?? null;
+  const styleKind = style?.kind ?? null;
+  const generic = useMemo(() => (styleKind ? checkStyle(unit.text, styleLanguage, styleKind) : []), [unit.text, styleLanguage, styleKind]);
+  const reads = !editing && generic.length > 0;
   const landed = landing !== null && !editing;
   const lines = landing?.lines ?? null;
   const linesKey = lines?.join("\n") ?? "";
@@ -144,7 +154,12 @@ export function UnitFrame({
         {!editing && children}
       </div>
       {editing && <UnitEditor unit={unit} saving={saving} onCancel={onCancel} onSave={onSave} />}
-      {flagged && <CheckThis facts={unit.unverified!} />}
+      {(flagged || reads) && (
+        <div className={cn(styles.check, "flex flex-col gap-1")}>
+          {flagged && <CheckThis facts={unit.unverified!} />}
+          {reads && <ReadsGeneric flags={generic} onRegenerate={onRegenerate} />}
+        </div>
+      )}
       {landed && !busy ? (
         <div role="status" className={cn(styles.status, "flex items-center gap-0.5 rounded-control bg-inverse p-[3px] pl-2.5 font-sans text-xs leading-[1.2] font-medium whitespace-nowrap text-on-inverse shadow-toolbar")}>
           <span className="pr-1.5">Changed just now</span>
@@ -254,10 +269,7 @@ function CheckThis({ facts }: { facts: string[] }) {
       <Popover.Trigger
         aria-label={`Check this: ${quoted}`}
         title="Check this"
-        className={cn(
-          styles.check,
-          "grid size-4 place-items-center rounded-full border border-warning-line bg-warning-surface font-sans text-[11px] leading-none font-bold text-warning",
-        )}
+        className="grid size-4 place-items-center rounded-full border border-warning-line bg-warning-surface font-sans text-[11px] leading-none font-bold text-warning"
       >
         !
       </Popover.Trigger>
@@ -274,6 +286,50 @@ function CheckThis({ facts }: { facts: string[] }) {
             I couldn&apos;t find {quoted} in your profile or the posting. If {facts.length === 1 ? "it isn't" : "they aren't"}{" "}
             right, edit this part before you send it.
           </p>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/**
+ * hunt: "Reads as generic". What in this part reads as stock or
+ * machine-written, with a plainer way for each. Write it again (with AI)
+ * asks for a new version, whose prompt already leaves those phrases out;
+ * otherwise the user changes it with Edit.
+ */
+function ReadsGeneric({ flags, onRegenerate }: { flags: StyleFlag[]; onRegenerate?: () => void }) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        aria-label={`Reads as generic: ${flags.map((flag) => flag.text).join(" ")}`}
+        title="Reads as generic"
+        className="grid size-4 place-items-center rounded-full border border-line-strong bg-card font-sans text-[11px] leading-none font-bold text-muted"
+      >
+        ~
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          collisionPadding={16}
+          className="z-30 flex max-w-[320px] flex-col gap-1.5 rounded-card border border-line-popover bg-card px-3.5 py-3 text-meta shadow-menu"
+        >
+          <p className="font-medium">Reads as generic</p>
+          <ul className="flex list-disc flex-col gap-1 pl-4 text-muted">
+            {flags.map((flag) => (
+              <li key={`${flag.code}:${flag.words}`}>{flag.text}</li>
+            ))}
+          </ul>
+          <p className="text-muted">{onRegenerate ? "Change it with Edit, or have it written again." : "Change it with Edit before you send it."}</p>
+          {onRegenerate && (
+            <Popover.Close asChild>
+              <Button variant="secondary" size="sm" className="self-start" onClick={onRegenerate}>
+                Write it again
+              </Button>
+            </Popover.Close>
+          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

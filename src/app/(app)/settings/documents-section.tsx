@@ -14,10 +14,11 @@ import { DocumentKind, type DateFormat, type PaperSize, type Tone } from "@/gene
 import { DOCUMENT_LANGUAGES } from "@/lib/document-language";
 import { cn } from "@/lib/cn";
 import { FILE_NAME_TOKENS, resolveFileName } from "@/lib/file-name";
-import { DEFAULT_FOLLOW_UP_TEMPLATE, FOLLOW_UP_BLANKS, MAX_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
+import { defaultFollowUpTemplate, FOLLOW_UP_BLANKS, isDefaultFollowUpTemplate, MAX_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
 import { DATE_FORMATS, DOCUMENTS_TO_WRITE, DOCUMENTS_TO_WRITE_LABELS, type DocumentsToWrite } from "@/lib/settings";
 import { PAPER_SIZES } from "@/lib/themes";
 import { TONES } from "@/lib/tones";
+import { MAX_WRITING_VOICE } from "@/lib/writing/voice";
 import { useAutosave } from "@/hooks/use-autosave";
 
 import { addDocumentLanguage, updateSettings } from "./actions";
@@ -35,6 +36,8 @@ export type DocumentSettings = {
   documentsToWrite: DocumentsToWrite;
   /** hunt: the follow-up message used without AI; null for the default. */
   followUpTemplate: string | null;
+  /** hunt: a sample of the user's own writing for the AI to match; null without one. */
+  writingVoice: string | null;
 };
 
 const POSTING_LANGUAGE = "__posting";
@@ -224,7 +227,9 @@ export function DocumentsSection({
         />
       </Card>
 
-      <FollowUpTemplate initial={initial.followUpTemplate} />
+      <WritingVoice initial={initial.writingVoice} />
+
+      <FollowUpTemplate initial={initial.followUpTemplate} language={settings.docLanguage} />
     </>
   );
 }
@@ -234,12 +239,14 @@ export function DocumentsSection({
  * there's no AI provider: "Draft a follow-up" fills in its blanks. It saves
  * as it's typed; the default comes back with a click.
  */
-function FollowUpTemplate({ initial }: { initial: string | null }) {
+function FollowUpTemplate({ initial, language }: { initial: string | null; language: string | null }) {
   const track = useTrackSave();
-  const [text, setText] = useState(initial ?? DEFAULT_FOLLOW_UP_TEMPLATE);
+  // The default in the documents' language, where hunt has one.
+  const fallback = defaultFollowUpTemplate(language);
+  const [text, setText] = useState(initial ?? fallback);
   // The default isn't kept as the user's own, so a better default reaches them later.
-  const { flush } = useAutosave(text, (value) => track(updateSettings({ followUpTemplate: value.trim() && value.trim() !== DEFAULT_FOLLOW_UP_TEMPLATE ? value : null })));
-  const isDefault = text.trim() === DEFAULT_FOLLOW_UP_TEMPLATE;
+  const { flush } = useAutosave(text, (value) => track(updateSettings({ followUpTemplate: value.trim() && !isDefaultFollowUpTemplate(value) ? value : null })));
+  const isDefault = text.trim() === fallback.trim();
   return (
     <Card padding="none" className="flex flex-col gap-2.5 px-7 py-[26px]">
       <label htmlFor="follow-up-template" className="text-[15px] font-medium text-ink">
@@ -267,11 +274,47 @@ function FollowUpTemplate({ initial }: { initial: string | null }) {
       />
       {!isDefault && (
         <div>
-          <Button variant="text" size="sm" onClick={() => setText(DEFAULT_FOLLOW_UP_TEMPLATE)}>
+          <Button variant="text" size="sm" onClick={() => setText(fallback)}>
             Back to the default
           </Button>
         </div>
       )}
+    </Card>
+  );
+}
+
+/**
+ * hunt: "Your writing voice". A sample of the user's own writing that the AI
+ * matches, so its drafts sound like them. Empty means none; it saves as it's
+ * typed, and the hint says where it goes.
+ */
+function WritingVoice({ initial }: { initial: string | null }) {
+  const track = useTrackSave();
+  const [text, setText] = useState(initial ?? "");
+  const { flush } = useAutosave(text, (value) => track(updateSettings({ writingVoice: value.trim() ? value : null })));
+  return (
+    <Card padding="none" className="flex flex-col gap-2.5 px-7 py-[26px]">
+      <label htmlFor="writing-voice" className="text-[15px] font-medium text-ink">
+        Your writing voice
+      </label>
+      <p id="writing-voice-hint" className="text-meta text-muted">
+        Paste something you wrote yourself, such as a letter or an email, and the AI writes your letters and messages in your voice: your sentence length, how
+        formal you are, the words you use. Its facts are never used. It goes to your AI provider with each letter or message it writes. Optional.
+      </p>
+      <textarea
+        id="writing-voice"
+        aria-describedby="writing-voice-hint"
+        rows={6}
+        maxLength={MAX_WRITING_VOICE}
+        value={text}
+        placeholder="A few paragraphs you wrote, in your own words."
+        onChange={(event) => setText(event.target.value)}
+        onBlur={flush}
+        className={cn(controlClassName, "min-h-[140px] px-3 py-[9px] leading-[1.5] placeholder:text-muted")}
+      />
+      <p className="text-meta text-muted">
+        {text.length.toLocaleString("en-GB")} of {MAX_WRITING_VOICE.toLocaleString("en-GB")} characters
+      </p>
     </Card>
   );
 }

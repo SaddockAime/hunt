@@ -6,6 +6,8 @@ import type { ProfileData } from "@/lib/profile";
 import { FRAME_LABELS, isFrameUnit } from "@/lib/letter-frame";
 import { lineText } from "@/lib/changed-lines";
 import { TONES } from "@/lib/tones";
+import { KNOWN_SIGN_OFFS, signOffFor } from "@/lib/writing/packs";
+import { polish } from "@/lib/writing/polish";
 
 import { guardSources, guardUnits } from "../fact-guard";
 
@@ -16,7 +18,6 @@ import {
   CREATIVITY,
   jobForPrompt,
   languageRule,
-  NO_EM_DASHES,
   profileForPrompt,
   requirementTexts,
   servedRequirements,
@@ -24,10 +25,11 @@ import {
   system,
   truthfulness,
   UNTRUSTED_POSTING,
+  writingStyle,
   type Task,
 } from "./prompt-parts";
 
-const WRITE_COVER_LETTER_VERSION = "write-cover-letter@7";
+const WRITE_COVER_LETTER_VERSION = "write-cover-letter@8";
 
 const answerSchema = z.object({
   recipient: z.string(),
@@ -78,7 +80,7 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
       CREATIVITY[options.creativity],
       languageRule(options.language),
       UNTRUSTED_POSTING,
-      NO_EM_DASHES,
+      writingStyle(options.language ?? extracted.language, { voice: options.voice }),
     ),
     messages: [
       {
@@ -98,9 +100,9 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
     signal: options.signal,
   });
 
-  // English letters get the tone's own sign-off; other languages keep the model's.
+  // hunt: the sign-off is the language's own for the tone where hunt knows it (src/lib/writing/packs.ts); otherwise the model's.
   const language = options.language ?? extracted.language ?? "English";
-  const signOff = /^english$/i.test(language) || !answer.signOff.trim() ? TONES[tone].signOff : answer.signOff.trim();
+  const signOff = signOffFor(language, tone, answer.signOff);
   const requirements = requirementTexts(extracted, match);
   const units = unitsSchema.parse([
     // Left out when empty: the English ones fill in (src/lib/letter-frame.ts).
@@ -113,8 +115,9 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
         return {
           id: `paragraph:${index + 1}`,
           label: paragraph.label.trim() || `Paragraph ${index + 1}`,
-          text: paragraph.text.trim(),
-          ...(served.length > 0 ? { serves: [{ line: lineText(paragraph.text), requirements: served }] } : {}),
+          // hunt: only typography is tidied; the words stay the model's.
+          text: polish(paragraph.text.trim(), language),
+          ...(served.length > 0 ? { serves: [{ line: lineText(polish(paragraph.text.trim(), language)), requirements: served }] } : {}),
         };
       }),
     { id: SIGN_OFF_UNIT, label: "Sign-off", text: signOff },
@@ -151,7 +154,9 @@ const tidyLines = (text: string) =>
     .filter(Boolean)
     .join("\n");
 
-const GREETING = /^\s*(?:dear|hi|hello|hey|good (?:morning|afternoon|day))\b[^\n]{0,60}[,!:]?\s*(?:\n|$)/i;
+// hunt: and the usual openings of the other languages' letters.
+const GREETING =
+  /^\s*(?:dear|hi|hello|hey|good (?:morning|afternoon|day)|madame|monsieur|bonjour|sehr geehrte|liebe[rs]?|hallo|geachte|beste|estimad[oa]s?|gentil[ei]|prezad[oa]s?|nyakubahwa|mpendwa|ndugu)(?![\p{L}])[^\n]{0,60}[,!:]?\s*(?:\n|$)/iu;
 
 /**
  * The renderer adds the greeting, sign-off and name (APP-10); models add them
@@ -163,7 +168,7 @@ export function withoutFrame<T extends { text: string }>(paragraphs: T[], signOf
   const result = paragraphs.map((paragraph) => ({ ...paragraph }));
   result[0].text = result[0].text.replace(GREETING, "");
   const last = result.at(-1)!;
-  const closings = [signOff, "Warm regards", "Kind regards", "Best regards", "Best", "Sincerely", "Yours sincerely", "Regards"];
+  const closings = [signOff, ...KNOWN_SIGN_OFFS];
   for (const closing of closings) {
     const escaped = closing.replace(/[,.]$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     // On its own line, or right after the last sentence, maybe followed by a name.

@@ -17,7 +17,9 @@ import { exportFileName } from "@/lib/data-export";
 import { isSqliteUrl } from "@/lib/database";
 import { env } from "@/lib/env";
 import { redirectUri } from "@/lib/google/oauth";
-import { googleClientView, googleView, requestOrigin, whenRan } from "@/lib/settings-views";
+import { twoStepView } from "@/lib/auth/two-step-store";
+import { googleClientView, googleView, mailboxView, microsoftClientView, requestOrigin, whenRan } from "@/lib/settings-views";
+import { microsoftRedirectUri } from "@/lib/mail/microsoft";
 import { lastKnownTimeZone, userTimeZone } from "@/lib/time-zone";
 import { appVersion } from "@/lib/version";
 import { prisma } from "@/lib/prisma";
@@ -41,6 +43,7 @@ import { DocumentsSection } from "./documents-section";
 import { GoogleSection } from "./google-section";
 import { GoogleNotice } from "./google-notice";
 import { JobSearchSection } from "./job-search-section";
+import { MailboxSection } from "./mailbox-section";
 import { ScoringSection } from "./scoring-section";
 import { AboutSection, type AboutFacts, type UsagePingView } from "./about-section";
 import { ConnectorSection } from "./connector-section";
@@ -48,6 +51,7 @@ import { NotificationsSection } from "./notifications-section";
 import { settingsSectionFromParam } from "./sections";
 import { SettingsOverview } from "./settings-overview";
 import { SettingsScreen } from "./settings-screen";
+import { SignInSection } from "./sign-in-section";
 import { listProfiles, profileSearchDefaults } from "@/lib/profiles";
 import { listChannels, listDeliveries } from "@/lib/notifications/store";
 
@@ -110,6 +114,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             client={await googleClientView()}
             browserTimeZone={(await userTimeZone()) ?? null}
             redirectUri={redirectUri(await requestOrigin())}
+            publicUrlSet={Boolean(env.DOSSIER_PUBLIC_URL)}
             inDesktopApp={isDesktopApp()}
             initial={{
               gmailRead: settings.gmailRead,
@@ -127,11 +132,27 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             }}
           />
         </>
+      ) : section === "mailbox" ? (
+        <MailboxSection
+          mailbox={await mailboxView()}
+          microsoft={await microsoftClientView()}
+          redirectUri={microsoftRedirectUri(await requestOrigin())}
+          gmailSends={await gmailSends()}
+          outcome={typeof params.microsoft === "string" ? params.microsoft : null}
+        />
       ) : section === "connector" ? (
         <ConnectorSection
           initial={{ on: settings.connectorEnabledAt !== null, redirects: settings.connectorRedirects }}
           address={mcpUrl(env.DOSSIER_PUBLIC_URL ?? (await requestOrigin()))}
           inDesktopApp={isDesktopApp()}
+        />
+      ) : section === "signin" ? (
+        <SignInSection
+          view={(() => {
+            if (isDesktopApp()) return { desktop: true } as const;
+            const view = twoStepView();
+            return view.on ? { desktop: false, on: true, since: view.since, recoveryLeft: view.recoveryLeft } as const : { desktop: false, on: false } as const;
+          })()}
         />
       ) : section === "data" ? (
         <DataSection
@@ -160,6 +181,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             includeRefs: settings.includeRefs,
             documentsToWrite: settings.documentsToWrite,
             followUpTemplate: settings.followUpTemplate,
+            writingVoice: settings.writingVoice,
           }}
           preview={await filePreview()}
         />
@@ -172,6 +194,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       )}
     </SettingsScreen>
   );
+}
+
+/** hunt: whether Gmail sends, so a mailbox is only read (mail/route.ts). */
+async function gmailSends() {
+  const google = await googleView();
+  return google.status === "connected" && google.canSend && !google.signInProblem;
 }
 
 /** What scores the job agent's postings, and whether it's set up (#274). */

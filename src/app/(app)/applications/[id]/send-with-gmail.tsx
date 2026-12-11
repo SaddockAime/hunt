@@ -10,8 +10,11 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { emailAddresses } from "@/lib/application-email";
 import { sendWithGmail } from "@/lib/google/actions";
 
-/** Whether Gmail can send, for the Email tab: the account it sends from, or why not. */
-export type GmailSender = { from: string } | { from: null; reason: "not-configured" | "not-connected" | "no-permission" };
+/**
+ * Whether Gmail can send, for the Email tab: the account it sends from, or
+ * why not. hunt: `via` the mailbox in Settings → Mailbox when Gmail isn't connected.
+ */
+export type GmailSender = { from: string; via?: "gmail" | "imap" | "microsoft" } | { from: null; reason: "not-configured" | "not-connected" | "no-permission" };
 
 /**
  * "Send with Gmail" (E15-2): sends the email from the connected account with
@@ -66,7 +69,7 @@ export function SendWithGmail({
           setOpen(true);
         }}
       >
-        {sending ? "Sending…" : sentBefore ? "Send again with Gmail" : "Send with Gmail"}
+        {sending ? "Sending…" : `${sentBefore ? "Send again" : "Send"} ${sender.via && sender.via !== "gmail" ? "from your mailbox" : "with Gmail"}`}
       </Button>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
@@ -85,7 +88,7 @@ export function SendWithGmail({
                 <dd className="text-ink [overflow-wrap:anywhere]">{attachments.length > 0 ? attachments.join(", ") : "Nothing"}</dd>
               </dl>
               <p>
-                {sentBefore ? "It's already gone out once; this sends it again. " : "It moves to Sent, and "}
+                {sentBefore ? "It's already gone out once; this sends it again. " : sender.via === "imap" ? "It moves to Sent in hunt (your mail app's Sent folder won't show it), and " : "It moves to Sent, and "}
                 I&apos;ll watch the thread for replies. This can&apos;t be unsent.
               </p>
             </div>

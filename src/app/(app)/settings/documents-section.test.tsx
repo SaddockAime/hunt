@@ -16,6 +16,7 @@ vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unk
 
 const initial: DocumentSettings = {
   followUpTemplate: null,
+  writingVoice: null,
   documentsToWrite: "both",
   paper: "A4",
   dateFormat: "DAY_MONTH_YEAR",

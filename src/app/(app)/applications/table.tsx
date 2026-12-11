@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Fragment } from "react";
 
 import { ScoreRing } from "@/components/score-ring";
+import { NARROW, useMediaQuery } from "@/hooks/use-media-query";
 import { StatusDot } from "@/components/ui/status-dot";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
 import type { ApplicationRow } from "@/lib/applications-data";
@@ -50,9 +51,12 @@ export function Table({
   onMove: (row: ApplicationRow, to: ApplicationStatus) => void;
 }) {
   const router = useRouter();
+  // hunt: on a phone, a card for each application instead of a table to scroll sideways.
+  const narrow = useMediaQuery(NARROW);
+  if (narrow) return <Cards rows={rows} onMove={onMove} />;
   return (
     // Relative, so screen-reader-only text is clipped with the table.
-    <div className="relative mx-10 mb-16 overflow-x-auto rounded-panel border border-line-card bg-card">
+    <div className="relative mx-4 md:mx-10 mb-16 overflow-x-auto rounded-panel border border-line-card bg-card">
       <table className="w-full min-w-[920px] table-fixed border-collapse text-left">
         <thead>
           <tr className="border-b border-line">
@@ -138,5 +142,52 @@ export function Table({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** hunt: a phone's list: each application as a card, its status changed in place, the card opening it. */
+function Cards({ rows, onMove }: { rows: ApplicationRow[]; onMove: (row: ApplicationRow, to: ApplicationStatus) => void }) {
+  return (
+    <ul aria-label="Applications" className="mx-4 mb-16 flex flex-col gap-2.5">
+      {rows.map((row) => {
+        const name = [row.role, row.company].filter(Boolean).join(", ");
+        return (
+          <li key={row.id} className="flex flex-col gap-2 rounded-card border border-line-card bg-card px-4 py-3.5">
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <Link href={`/applications/${row.id}`} className="block text-field font-medium text-ink">
+                  {row.role}
+                </Link>
+                <span className="block truncate text-meta text-muted">
+                  {[row.company, row.location].filter(Boolean).join(" · ")}
+                  {row.archived && <span className="ml-2 rounded-[6px] bg-track px-1.5 text-xs">Archived</span>}
+                </span>
+              </div>
+              {row.match && <ScoreRing hit={row.match.hit} total={row.match.total} size="sm" />}
+              <RowMenu row={row} onMove={(to) => onMove(row, to)} />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
+              <span className="flex items-center gap-2">
+                <StatusDot status={row.status} />
+                <select
+                  aria-label={`Status of ${name}`}
+                  value={row.status}
+                  onChange={(event) => onMove(row, event.target.value as ApplicationStatus)}
+                  className="min-h-9 cursor-pointer appearance-none rounded-[6px] border border-line-field bg-transparent px-2 text-sm text-ink focus-visible:border-primary"
+                >
+                  {STATUSES.map((status) => (
+                    <option key={status.value} value={status.value}>
+                      {status.label}
+                    </option>
+                  ))}
+                </select>
+              </span>
+              <span>{row.sent ? `Sent ${row.sent}${row.sentWay ? ` · ${row.sentWay}` : ""}` : "Not sent"}</span>
+              <span>Updated {row.updated}</span>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -312,6 +312,53 @@ Both set `contactedAt`, which restarts "Quiet for"; `removeLogged` takes one out
 
 **To apply** (`/apply`, `src/lib/apply-queue.ts`) lists the drafts that are approved and have a resume or a letter, the soonest closing date first, with the job agent's drafts still waiting for review above them. Its session (`apply/apply-session.tsx`) shows one at a time and reuses Ready to send's steps (`ready-to-send.tsx` with `inSession`) and `MarkAsSent`, labelled "I applied". **Where I applied** is the Applications list with `?sent=1`, and `GET /api/applied` (`src/lib/applied-list.ts`) is the same as a CSV; cells that start like a formula get a leading apostrophe. Exports carry each application's record since version 18. `e2e/apply.spec.ts` covers the session, the CSV and an app's suggestion.
 
+## Phones and narrow windows
+
+hunt works from 360 px wide up. Below Tailwind's `lg` (1024 px), the sidebar is a menu that slides in (`sidebar-frame.tsx`), opened from a tab bar at the bottom with the four places used most. Its rules:
+
+- **Padding:** pages use `px-4 md:px-10`, never a bare `px-10`.
+- **One copy of each control in the DOM.** What only a phone shows is rendered behind `useMediaQuery` (`src/hooks/use-media-query.ts`), not hidden with CSS: jsdom has no CSS, so a CSS-hidden duplicate breaks component tests and doubles a screen reader's links. The hook is false on the server, so the server renders the wide page; the tab bar and the application cards come in after it loads.
+- **Wide tables:** below `md`, a table either becomes cards (`applications/table.tsx`) or sits in `overflow-x-auto`.
+- **Sessions used one item at a time** (Apply, Quick review) add `PHONE_SHEET` and `PHONE_ACTIONS` (`src/components/ui/phone-sheet.ts`): full screen, buttons kept at the bottom, 44 px touch targets where the pointer is a finger, and no keyboard hints.
+- **Fixed things at the bottom** (toasts, notices) sit above the tab bar: `max-lg:bottom-[calc(72px+env(safe-area-inset-bottom))]`.
+
+**Installing as an app:** `src/app/manifest.ts`, the `viewport` export in `src/app/layout.tsx`, and `public/sw.js`, which caches only `public/offline.html`. Never let it cache pages or API answers: they hold the user's data. The proxy lets these files through without a session, and the CSP allows `worker-src 'self'`. The worker is registered in production only, and not in the desktop app.
+
+**Tests:** the `phone` project in `playwright.config.ts` runs `e2e/phone.spec.ts` on a Pixel 7's screen with touch: every main screen fits and passes axe, the tab bar and menu, the cards, the apply session and the install files. The `chromium` project skips it.
+
+## Deploying and guidance
+
+- **Published image:** `.github/workflows/image.yml` builds `ghcr.io/saddockaime/hunt` for amd64 and arm64 on each `v*` tag, each on its own kind of runner, then joins them under `:<version>`, `:<major>.<minor>` and `:latest`.
+- **One container:** `compose.lite.yml` runs the image with SQLite in the `/data` volume; `compose.caddy.yml` adds Caddy for HTTPS. `docs/install.md` is the user's guide to both.
+- **`DOSSIER_SECRET` is optional:** without it, `src/lib/generated-secret.ts` makes one in the data folder on the first start (`/data/secret`, mode 600) and logs where. `env.ts` applies it before validating, so everything else reads `env.DOSSIER_SECRET` as before.
+- **Two-step sign-in:** `src/lib/auth/totp.ts` (RFC 6238, no dependency) and `src/lib/auth/two-step-store.ts`, a file beside the password's in the data folder, not a setting: exports, imports and Delete everything leave it alone, and `./hunt.sh reset-password` removes it with the password. Sign-in checks the code after the password, inside the same throttled attempt. The QR code is drawn with `uqr`.
+- **Google:** Settings → Google's steps link each page of Google Cloud Console; `src/lib/google/redirect-check.ts` warns about an address Google would refuse; **Test connection** (`google/test-connection.ts`) makes one read-only request per permission.
+- **Guidance:** the dashboard's Get started list (`src/lib/get-started.ts`, its states in `get-started-data.ts`) and `/help`. When a setting becomes worth a step, add it to both.
+- **Screenshots:** `HUNT_SCREENSHOTS=1 yarn playwright test e2e/screenshots.spec.ts --project=chromium` after a build writes `docs/screenshots/` from the demo data.
+
+## Mailboxes
+
+Besides the Gmail API, one mailbox in `MailAccount` (`src/lib/mail/`), read and sent from like Gmail:
+
+- **Kinds:** `IMAP` (IMAP with `imapflow` for reading, SMTP with `nodemailer` for sending, an app password) and `MICROSOFT` (Microsoft Graph with the user's own app registration, `mail/microsoft.ts`, connected through `/api/microsoft/connect` and `/callback` with PKCE, like Google's). The password or refresh token is `MAIL_SECRET`, the app registration's secret `MICROSOFT_CLIENT_SECRET` in settings. Neither is exported.
+- **Ids and threads** (`incoming.ts`): Gmail's are kept as Gmail gives them; others are prefixed (`imap:<Message-ID>`, `ms:<Graph id>`), and their thread is `mail-thread:` plus the conversation's first Message-ID, from References, In-Reply-To or its own. Mail hunt sends by SMTP or Graph gets a Message-ID of its own (`mail/route.ts`), so the employer's reply lands in its thread.
+- **Keeping mail** (`keep.ts`): `keepMails()` is the one pipeline for every mailbox: noise, scope, matching to applications, saving, and having the AI read the replies (`read-reply.ts`). Gmail's check (`google/sync.ts`) and the mailbox's (`mail/sync.ts`) each fetch, then hand it what's new. The inbox timer runs both.
+- **Sending** (`route.ts`): `sendingRoute()` picks Gmail while it's connected and may send, otherwise the mailbox, otherwise Gmail anyway so its refusal says what to fix. `deliver()` sends one mail that way. `google/send.ts` uses it for every send; each is still the user's own click.
+- **Settings → Mailbox** (`settings/mailbox-section.tsx`, `mail/actions.ts`): Connect signs in to both IMAP and SMTP before saving; providers' servers are in `presets.ts`. Only TLS: implicit on 993 and 465, STARTTLS required on other ports.
+- **Not tested against the real services:** the IMAP and SMTP code runs against mocks, and the Graph calls (`$filter` on the inbox's delta, `internetMessageHeaders` in its `$select`) follow Microsoft's documentation. Try a real mailbox before relying on a change there.
+
+## Writing style
+
+What hunt writes for an employer should read as a person wrote it, in the way that language's letters go (`src/lib/writing/`, all pure and client-safe):
+
+- **`packs.ts`**: a style pack per language: the sign-off for each tone, the conventions a reader expects, and the phrases that read as stock or machine-written, each with a plainer way. English and French are full. German, Dutch, Spanish, Italian and Portuguese have their closings. Swahili and Kinyarwanda carry conventions only, until a native speaker reviews fixed phrases for them; then add their `signOffs` and `avoid`. `signOffFor()` is the one place a letter's sign-off is chosen: the language's own for the tone, else the model's, else English's.
+- **`writingStyle(language, { resume, voice })`** in `src/lib/ai/tasks/prompt-parts.ts` gives every writing task the general rules (varied sentence length, concrete details, no triads, no "not only… but also", no em-dashes), the pack's conventions and its phrases. A resume gets only the phrases and the dash rule: its bullets start alike, with a verb. `voice` is the sample under Settings → Documents → **Your writing voice** (`writingVoice`, carried in `TaskOptions.voice` by `loadTaskOptions()`).
+- **`polish.ts`** tidies the typography of what the model wrote before it's saved: dashes, spaces, Markdown, French spacing and quotes. It never changes a word.
+- **`check-style.ts`** (`checkStyle`) finds what reads as generic in one part: the pack's phrases, a sentence over 40 words, sentences that start alike, mostly "I", an even beat, an em-dash, an exclamation mark. `UnitFrame` shows it as **Reads as generic** next to the fact guard's note, worked out as it's drawn.
+- The templates used without AI (`letter-template.ts`, `follow-up-template.ts`) have a default per language where hunt has one (English and French).
+
+To add a phrase, add it to the pack with its `instead`, and a case to `check-style.test.ts` for a letter that has it and one that mustn't trip it.
+
 ## Less typing
 
 What saves the user typing where they apply, all of it working without AI:

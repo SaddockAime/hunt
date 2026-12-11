@@ -17,6 +17,8 @@ const OPEN_ROUTES = new Set([
   // Google's redirect comes from Google's site, so route()'s same-origin check
   // would refuse it; it checks the session and its signed state itself (E15-1).
   "src/app/api/google/callback/route.ts",
+  // hunt: Microsoft's, the same way (mail/microsoft.ts).
+  "src/app/api/microsoft/callback/route.ts",
   // The Claude connector (#221) is called by Claude, not the browser: it
   // checks its OAuth token instead, and answers 404 while it's off.
   "src/app/api/mcp/route.ts",
@@ -78,10 +80,12 @@ describe("session checks (E11-5)", () => {
     expect(unchecked).toEqual([]);
   });
 
-  it("checks the session in Google's callback itself", () => {
-    const source = read("src/app/api/google/callback/route.ts");
-    expect(source).toContain("await getSession()");
-    expect(source).toContain("await verifyState(");
+  it("checks the session in Google's and Microsoft's callbacks itself", () => {
+    for (const file of ["src/app/api/google/callback/route.ts", "src/app/api/microsoft/callback/route.ts"]) {
+      const source = read(file);
+      expect(source, file).toContain("await getSession()");
+      expect(source, file).toContain("await verifyState(");
+    }
   });
 
   it("checks the token and the switch in the Claude connector itself (#221)", () => {

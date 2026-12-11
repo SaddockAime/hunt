@@ -1,0 +1,53 @@
+# hunt in one container: the published image, with its database (SQLite) and
+# everything else in one volume. No Postgres, nothing to build, no settings
+# to make. On a small server or a home computer:
+#
+#   docker compose -f compose.lite.yml up -d
+#   docker compose -f compose.lite.yml logs app     # the first-run link
+#
+# Open the link the log prints (it says http://localhost:3000/first-run?…)
+# and choose your password. DOSSIER_SECRET is made on the first start and
+# kept in the volume (/data/secret). Back up the volume: it's all your data.
+#
+# Optional settings go in a .env file next to this one, the same ones as in
+# compose.production.yml: HUNT_PORT, TZ, DOSSIER_PUBLIC_URL, DOSSIER_AI_*, …
+# To build from this folder instead of pulling: HUNT_IMAGE=hunt:local and
+# add --build.
+
+name: hunt-lite
+
+services:
+  app:
+    image: ${HUNT_IMAGE:-ghcr.io/saddockaime/hunt:latest}
+    build:
+      context: .
+      target: production
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: file:/data/hunt.db
+      DOSSIER_SECRET: ${DOSSIER_SECRET:-}
+      DOSSIER_PASSWORD: ${DOSSIER_PASSWORD:-}
+      HUNT_PORT: ${HUNT_PORT:-3000}
+      TZ: ${TZ:-UTC}
+      DOSSIER_PUBLIC_URL: ${DOSSIER_PUBLIC_URL:-}
+      DOSSIER_BACKUP_RETENTION_DAYS: ${DOSSIER_BACKUP_RETENTION_DAYS:-}
+      DOSSIER_AI_PROVIDER: ${DOSSIER_AI_PROVIDER:-}
+      DOSSIER_AI_URL: ${DOSSIER_AI_URL:-}
+      DOSSIER_AI_MODEL: ${DOSSIER_AI_MODEL:-}
+      DOSSIER_AI_KEY: ${DOSSIER_AI_KEY:-}
+      DOSSIER_GOOGLE_CLIENT_ID: ${DOSSIER_GOOGLE_CLIENT_ID:-}
+      DOSSIER_GOOGLE_CLIENT_SECRET: ${DOSSIER_GOOGLE_CLIENT_SECRET:-}
+      DOSSIER_TELEMETRY: ${DOSSIER_TELEMETRY:-}
+    # Only on this computer: reach it from elsewhere through Tailscale, a
+    # tunnel or a reverse proxy with HTTPS (docs/remote-access.md).
+    ports:
+      - "127.0.0.1:${HUNT_PORT:-3000}:3000"
+    volumes:
+      - data:/data
+    # Room for Chromium, which prints the PDFs and closes when idle.
+    mem_limit: 1g
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  data:

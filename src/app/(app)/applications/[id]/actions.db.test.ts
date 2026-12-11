@@ -698,7 +698,7 @@ describe("the offer and drafted messages (E30-7, E30-8)", () => {
   });
 
   it("edits a draft, and \"I sent it\" lets it go and restarts Quiet for", async () => {
-    const draft = { kind: "follow-up", to: "", subject: "Following up", body: "Hi!", writtenWith: "write-message@1", at: "2026-11-17T10:00:00.000Z" };
+    const draft = { kind: "follow-up", to: "", subject: "Following up", body: "Hi!", writtenWith: "write-message@2", at: "2026-11-17T10:00:00.000Z" };
     await prisma().application.update({ where: { id: "app-1" }, data: { messageDraft: draft } });
     await saveMessageDraft({ id: "app-1", subject: "Checking in", body: "Hello again." });
     expect((await application()).messageDraft).toEqual({ ...draft, subject: "Checking in", body: "Hello again." });

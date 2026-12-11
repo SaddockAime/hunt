@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,14 @@ vi.mock("@/lib/google/actions", () => ({
   checkInbox: vi.fn(async () => ({ ok: true, data: null })),
   disconnectGoogleAccount: vi.fn(async () => ({ ok: true, data: null })),
   saveGoogleSettings: vi.fn(async () => ({ ok: true, data: null })),
+  testConnection: vi.fn(async () => ({
+    ok: true,
+    data: [
+      { group: "send", ok: true, text: "Sending from your address: works." },
+      { group: "read", ok: true, text: "Reading your mail: works." },
+      { group: "calendar", ok: false, text: "Your calendar: not allowed. Connect again and tick it on Google's page to use it." },
+    ],
+  })),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
@@ -40,6 +48,45 @@ describe("GoogleSection (E15-1)", () => {
     expect(screen.getByText(redirect)).toBeInTheDocument();
     expect(screen.getByLabelText("Client ID")).toBeInTheDocument();
     expect(screen.getByLabelText("Client secret")).toHaveAttribute("type", "password");
+  });
+
+  it("guides the setup step by step, each step linked to its page in Google Cloud Console (hunt)", () => {
+    render(<GoogleSection client={client} connection={{ status: "not-configured" }} initial={settings} browserTimeZone={null} redirectUri={redirect} />);
+    const steps = within(screen.getByRole("list", { name: "Set up Google" })).getAllByRole("listitem");
+    expect(steps).toHaveLength(6);
+    expect(within(steps[0]).getByRole("link", { name: /Create a project/ })).toHaveAttribute("href", "https://console.cloud.google.com/projectcreate");
+    expect(within(steps[3]).getByRole("link", { name: /Audience/ })).toHaveAttribute("target", "_blank");
+    expect(steps[3]).toHaveTextContent("Left in Testing, Google stops hunt's access every 7 days.");
+    // localhost is fine for Google, so there's no warning; the address can be fixed with DOSSIER_PUBLIC_URL.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(steps[4]).toHaveTextContent("set DOSSIER_PUBLIC_URL");
+  });
+
+  it("warns before Google refuses the redirect address (hunt)", () => {
+    render(
+      <GoogleSection client={client} connection={{ status: "not-configured" }} initial={settings} browserTimeZone={null} redirectUri="http://192.168.1.20:3000/api/google/callback" publicUrlSet />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Google doesn't accept an IP address here");
+    expect(screen.getByRole("list", { name: "Set up Google" })).not.toHaveTextContent("set DOSSIER_PUBLIC_URL to the one to use");
+  });
+
+  it("tests each permission once connected, sending nothing (hunt)", async () => {
+    render(
+      <GoogleSection
+        client={client}
+        connection={{ status: "connected", email: "jane@gmail.com", canSend: true, canRead: true, canUseCalendar: false, lastSync: null, syncProblem: null, signInProblem: null }}
+        initial={settings}
+        browserTimeZone={null}
+        redirectUri={redirect}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Test connection" }));
+    const results = within(await screen.findByRole("list", { name: "Connection test" })).getAllByRole("listitem");
+    expect(results.map((item) => item.textContent)).toEqual([
+      "✓ Sending from your address: works.",
+      "✓ Reading your mail: works.",
+      "✗ Your calendar: not allowed. Connect again and tick it on Google's page to use it.",
+    ]);
   });
 
   it("offers to connect", () => {

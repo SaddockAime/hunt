@@ -23,10 +23,12 @@ import { loadScoringConfig } from "@/lib/scoring/config";
 import { SCORER_INFO } from "@/lib/scoring/scorers";
 import type { AgentRun, AiTest, SettingsData } from "@/lib/settings";
 import { loadSettings } from "@/lib/settings-data";
-import { googleView, whenRan } from "@/lib/settings-views";
+import { googleView, mailboxView, whenRan } from "@/lib/settings-views";
 import { settingsStatus, type SettingsStatus, type StatusInputs } from "@/lib/settings-status";
 import { lastKnownTimeZone } from "@/lib/time-zone";
 import { TONES } from "@/lib/tones";
+import { twoStepView } from "@/lib/auth/two-step-store";
+import { isDesktopApp } from "@/lib/desktop";
 import { availableUpdate } from "@/lib/update-check";
 import { appVersion } from "@/lib/version";
 
@@ -117,7 +119,7 @@ async function googleInputs(): Promise<StatusInputs["google"]> {
 export async function loadSettingsStatus(now = new Date()): Promise<SettingsStatus> {
   const settings = await loadSettings();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const [ai, jobs, agent, google, scoringConfig, scoredThisMonth, channels, deliveries, backups, applications] = await Promise.all([
+  const [ai, jobs, agent, google, scoringConfig, scoredThisMonth, channels, deliveries, backups, applications, mailbox] = await Promise.all([
     aiInputs(settings),
     jobsInputs(),
     agentInputs(settings, now),
@@ -128,6 +130,7 @@ export async function loadSettingsStatus(now = new Date()): Promise<SettingsStat
     listDeliveries(),
     listBackups(),
     prisma.application.count({ where: { awaitingReview: false } }),
+    mailboxView(),
   ]);
   const update = availableUpdate(settings);
   return settingsStatus({
@@ -138,6 +141,7 @@ export async function loadSettingsStatus(now = new Date()): Promise<SettingsStat
     jobs,
     agent,
     google,
+    mailbox: mailbox && { kind: mailbox.kind, email: mailbox.email, lastSync: mailbox.lastSync, problem: mailbox.syncProblem },
     notifications: { channels: channels.map((channel) => ({ name: channel.name, summary: channel.summary, paused: channel.pausedAt !== null })), lastSent: deliveries[0] ? `${deliveries[0].event}, ${deliveries[0].when}` : null },
     connector: { on: settings.connectorEnabledAt !== null },
     data: {
@@ -148,5 +152,9 @@ export async function loadSettingsStatus(now = new Date()): Promise<SettingsStat
       problem: settings.backupProblem,
     },
     about: { version: appVersion, update: update?.version ?? null, database: isSqliteUrl(env.DATABASE_URL) ? "SQLite" : "PostgreSQL", applications },
+    signIn: (() => {
+      const view = twoStepView();
+      return { twoStep: view.on, recoveryLeft: view.on ? view.recoveryLeft : 0, desktop: isDesktopApp() };
+    })(),
   });
 }

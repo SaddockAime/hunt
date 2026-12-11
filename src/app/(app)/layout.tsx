@@ -108,7 +108,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       {/* The screen sits in a white panel inset from the shell. Each screen
           starts with its page bar (PageHeader or PageBar), which draws the
           panel's top edge and stays in view. */}
-      <div className="flex min-w-0 flex-1 flex-col bg-paper px-2 pb-2">
+      {/* hunt: on a narrow screen, room at the bottom for the tab bar (sidebar-frame.tsx). */}
+      <div className="flex min-w-0 flex-1 flex-col bg-paper px-2 pb-2 max-lg:px-0 max-lg:pb-[calc(56px+env(safe-area-inset-bottom))]">
         <main
           id="main"
           tabIndex={-1}

@@ -11,7 +11,7 @@ import { action, ActionError } from "@/lib/action";
 import { createDraftApplication, createManualApplication, createSentApplication } from "@/lib/application-create";
 import { matchSchema } from "@/lib/application-data";
 import { handOffPastedPosting } from "@/lib/connector/handoff";
-import { DEFAULT_LETTER_TEMPLATE } from "@/lib/letter-template";
+import { defaultLetterTemplate } from "@/lib/letter-template";
 import { readPostingJob } from "@/lib/jobs/read-posting";
 import { scorePastedPostingJob } from "@/lib/jobs/score-posting";
 import { startJob } from "@/lib/jobs/runner";
@@ -266,7 +266,11 @@ export const addSentApplication = action(
 );
 
 /** hunt: the cover letter template "Without AI" starts from: the user's own, or the default. */
-export const loadLetterTemplate = action(z.object({}), async () => (await loadSettings()).letterTemplate ?? DEFAULT_LETTER_TEMPLATE);
+// hunt: the default is in the documents' language, where hunt has one.
+export const loadLetterTemplate = action(z.object({}), async () => {
+  const settings = await loadSettings();
+  return settings.letterTemplate ?? defaultLetterTemplate(settings.docLanguage);
+});
 
 /**
  * hunt: "Without AI": a Draft application from the base resume and the

@@ -4,9 +4,11 @@ import type { Extracted } from "@/lib/application-data";
 import type { MessageKind } from "@/lib/message-draft";
 import type { ProfileData } from "@/lib/profile";
 
-import { applicationFacts, jobForPrompt, languageRule, NO_EM_DASHES, system, UNTRUSTED_POSTING, type Task } from "./prompt-parts";
+import { polish } from "@/lib/writing/polish";
 
-const WRITE_MESSAGE_VERSION = "write-message@1";
+import { applicationFacts, jobForPrompt, languageRule, system, UNTRUSTED_POSTING, writingStyle, type Task } from "./prompt-parts";
+
+const WRITE_MESSAGE_VERSION = "write-message@2";
 
 // A short message drafted on a click (E30-7, E30-8, U3): a follow-up for an
 // application that has gone quiet, or an answer to an offer. Never sent
@@ -46,7 +48,7 @@ export type MessageInput = {
 export const writeMessage: Task<MessageInput, { subject: string; body: string }> = async (provider, { kind, name, profile, extracted, sent, offer, facts }, options) => {
   const answer = await provider.complete({
     task: "write-message",
-    system: system(INSTRUCTIONS, `What to write: ${WHAT[kind]}`, languageRule(options.language), UNTRUSTED_POSTING, NO_EM_DASHES),
+    system: system(INSTRUCTIONS, `What to write: ${WHAT[kind]}`, languageRule(options.language), UNTRUSTED_POSTING, writingStyle(options.language ?? extracted.language, { voice: options.voice })),
     messages: [
       {
         role: "user",
@@ -66,5 +68,6 @@ export const writeMessage: Task<MessageInput, { subject: string; body: string }>
     creativity: options.creativity,
     signal: options.signal,
   });
-  return { data: { subject: answer.subject.trim(), body: answer.body.trim() }, promptVersion: WRITE_MESSAGE_VERSION };
+  const language = options.language ?? extracted.language;
+  return { data: { subject: polish(answer.subject.trim(), language, "email"), body: polish(answer.body.trim(), language, "email") }, promptVersion: WRITE_MESSAGE_VERSION };
 };

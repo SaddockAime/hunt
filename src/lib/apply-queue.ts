@@ -18,7 +18,7 @@ import { loadEmployerChecks, type EmployerFindings } from "@/lib/safety/employer
 import { checkPosting, type SafetyCheck } from "@/lib/safety/rules";
 import { loadSettings } from "@/lib/settings-data";
 import { userTimeZone } from "@/lib/time-zone";
-import { TONES } from "@/lib/tones";
+import { signOffFor } from "@/lib/writing/packs";
 
 // hunt: "To apply" (/apply). Every draft the user has approved and that has
 // its documents, the soonest closing date first, to send one after another
@@ -149,7 +149,7 @@ export async function loadApplyQueue(now = new Date()): Promise<ApplyQueue> {
         description: row.postingText,
         hasResume: row.documents.some((document) => document.kind === DocumentKind.RESUME),
         hasLetter: letterUnits !== null,
-        letter: letterUnits ? letterText(withFrame(letterUnits, frame), TONES[row.tone].signOff) : "",
+        letter: letterUnits ? letterText(withFrame(letterUnits, frame), signOffFor(row.language || null, row.tone)) : "",
         fit: match && match.items.length > 0 ? matchScore(match) : null,
         safety: safetyOf(row),
         employer: employers.get(companyKey(row.company)) ?? null,

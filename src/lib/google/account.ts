@@ -111,8 +111,8 @@ export async function disconnectGoogle(): Promise<void> {
 const globalForTokens = globalThis as unknown as { googleTokens?: Map<string, { token: string; expires: number }> };
 const tokens = (globalForTokens.googleTokens ??= new Map());
 
-/** A valid access token for the connected account, refreshed when it's about to expire. */
-async function accessToken(group: ScopeGroup, signal?: AbortSignal): Promise<string> {
+/** A valid access token for the connected account, refreshed when it's about to expire. hunt: exported for Test connection (test-connection.ts). */
+export async function accessToken(group: ScopeGroup, signal?: AbortSignal): Promise<string> {
   const account = await loadGoogleAccount();
   if (!account) throw new GoogleError("not-connected", "Connect your Google account in Settings → Google first.");
   if (!hasScopes(account.scopes, group)) {

@@ -6,12 +6,14 @@ import { StatusDot } from "@/components/ui/status-dot";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
 import { statusHref } from "@/lib/applications-list";
 import { DEFAULT_QUIET_DAYS, type DashboardFigures, type DashboardPeriod } from "@/lib/dashboard";
+import type { GetStartedItem } from "@/lib/get-started";
 import type { DayPeriod } from "@/lib/greeting";
 import { STATUSES } from "@/lib/status";
 
 import { ActivityChart } from "./activity-chart";
 import { DailyNote, type DailyNoteValue } from "./daily-note";
 import { FunnelChart } from "./funnel-chart";
+import { GetStartedCard } from "./get-started-card";
 import { Greeting } from "./greeting";
 import { NeedsYou } from "./needs-you";
 import { PeriodControl, PeriodProvider, PeriodScoped } from "./period-filter";
@@ -38,6 +40,7 @@ export function Dashboard({
   empty,
   calendar,
   note,
+  getStarted = null,
 }: {
   figures: DashboardFigures;
   firstName: string;
@@ -54,13 +57,15 @@ export function Dashboard({
   calendar?: ReactNode;
   /** Today's note (E28-6): its text, null until it's written, "hidden" for today, or undefined for none. */
   note?: DailyNoteValue | "hidden";
+  /** hunt: the Get started list, or null once it's hidden or finished. */
+  getStarted?: { items: readonly GetStartedItem[]; done: number } | null;
 }) {
   const { sent, heardBack } = figures.overall;
   const thisWeek = figures.needsYou.filter((item) => item.soon).length;
   return (
     <>
       <header className="-mx-px bg-paper pt-2">
-        <div className="flex flex-col gap-1 rounded-t-panel border border-b-0 border-line-card bg-surface px-12 pt-7">
+        <div className="flex flex-col gap-1 rounded-t-panel border border-b-0 border-line-card bg-surface px-4 md:px-12 pt-7">
           {note !== undefined && note !== "hidden" && (
             <div className="pb-6">
               <DailyNote initial={note} />
@@ -79,7 +84,12 @@ export function Dashboard({
         </div>
       </header>
 
-      <div className="@container px-12 pt-7 pb-[72px]">
+      <div className="@container px-4 md:px-12 pt-7 pb-[72px]">
+        {getStarted && (
+          <div className="pb-6">
+            <GetStartedCard items={getStarted.items} done={getStarted.done} />
+          </div>
+        )}
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @min-[1500px]:grid-cols-[minmax(0,1fr)_580px]">
           {empty ? (
             <Welcome />

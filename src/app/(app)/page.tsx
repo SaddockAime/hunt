@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { periodFromParam } from "@/lib/dashboard";
 import { waitingByApplication } from "@/lib/google/inbox-data";
 import { loadDashboard } from "@/lib/dashboard-data";
+import { loadGetStarted } from "@/lib/get-started-data";
 import { noteDay, noteState } from "@/lib/daily-note";
 import { longDate } from "@/lib/dates";
 import { dayPeriod, hourIn } from "@/lib/greeting";
@@ -28,9 +29,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const now = new Date();
   const range = periodFromParam(param) ?? settings.dashboardPeriod;
   const replies = await waitingByApplication().catch(() => undefined);
-  const [figures, name] = await Promise.all([
+  const [figures, name, getStarted] = await Promise.all([
     loadDashboard({ period: range, quietDays: settings.quietDays, timeZone, replies }),
     loadProfileName(),
+    loadGetStarted(settings),
   ]);
   return (
     <Dashboard
@@ -42,6 +44,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       range={range}
       quietDays={settings.quietDays}
       empty={figures.total === 0}
+      getStarted={getStarted}
       calendar={
         <Suspense fallback={<CalendarSkeleton />}>
           <DashboardCalendar date={date} now={now} />

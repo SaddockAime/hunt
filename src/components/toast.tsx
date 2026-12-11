@@ -76,7 +76,8 @@ export function Toaster() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-7 z-40 flex justify-center px-4"
+      // hunt: above the tab bar on a narrow screen.
+      className="pointer-events-none fixed inset-x-0 bottom-7 z-40 flex justify-center px-4 max-lg:bottom-[calc(72px+env(safe-area-inset-bottom))]"
     >
       {shown && (
         <div

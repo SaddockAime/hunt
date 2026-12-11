@@ -12,14 +12,15 @@ import { loadProfileName } from "@/lib/profile-data";
 import { loadSettings } from "@/lib/settings-data";
 import { applyStatusChange } from "@/lib/status-changes";
 
-import { loadGoogleAccount } from "./account";
+import { deliver, requireSendingRoute } from "@/lib/mail/route";
+
 import { GoogleError } from "./errors";
-import { sendMail } from "./gmail";
 import { fromLine, type Attachment } from "./mime";
 
 // Sending through Gmail (E15-2): the application's email with its PDFs, and
 // answers to employers in their thread. Each send is asked for by the user;
-// nothing goes out on its own.
+// nothing goes out on its own. hunt: or through the mailbox in Settings →
+// Mailbox when Gmail isn't connected (mail/route.ts).
 
 const PRINTED = [
   { kind: DocumentKind.RESUME, path: "resume" },
@@ -39,8 +40,7 @@ export type SentApplication = { threadId: string; eventId: string | null; attach
  * replies, and moves a draft to Sent.
  */
 export async function sendApplicationEmail(applicationId: string): Promise<SentApplication> {
-  const account = await loadGoogleAccount();
-  if (!account) throw new GoogleError("not-connected", "Connect your Google account in Settings → Google first.");
+  const route = await requireSendingRoute();
   const application = await prisma.application.findUnique({ where: { id: applicationId }, include: { documents: { select: { kind: true, units: true } } } });
   if (!application) throw new GoogleError("unavailable", "That application no longer exists.");
 
@@ -61,8 +61,8 @@ export async function sendApplicationEmail(applicationId: string): Promise<SentA
     });
   }
 
-  const from = await sender(account.email);
-  const sent = await sendMail({ from, to, subject, body, attachments });
+  const from = await sender(route.address);
+  const sent = await deliver(route, { from, to, subject, body, attachments });
   await prisma.$transaction([
     prisma.application.update({ where: { id: applicationId }, data: { emailThreadId: sent.threadId } }),
     prisma.emailMessage.upsert({
@@ -73,7 +73,7 @@ export async function sendApplicationEmail(applicationId: string): Promise<SentA
         applicationId,
         direction: EmailDirection.OUTGOING,
         fromName: name.trim(),
-        fromAddress: account.email.toLowerCase(),
+        fromAddress: route.address.toLowerCase(),
         toAddress: to,
         subject,
         body,
@@ -86,7 +86,7 @@ export async function sendApplicationEmail(applicationId: string): Promise<SentA
 
   let eventId: string | null = null;
   if (application.status === ApplicationStatus.DRAFT) {
-    const change = await applyStatusChange(prisma, applicationId, ApplicationStatus.SENT, new Date(), { sentVia: SentVia.GMAIL });
+    const change = await applyStatusChange(prisma, applicationId, ApplicationStatus.SENT, new Date(), { sentVia: route.kind === "gmail" ? SentVia.GMAIL : SentVia.EMAIL });
     if (change.outcome === "changed") eventId = change.event.id;
   }
   return { threadId: sent.threadId, eventId, attachments: attachments.map((file) => file.fileName) };
@@ -97,8 +97,7 @@ const replySubject = (subject: string) => (/^\s*(re|aw|sv|antw)\s*:/i.test(subje
 
 /** Sends the answer to an employer's mail in its thread, and marks the mail as answered. */
 export async function sendReply(emailId: string, body: string): Promise<{ applicationId: string | null }> {
-  const account = await loadGoogleAccount();
-  if (!account) throw new GoogleError("not-connected", "Connect your Google account in Settings → Google first.");
+  const route = await requireSendingRoute();
   const email = await prisma.emailMessage.findUnique({ where: { id: emailId } });
   if (!email) throw new GoogleError("unavailable", "That email is no longer in hunt.");
   if (!body.trim()) throw new GoogleError("unavailable", "Write the answer first.");
@@ -106,10 +105,7 @@ export async function sendReply(emailId: string, body: string): Promise<{ applic
 
   const to = email.fromName ? `${email.fromName.replace(/[<>"]/g, "")} <${email.fromAddress}>` : email.fromAddress;
   const subject = replySubject(email.subject);
-  const sent = await sendMail(
-    { from: await sender(account.email), to, subject, body, inReplyTo: email.messageId || undefined },
-    { threadId: email.threadId },
-  );
+  const sent = await deliver(route, { from: await sender(route.address), to, subject, body, inReplyTo: email.messageId || undefined }, { threadId: email.threadId });
   await prisma.$transaction([
     prisma.emailMessage.update({ where: { id: emailId }, data: { handledAt: new Date(), replyDraft: "", replyGaps: [] } }),
     prisma.emailMessage.upsert({
@@ -120,7 +116,7 @@ export async function sendReply(emailId: string, body: string): Promise<{ applic
         applicationId: email.applicationId,
         direction: EmailDirection.OUTGOING,
         fromName: (await loadProfileName()).trim(),
-        fromAddress: account.email.toLowerCase(),
+        fromAddress: route.address.toLowerCase(),
         toAddress: to,
         subject,
         body,
@@ -139,12 +135,11 @@ export async function sendReply(emailId: string, body: string): Promise<{ applic
  * It's kept as sent mail, which restarts "Quiet for", and the draft goes.
  */
 export async function sendApplicationMessage(applicationId: string): Promise<void> {
-  const account = await loadGoogleAccount();
-  if (!account) throw new GoogleError("not-connected", "Connect your Google account in Settings → Google first.");
+  const route = await requireSendingRoute();
   const application = await prisma.application.findUnique({ where: { id: applicationId }, select: { emailThreadId: true, messageDraft: true } });
   const draft = messageDraftSchema.safeParse(application?.messageDraft);
   if (!application || !draft.success) throw new GoogleError("unavailable", "There's no message to send. Draft it again.");
-  if (!application.emailThreadId) throw new GoogleError("unavailable", "It went out without Gmail, so there's no thread to answer in. Copy it into your mail app instead.");
+  if (!application.emailThreadId) throw new GoogleError("unavailable", "It went out without hunt, so there's no thread to answer in. Copy it into your mail app instead.");
   const body = draft.data.body.trim();
   if (!body) throw new GoogleError("unavailable", "Write the message first.");
   if (/\[…\]|\[\.\.\.\]/.test(body)) throw new GoogleError("unavailable", "Fill in the parts marked […] first.");
@@ -155,7 +150,7 @@ export async function sendApplicationMessage(applicationId: string): Promise<voi
   if (!latest) throw new GoogleError("unavailable", "The thread isn't in hunt yet. Check for mail in the inbox first.");
   const to = latest.direction === EmailDirection.INCOMING ? (latest.fromName ? `${latest.fromName.replace(/[<>"]/g, "")} <${latest.fromAddress}>` : latest.fromAddress) : latest.toAddress;
   const subject = replySubject(latest.subject);
-  const sent = await sendMail({ from: await sender(account.email), to, subject, body, inReplyTo: latest.messageId || undefined }, { threadId: application.emailThreadId });
+  const sent = await deliver(route, { from: await sender(route.address), to, subject, body, inReplyTo: latest.messageId || undefined }, { threadId: application.emailThreadId });
   await prisma.$transaction([
     prisma.emailMessage.updateMany({ where: { threadId: application.emailThreadId, direction: EmailDirection.INCOMING, handledAt: null }, data: { handledAt: new Date() } }),
     prisma.emailMessage.upsert({
@@ -166,7 +161,7 @@ export async function sendApplicationMessage(applicationId: string): Promise<voi
         applicationId,
         direction: EmailDirection.OUTGOING,
         fromName: (await loadProfileName()).trim(),
-        fromAddress: account.email.toLowerCase(),
+        fromAddress: route.address.toLowerCase(),
         toAddress: to,
         subject,
         body,

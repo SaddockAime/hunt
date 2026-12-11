@@ -42,6 +42,8 @@ export const INSTALL_SETTINGS: readonly string[] = [
   "usagePingChoiceText",
   // Whether this install's setup guide was opened, and where it was left (E21).
   "setupGuide",
+  // hunt: whether the dashboard's Get started list was hidden on this install.
+  "getStartedHidden",
   // Today's note on the dashboard (E28-6): gone tomorrow anyway.
   "dailyNote",
   // The job agent's runs count against this server's job source key (E16).
@@ -59,6 +61,9 @@ export const INSTALL_SETTINGS: readonly string[] = [
   "announcementsDismissed",
   "googleClientId",
   "googleClientSecretEnc",
+  // hunt: the Microsoft app registration, like Google's client: this server's.
+  "microsoftClientId",
+  "microsoftClientSecretEnc",
   "browserTimeZone",
   "lastOrigin",
   "portalNotices",

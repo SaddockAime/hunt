@@ -25,12 +25,9 @@ async function accessible(page: Page) {
 }
 
 async function mobile(page: Page) {
-  // The app's sidebar is manually collapsible, not an automatic mobile drawer.
-  // Exercise its real control so the 390px view leaves room for the content.
-  const collapse = page.getByRole("button", { name: "Collapse sidebar", exact: true });
-  if (await collapse.isVisible()) await collapse.click();
+  // hunt: below 1024 px the sidebar is a menu behind the tab bar's Menu button, so the 390px view is all content.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Shortcuts" }).getByRole("button", { name: "Menu" })).toBeVisible();
 }
 
 async function capture(page: Page, name: string) {

@@ -9,6 +9,9 @@ import { action, ActionError } from "@/lib/action";
 import { isAiConfigured } from "@/lib/ai/config";
 import { draftReplyJob, replyJobKey } from "@/lib/jobs/draft-reply";
 import { findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
+import { loadMailAccount } from "@/lib/mail/account";
+import { readReply } from "@/lib/mail/read-reply";
+import { checkMailboxNow } from "@/lib/mail/sync";
 import { prisma } from "@/lib/prisma";
 import { applySecretChange, GOOGLE_CLIENT_SECRET } from "@/lib/secrets";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
@@ -22,7 +25,8 @@ import { worthSuggesting } from "./matching";
 import { loadGoogleClientConfig } from "./oauth";
 import { sendApplicationEmail, sendApplicationMessage, sendReply } from "./send";
 import { formatSlot } from "./slots";
-import { checkInboxNow, readReply } from "./sync";
+import { checkInboxNow } from "./sync";
+import { testGoogleConnection } from "./test-connection";
 
 // Gmail and Calendar from the app (E15). Google's failures reach the user as
 // their own message; every send is a separate, confirmed request.
@@ -120,9 +124,15 @@ export const disconnectGoogleAccount = action(z.object({}), async (_, { toast })
   return null;
 });
 
-/** "Check now" in the inbox and Settings. */
+/** "Check now" in the inbox and Settings. hunt: Gmail's, and the mailbox's in Settings → Mailbox. */
 export const checkInbox = action(z.object({}), async (_, { toast }) => {
-  const result = await google(checkInboxNow);
+  const [connection, mailbox] = await Promise.all([googleConnection(), loadMailAccount()]);
+  const fromGoogle = connection.status === "connected" || !mailbox ? await google(checkInboxNow) : undefined;
+  const fromMailbox = mailbox ? await google(() => checkMailboxNow()) : undefined;
+  const checks = [fromGoogle, fromMailbox].filter((entry) => entry !== undefined);
+  const result = checks.includes(null)
+    ? null
+    : { fetched: (fromGoogle?.fetched ?? 0) + (fromMailbox?.fetched ?? 0), kept: (fromGoogle?.kept ?? 0) + (fromMailbox?.kept ?? 0), read: (fromGoogle?.read ?? 0) + (fromMailbox?.read ?? 0), unread: fromGoogle?.unread ?? 0 };
   refreshEverything();
   if (!result) toast("Already checking. It'll be done in a moment.");
   else {
@@ -131,6 +141,9 @@ export const checkInbox = action(z.object({}), async (_, { toast }) => {
   }
   return result;
 });
+
+/** hunt: "Test connection" in Settings → Google. Reads only; sends nothing. */
+export const testConnection = action(z.object({}), async () => testGoogleConnection());
 
 /** "Send with Gmail" on the Email tab, after the confirmation. */
 export const sendWithGmail = action(z.object({ id: z.string().min(1) }), async ({ id }, { toast }) => {

@@ -64,7 +64,7 @@ describe("answerForm (hunt)", () => {
         { question: "Why us?", answer: "I like ledgers." },
         { question: "Notice period?", answer: "One month" },
       ],
-      promptVersion: "answer-form@1",
+      promptVersion: "answer-form@2",
     });
   });
 

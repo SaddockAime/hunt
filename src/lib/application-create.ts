@@ -1,6 +1,6 @@
 import "server-only";
 
-import { AgentCandidateStatus, ApplicationOrigin, ApplicationStatus, type Tone } from "@/generated/prisma/enums";
+import { AgentCandidateStatus, ApplicationOrigin, ApplicationStatus, Tone } from "@/generated/prisma/enums";
 import { ActionError } from "@/lib/action";
 import { summaryText, tailoringSummary } from "@/lib/ai/tailoring-summary";
 import { profileUnits } from "@/lib/ai/tasks/tailor-resume";
@@ -12,7 +12,7 @@ import { documentLanguage } from "@/lib/document-language";
 import type { WriteDocumentsResult } from "@/lib/jobs/write-documents";
 import { newFrame, withFrame } from "@/lib/letter-frame";
 import { WITHOUT_AI_DETAIL } from "@/lib/application-history";
-import { DEFAULT_LETTER_TEMPLATE, fillLetterTemplate, letterParagraphs } from "@/lib/letter-template";
+import { defaultLetterTemplate, fillLetterTemplate, isDefaultLetterTemplate, letterParagraphs } from "@/lib/letter-template";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { loadProfileSettings, profileIdOr } from "@/lib/profiles";
@@ -20,7 +20,7 @@ import { withoutSectionsOff } from "@/lib/resume-sections";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
 import { inEditorOrder } from "@/lib/skill-groups";
 import { applyStatusChange } from "@/lib/status-changes";
-import { TONES } from "@/lib/tones";
+import { signOffFor } from "@/lib/writing/packs";
 
 // Creating an application from finished documents (E7-6), shared by New
 // application and the job agent (E16-5): the Draft application, its resume
@@ -366,7 +366,7 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
   const profile = withoutSectionsOff(fullProfile, own.resumeSections);
   const resume = profileUnits(profile, labels);
 
-  const template = input.template.trim() || DEFAULT_LETTER_TEMPLATE;
+  const template = input.template.trim() || defaultLetterTemplate(language);
   const text = fillLetterTemplate(template, {
     company: input.company,
     role: input.role,
@@ -374,14 +374,15 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
     summary: profile.basics.summary,
     skills: inEditorOrder(profile.skills).map((skill) => skill.name),
     posting: input.posting,
-  });
+  }, language);
   const paragraphs = letterParagraphs(text);
   if (paragraphs.length === 0) throw new ActionError("Write the cover letter first: the template is empty.");
   const lang = documentLanguage(language, text).lang;
   const letter = withFrame(
     [
       ...paragraphs.map((paragraph, index) => ({ id: `paragraph:${index + 1}`, label: `Paragraph ${index + 1}`, text: paragraph })),
-      { id: SIGN_OFF_UNIT, label: "Sign-off", text: TONES.FORMAL.signOff },
+      // hunt: the closing of the letter's language (src/lib/writing/packs.ts).
+      { id: SIGN_OFF_UNIT, label: "Sign-off", text: signOffFor(language, Tone.FORMAL) },
     ],
     newFrame({ basics: profile.basics, company: input.company, location: "", date: calendarDay(), dateFormat: settings.dateFormat, lang, labels }),
   );
@@ -413,6 +414,6 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
     if (input.startupId) await tx.startup.updateMany({ where: { id: input.startupId, applicationId: null }, data: { applicationId: created.id } });
     return created;
   });
-  if (template !== DEFAULT_LETTER_TEMPLATE) await saveSettings({ letterTemplate: template });
+  if (!isDefaultLetterTemplate(template)) await saveSettings({ letterTemplate: template });
   return application.id;
 }

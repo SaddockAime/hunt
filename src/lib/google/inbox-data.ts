@@ -4,7 +4,7 @@ import type { ApplicationStatus, EmailDirection, ReplyKind } from "@/generated/p
 import { prisma } from "@/lib/prisma";
 
 import { worthSuggesting } from "./matching";
-import { questionsSchema } from "./sync";
+import { questionsSchema } from "@/lib/mail/read-reply";
 
 // What the inbox and an application's Conversation tab show (E15-3).
 

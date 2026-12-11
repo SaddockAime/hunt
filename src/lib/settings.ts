@@ -1,4 +1,5 @@
 import { MAX_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
+import { MAX_WRITING_VOICE } from "@/lib/writing/voice";
 import { z } from "zod";
 
 import { AiProvider, Creativity, DateFormat, PaperSize, Tone } from "@/generated/prisma/enums";
@@ -167,6 +168,8 @@ const settingsSchema = z.object({
   letterTemplate: z.string().max(10_000).nullable().catch(null),
   /** hunt: the follow-up message for applications gone quiet, used without AI (follow-up-template.ts); null for the default. */
   followUpTemplate: z.string().max(MAX_FOLLOW_UP_TEMPLATE).nullable().catch(null),
+  /** hunt: a sample of the user's own writing, which the AI matches in voice (writing/voice.ts); null without one. */
+  writingVoice: z.string().max(MAX_WRITING_VOICE).nullable().catch(null),
   /** Languages added with "Other language…", kept in the list. */
   customLanguages: stringList.catch([]),
   fileNamePattern: z.string().catch("{name} – {company} – {doc}"),
@@ -174,6 +177,8 @@ const settingsSchema = z.object({
   /** What New application writes unless chosen there (#367). */
   documentsToWrite: z.enum(DOCUMENTS_TO_WRITE).catch("both"),
   nightlyBackup: flag(true),
+  /** hunt: the dashboard's Get started list was hidden (get-started.ts). */
+  getStartedHidden: flag(false),
   /** Finished background jobs are deleted after this many hours (JOB_RETENTION_OPTIONS). */
   jobRetentionHours: z.coerce.number().refine(isJobRetention).catch(DEFAULT_JOB_RETENTION_HOURS),
   /** The Applications screen as last left (LST-7): view, filter and sort, e.g. "-match". */
@@ -279,6 +284,10 @@ const settingsSchema = z.object({
   googleClientId: z.string().nullable().catch(null),
   /** Encrypted like the API keys (GOOGLE_CLIENT_SECRET); never sent to the client. */
   googleClientSecretEnc: z.string().nullable().catch(null),
+  /** hunt: the Microsoft app registration for Outlook.com and Microsoft 365 (mail/microsoft.ts), entered in Settings → Mailbox. */
+  microsoftClientId: z.string().nullable().catch(null),
+  /** Encrypted (MICROSOFT_CLIENT_SECRET); never sent to the client. */
+  microsoftClientSecretEnc: z.string().nullable().catch(null),
   /** Read replies from Gmail. */
   gmailRead: flag(true),
   /** Which mail the inbox check reads: only threads Dossier knows and company domains, or every new mail. */

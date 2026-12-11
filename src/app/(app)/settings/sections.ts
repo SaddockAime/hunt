@@ -6,8 +6,12 @@ export const SETTINGS_SECTIONS = [
   { id: "jobs", label: "Job search" },
   { id: "agent", label: "Job agent" },
   { id: "google", label: "Google" },
+  // hunt: any mailbox, or Microsoft.
+  { id: "mailbox", label: "Mailbox" },
   { id: "notifications", label: "Notifications" },
   { id: "connector", label: "MCP connector" },
+  // hunt: two-step sign-in.
+  { id: "signin", label: "Sign-in" },
   { id: "data", label: "Data and backups" },
   { id: "about", label: "About" },
 ] as const;
@@ -21,8 +25,8 @@ export type SettingsPage = SettingsSectionId | "overview";
 export const SETTINGS_GROUPS: readonly { label: string; sections: readonly SettingsSectionId[] }[] = [
   { label: "Writing", sections: ["ai", "documents", "scoring"] },
   { label: "Finding work", sections: ["jobs", "agent"] },
-  { label: "Connected", sections: ["google", "notifications", "connector"] },
-  { label: "Your data · About", sections: ["data", "about"] },
+  { label: "Connected", sections: ["google", "mailbox", "notifications", "connector"] },
+  { label: "Your data · About", sections: ["signin", "data", "about"] },
 ];
 
 export const settingsLabel = (id: SettingsSectionId) => SETTINGS_SECTIONS.find((section) => section.id === id)!.label;

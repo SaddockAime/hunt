@@ -57,6 +57,9 @@ const SCREENS = [
   "/applications?view=list&sent=1",
   "/inbox",
   "/usage",
+  // hunt: Help, and Settings → Sign-in.
+  "/help",
+  "/settings?section=signin",
   // The dashboard's calendar on another month.
   "/?date=2026-11-01",
   "/settings",
@@ -66,6 +69,7 @@ const SCREENS = [
   "/settings?section=agent",
   "/settings?section=documents",
   "/settings?section=google",
+  "/settings?section=mailbox",
   "/settings?section=data",
   "/settings?section=about",
   "/applications/nope",

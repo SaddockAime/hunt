@@ -5,25 +5,48 @@
 // is a paragraph that's left with nothing in it.
 
 import { plainText, skillSpellings } from "@/lib/scoring/basic";
+import { stylePack } from "@/lib/writing/packs";
 
 export const LETTER_BLANKS = ["company", "role", "name", "summary", "skills"] as const;
 export type LetterBlank = (typeof LETTER_BLANKS)[number];
 
-export const DEFAULT_LETTER_TEMPLATE = `I am writing to apply for the {role} position at {company}.
+// hunt: plain and direct, without the stock opening a reader skips.
+export const DEFAULT_LETTER_TEMPLATE = `I'm applying for the {role} role at {company}.
 
 {summary}
 
-My skills include {skills}. I would welcome the chance to bring them to {company}, and my CV is attached for your consideration.
+My main skills are {skills}. My CV, attached, shows where I've used them.
 
-Thank you for your time. I look forward to hearing from you.`;
+I'd be glad to talk about the role whenever it suits you. Thank you for reading.`;
+
+/** hunt: the default in French, written as a French letter goes, not translated. */
+const FRENCH_LETTER_TEMPLATE = `Je vous adresse ma candidature au poste de {role} chez {company}.
+
+{summary}
+
+Mes principales compétences sont {skills}. Mon CV, ci-joint, montre où je les ai mises en pratique.
+
+Je me tiens à votre disposition pour un entretien.`;
+
+const LETTER_TEMPLATES: Record<string, string> = { en: DEFAULT_LETTER_TEMPLATE, fr: FRENCH_LETTER_TEMPLATE };
+
+/** hunt: the default template in the documents' language, English for one without its own. */
+export function defaultLetterTemplate(language: string | null | undefined): string {
+  return LETTER_TEMPLATES[stylePack(language).tag] ?? DEFAULT_LETTER_TEMPLATE;
+}
+
+/** Whether a template is one of hunt's defaults, which isn't saved as the user's own. */
+export function isDefaultLetterTemplate(template: string): boolean {
+  return Object.values(LETTER_TEMPLATES).some((entry) => entry.trim() === template.trim());
+}
 
 /** How many skills {skills} names: those the posting asks for first, then in the profile's order. */
 const SKILLS_IN_LETTER = 5;
 
-/** "A, B and C". */
-function listed(items: readonly string[]): string {
+/** "A, B and C", with the language's "and". */
+function listed(items: readonly string[], and = "and"): string {
   if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+  return `${items.slice(0, -1).join(", ")} ${and} ${items.at(-1)}`;
 }
 
 export type LetterValues = {
@@ -85,16 +108,23 @@ export function skillsForPosting(skills: readonly string[], posting = ""): strin
   return [...skills.filter(named), ...skills.filter((skill) => !named(skill))];
 }
 
-/** The template's text with its blanks filled in. */
-export function fillLetterTemplate(template: string, values: LetterValues): string {
+/** The template's text with its blanks filled in, with the words of the letter's language (hunt) where something's missing. */
+export function fillLetterTemplate(template: string, values: LetterValues, language?: string | null): string {
+  const pack = stylePack(language);
+  const words = pack.words;
+  // The summary in the first person is English grammar; another language's summary goes in as written.
+  const summary = pack.tag === "en" ? summaryForLetter(values.summary) : values.summary.replace(/\s+/g, " ").trim().replace(/([^.!?])$/, "$1.");
   const filled: Record<LetterBlank, string> = {
-    company: values.company.trim() || "your company",
-    role: values.role.trim() || "advertised",
+    company: values.company.trim() || words.yourCompany,
+    role: values.role.trim() || words.advertised,
     name: values.name.trim(),
-    summary: summaryForLetter(values.summary),
-    skills: listed(skillsForPosting(values.skills.map((skill) => skill.trim()).filter(Boolean), values.posting).slice(0, SKILLS_IN_LETTER)),
+    summary,
+    skills: listed(skillsForPosting(values.skills.map((skill) => skill.trim()).filter(Boolean), values.posting).slice(0, SKILLS_IN_LETTER), words.and),
   };
-  return template.replace(/\{(\w+)\}/g, (whole, name: string) => ((LETTER_BLANKS as readonly string[]).includes(name) ? filled[name as LetterBlank] : whole));
+  return template
+    // French: without a role, "au poste proposé" rather than "au poste de proposé".
+    .replace(/au poste de \{role\}/g, values.role.trim() ? "au poste de {role}" : "au poste proposé")
+    .replace(/\{(\w+)\}/g, (whole, name: string) => ((LETTER_BLANKS as readonly string[]).includes(name) ? filled[name as LetterBlank] : whole));
 }
 
 /** The letter's paragraphs: split at blank lines, each with its lines joined, empty ones left out. */

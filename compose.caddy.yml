@@ -1,0 +1,33 @@
+# hunt on a server with its own domain, with HTTPS from Let's Encrypt, made
+# and renewed by Caddy. Point your domain's DNS (an A record, and AAAA for
+# IPv6) at the server, open ports 80 and 443, then:
+#
+#   HUNT_DOMAIN=hunt.example.org docker compose -f compose.lite.yml -f compose.caddy.yml up -d
+#
+# or put HUNT_DOMAIN=hunt.example.org in a .env file next to this one.
+# hunt itself is only reachable through Caddy. docs/install.md has the steps.
+
+services:
+  app:
+    environment:
+      DOSSIER_PUBLIC_URL: https://${HUNT_DOMAIN:?Set HUNT_DOMAIN to your domain, e.g. hunt.example.org}
+    # No port on the server itself: Caddy reaches it on the compose network.
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    command: caddy reverse-proxy --from ${HUNT_DOMAIN} --to app:3000
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

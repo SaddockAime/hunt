@@ -16,8 +16,10 @@ const status: SettingsStatus = {
   jobs: { tone: "look", state: "1 of 2 portals working. Adzuna has failed since 12 Nov.", meta: "JSearch", note: "Adzuna stopped working", problem: { summary: "Adzuna has failed since 12 Nov", fix: "Fix Adzuna" } },
   agent: on("On · daily at 07:00"),
   google: on("Gmail and Calendar"),
+  mailbox: { tone: "off", state: "IMAP, Outlook or Microsoft 365", meta: "Not connected", note: "Off", problem: null },
   notifications: on("1 channel"),
   connector: { tone: "off", state: "Use Dossier from Claude and other MCP apps", meta: "Off", note: "Off", problem: null },
+  signin: { tone: "off", state: "Password only", meta: "Two-step sign-in off", note: "Off", problem: null },
   data: on("Backed up today at 02:00"),
   about: { tone: "look", state: "You have 1.15.0 · 1.16.0 is out", meta: "PostgreSQL · 11 applications", note: "1.16.0 is out", problem: { summary: "Dossier 1.16.0 is out", fix: "See what's new" } },
 };
@@ -71,6 +73,12 @@ describe("SettingsOverview (E34-2)", () => {
     expect(screen.getByRole("link", { name: /^Job search Needs a look/ })).toHaveClass("border-warning-line");
     expect(screen.getByRole("link", { name: /^MCP connector Off/ })).toBeInTheDocument();
     expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Needs a look", "Writing", "Finding work", "Connected", "Your data · About"]);
+  });
+
+  it("lists Sign-in with your data (hunt)", () => {
+    render(<SettingsOverview status={status} />);
+    const data = screen.getByRole("region", { name: "Your data · About" });
+    expect(within(data).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/settings?section=signin", "/settings?section=data", "/settings?section=about"]);
   });
 
   it("has no banner when nothing needs a look", () => {

@@ -1059,6 +1059,12 @@ export function ApplicationView({
           // The chat only edits parts the letter stores.
           onAskAi={written && aiReady && stored.has(id) ? () => askAbout(kind, unit) : undefined}
           onLeaveOut={kind === DocumentKind.RESUME ? () => leaveOut(unit) : undefined}
+          // hunt: what's written as prose is checked for wording that reads as generic; the letter's frame and the resume's lists aren't.
+          style={
+            written && !isFrameUnit(id) && id !== "to" && id !== "skills" && id !== "languages"
+              ? { language: application.language || null, kind: kind === DocumentKind.RESUME ? "resume" : kind === DocumentKind.EMAIL ? "email" : "letter" }
+              : null
+          }
         >
           {children}
         </UnitFrame>
@@ -1174,7 +1180,7 @@ export function ApplicationView({
         status={application.status}
         flag={flag}
         tabs={
-          <TabsList variant="pills" aria-label="Application">
+          <TabsList variant="pills" aria-label="Application" className="max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[&>*]:shrink-0">
             <TabsTrigger value="resume">Resume{dot(null)}</TabsTrigger>
             <TabsTrigger value="letter">Cover letter{dot(null)}</TabsTrigger>
             <TabsTrigger value="email">Email{dot(application.status === "DRAFT" && email ? "ready" : null)}</TabsTrigger>
