@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
+import { installCommands, installKind } from "@/lib/install-kind";
 
 export const metadata: Metadata = { title: "Help" };
 
@@ -38,6 +39,8 @@ const WORDS: readonly [string, string][] = [
  * here; everything also works without reading it.
  */
 export default function HelpPage() {
+  // hunt: the commands for this kind of install (install-kind.ts); none in the desktop app.
+  const commands = installCommands(installKind());
   return (
     <>
       <PageHeader title="Help" description="What each part of hunt does, in plain words. hunt never sends an application on its own: every send is yours." />
@@ -195,14 +198,30 @@ export default function HelpPage() {
               <To href="/settings?section=google">Settings → Google</To>. If the app was left in Testing, Google stops the access after
               7 days: publish it, then connect again.
             </li>
-            <li>
-              <strong className="font-medium">Forgot your password:</strong> on the server, run{" "}
-              <code className="font-mono text-label">./hunt.sh reset-password</code>.
-            </li>
-            <li>
-              <strong className="font-medium">Anything else:</strong> <code className="font-mono text-label">./hunt.sh logs</code> shows
-              what hunt is doing, and README&apos;s Troubleshooting has the usual fixes.
-            </li>
+            {commands && (
+              <>
+                <li>
+                  <strong className="font-medium">Forgot your password:</strong> on the computer hunt runs on, run{" "}
+                  {commands.resetPassword.map((command, index) => (
+                    <span key={command}>
+                      {index > 0 && ", then "}
+                      <code className="font-mono text-label break-all">{command}</code>
+                    </span>
+                  ))}
+                  {commands.resetPassword.length > 1 ? ". The last one shows a “First run” link: open it and choose a new password." : "."}
+                </li>
+                <li>
+                  <strong className="font-medium">Anything else:</strong> <code className="font-mono text-label break-all">{commands.logs}</code> shows
+                  what hunt is doing, and README&apos;s Troubleshooting has the usual fixes.
+                </li>
+              </>
+            )}
+            {!commands && (
+              <li>
+                <strong className="font-medium">Anything else:</strong> README&apos;s Troubleshooting has the usual fixes. On this computer there&apos;s no
+                password to forget: the desktop app signs you in.
+              </li>
+            )}
           </ul>
         </Section>
       </div>

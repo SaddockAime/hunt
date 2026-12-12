@@ -13,8 +13,9 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 import { checkMailbox, disconnectMailbox, saveMailbox, saveMicrosoftClient, testMailbox } from "@/lib/mail/actions";
-import { MAILBOX_PRESETS } from "@/lib/mail/presets";
+import { MAILBOX_PRESETS, microsoftRedirectProblem } from "@/lib/mail/presets";
 
+import { ReadingReplies, type ReadingSettings } from "./reading-replies";
 import { SettingsSectionIntro } from "./settings-screen";
 
 // hunt: Settings → Mailbox. Any mailbox through IMAP and SMTP with an app
@@ -51,7 +52,13 @@ export function MailboxSection({
   redirectUri,
   gmailSends,
   outcome,
+  reading,
+  onlyWhileOpen = false,
 }: {
+  /** In the desktop app with its data on this computer: checks run only while it's open. */
+  onlyWhileOpen?: boolean;
+  /** Read replies, which mail and how often: the inbox check's settings, shared with Settings → Google. */
+  reading: ReadingSettings;
   mailbox: MailboxView;
   microsoft: MicrosoftClientView;
   /** The address to register with Microsoft. */
@@ -86,7 +93,10 @@ export function MailboxSection({
       )}
 
       {mailbox && !editing ? (
-        <Connected mailbox={mailbox} onEdit={() => setEditing(true)} />
+        <>
+          <Connected mailbox={mailbox} reads={reading.gmailRead} onEdit={() => setEditing(true)} />
+          <ReadingReplies initial={reading} onlyWhileOpen={onlyWhileOpen} />
+        </>
       ) : (
         <>
           {!mailbox && (
@@ -116,7 +126,7 @@ export function MailboxSection({
   );
 }
 
-function Connected({ mailbox, onEdit }: { mailbox: NonNullable<MailboxView>; onEdit: () => void }) {
+function Connected({ mailbox, reads, onEdit }: { mailbox: NonNullable<MailboxView>; reads: boolean; onEdit: () => void }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [confirming, setConfirming] = useState(false);
@@ -139,7 +149,12 @@ function Connected({ mailbox, onEdit }: { mailbox: NonNullable<MailboxView>; onE
         </Button>
       </div>
       <p className={cn("text-control", mailbox.syncProblem ? "text-error" : "text-muted")} role={mailbox.syncProblem ? "alert" : undefined}>
-        {mailbox.syncProblem ?? (mailbox.lastSync ? `Last checked ${mailbox.lastSync}` : "Not checked yet. hunt checks it with the inbox, every few minutes.")}
+        {mailbox.syncProblem ??
+          (!reads
+            ? "Read replies is off, so hunt only sends from this mailbox."
+            : mailbox.lastSync
+              ? `Last checked ${mailbox.lastSync}`
+              : "Not checked yet. hunt checks it with the inbox, every few minutes.")}
       </p>
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
         <Button variant="secondary" size="sm" disabled={busy} onClick={() => run(() => checkMailbox({}))}>
@@ -244,7 +259,7 @@ function ImapForm({ mailbox, onDone }: { mailbox: MailboxView; onDone: () => voi
             label="App password"
             type="password"
             autoComplete="new-password"
-            hint={saved ? "Empty keeps the saved one" : "Stored encrypted on your server"}
+            hint={saved ? "Empty keeps the saved one, unless a server or the user name changes" : "Stored encrypted on your server"}
             required={!saved}
             value={fields.password}
             onChange={set("password")}
@@ -268,6 +283,7 @@ function ImapForm({ mailbox, onDone }: { mailbox: MailboxView; onDone: () => voi
 
 /** Outlook.com and Microsoft 365: the app registration, step by step, then the sign-in. */
 function MicrosoftSetup({ client, redirectUri }: { client: MicrosoftClientView; redirectUri: string }) {
+  const redirectProblem = microsoftRedirectProblem(redirectUri);
   const track = useTrackSave();
   const router = useRouter();
   const [id, setId] = useState(client.id);
@@ -307,6 +323,11 @@ function MicrosoftSetup({ client, redirectUri }: { client: MicrosoftClientView; 
             </Button>
           </span>
           Then press <span className="font-medium">Register</span>.
+          {redirectProblem && (
+            <span role="note" className="mt-1.5 block rounded-control border border-line bg-card px-3 py-2 text-meta text-warning">
+              {redirectProblem}
+            </span>
+          )}
         </li>
         <li>
           Copy the <span className="font-medium">Application (client) ID</span> from the overview into the field below.

@@ -18,6 +18,7 @@ import { isSqliteUrl } from "@/lib/database";
 import { env } from "@/lib/env";
 import { redirectUri } from "@/lib/google/oauth";
 import { twoStepView } from "@/lib/auth/two-step-store";
+import { installCommands, installKind } from "@/lib/install-kind";
 import { googleClientView, googleView, mailboxView, microsoftClientView, requestOrigin, whenRan } from "@/lib/settings-views";
 import { microsoftRedirectUri } from "@/lib/mail/microsoft";
 import { lastKnownTimeZone, userTimeZone } from "@/lib/time-zone";
@@ -105,7 +106,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           onlyWhileOpen={isDesktopApp()}
         />
       ) : section === "notifications" ? (
-        <NotificationsSection initial={{ channels: await listChannels(), log: await listDeliveries() }} />
+        <NotificationsSection initial={{ channels: await listChannels(), log: await listDeliveries() }} onlyWhileOpen={isDesktopApp()} />
       ) : section === "google" ? (
         <>
           <GoogleNotice outcome={typeof params.google === "string" ? params.google : null} />
@@ -139,6 +140,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           redirectUri={microsoftRedirectUri(await requestOrigin())}
           gmailSends={await gmailSends()}
           outcome={typeof params.microsoft === "string" ? params.microsoft : null}
+          reading={{ gmailRead: settings.gmailRead, gmailScope: settings.gmailScope, gmailInterval: settings.gmailInterval }}
+          onlyWhileOpen={isDesktopApp()}
         />
       ) : section === "connector" ? (
         <ConnectorSection
@@ -148,6 +151,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         />
       ) : section === "signin" ? (
         <SignInSection
+          resetCommands={installCommands(installKind())?.resetPassword}
           view={(() => {
             if (isDesktopApp()) return { desktop: true } as const;
             const view = twoStepView();
@@ -180,6 +184,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             fileNamePattern: settings.fileNamePattern,
             includeRefs: settings.includeRefs,
             documentsToWrite: settings.documentsToWrite,
+            letterTemplate: settings.letterTemplate,
             followUpTemplate: settings.followUpTemplate,
             writingVoice: settings.writingVoice,
           }}
@@ -253,7 +258,8 @@ async function aboutFacts(): Promise<AboutFacts> {
     { label: "Version", value: appVersion },
     { label: "Server", value: host },
     { label: "Database", value: `${sqlite ? "SQLite" : "PostgreSQL"} · ${formatBytes(Number(database.size))}` },
-    { label: "Sign-in", value: isDesktopApp() ? "none, on this computer" : "set via DOSSIER_PASSWORD" },
+    // hunt: where the password really comes from: the server's settings, or the one chosen on the first run.
+    { label: "Sign-in", value: isDesktopApp() ? "none, on this computer" : `${env.DOSSIER_PASSWORD ? "password set by whoever runs hunt (DOSSIER_PASSWORD)" : "password chosen on the first run"}${twoStepView().on ? ", with two-step sign-in" : ""}` },
     { label: "AI", value: [providerOption(ai.provider).name, ai.model].filter(Boolean).join(" · ") },
     { label: "Applications", value: String(applications) },
   ];

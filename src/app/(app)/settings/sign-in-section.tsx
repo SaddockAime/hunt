@@ -20,7 +20,7 @@ export type SignInView = { desktop: true } | { desktop: false; on: false } | { d
  * authenticator app after the password: worth turning on once hunt can be
  * reached from the internet. Recovery codes get in when the phone is lost.
  */
-export function SignInSection({ view }: { view: SignInView }) {
+export function SignInSection({ view, resetCommands = ["./hunt.sh reset-password"] }: { view: SignInView; /** What forgets the password and two-step sign-in on this kind of install. */ resetCommands?: readonly string[] }) {
   const [codes, setCodes] = useState<string[] | null>(null);
 
   return (
@@ -34,7 +34,7 @@ export function SignInSection({ view }: { view: SignInView }) {
       ) : codes ? (
         <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />
       ) : view.on ? (
-        <TwoStepOn since={view.since} recoveryLeft={view.recoveryLeft} onNewCodes={setCodes} />
+        <TwoStepOn since={view.since} recoveryLeft={view.recoveryLeft} onNewCodes={setCodes} resetCommands={resetCommands} />
       ) : (
         <TwoStepSetup onOn={setCodes} />
       )}
@@ -45,6 +45,7 @@ export function SignInSection({ view }: { view: SignInView }) {
 function TwoStepSetup({ onOn }: { onOn: (codes: string[]) => void }) {
   const [setup, setSetup] = useState<{ key: string; url: string } | null>(null);
   const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -58,7 +59,7 @@ function TwoStepSetup({ onOn }: { onOn: (codes: string[]) => void }) {
     event.preventDefault();
     if (!setup || pending) return;
     startTransition(async () => {
-      const result = await confirmTwoStep({ key: setup.key, code });
+      const result = await confirmTwoStep({ key: setup.key, code, password });
       if (!result.ok) return setError(result.error);
       toastResult(result);
       onOn(result.data.codes);
@@ -115,7 +116,18 @@ function TwoStepSetup({ onOn }: { onOn: (codes: string[]) => void }) {
               inputClassName="font-mono tracking-[0.15em]"
               className="w-48"
             />
-            <Button type="submit" disabled={pending || code.trim().length < 6}>
+            <Input
+              label="Your hunt password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setError(null);
+              }}
+              className="w-56"
+            />
+            <Button type="submit" disabled={pending || code.trim().length < 6 || !password}>
               Turn on
             </Button>
           </form>
@@ -186,7 +198,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   );
 }
 
-function TwoStepOn({ since, recoveryLeft, onNewCodes }: { since: string; recoveryLeft: number; onNewCodes: (codes: string[]) => void }) {
+function TwoStepOn({ since, recoveryLeft, onNewCodes, resetCommands }: { since: string; recoveryLeft: number; onNewCodes: (codes: string[]) => void; resetCommands: readonly string[] }) {
   const router = useRouter();
   const [asking, setAsking] = useState<"codes" | "off" | null>(null);
   const [password, setPassword] = useState("");
@@ -262,8 +274,14 @@ function TwoStepOn({ since, recoveryLeft, onNewCodes }: { since: string; recover
         </div>
       )}
       <p className="text-meta text-muted">
-        Lost your phone and your recovery codes? On the server, <code className="font-mono text-label">./hunt.sh reset-password</code> turns
-        two-step sign-in off along with the password.
+        Lost your phone and your recovery codes? On the computer hunt runs on,{" "}
+        {resetCommands.map((command, index) => (
+          <span key={command}>
+            {index > 0 && ", then "}
+            <code className="font-mono text-label break-all">{command}</code>
+          </span>
+        ))}{" "}
+        {resetCommands.length > 1 ? "turn" : "turns"} two-step sign-in off along with the password.
       </p>
     </Card>
   );

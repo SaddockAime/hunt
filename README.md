@@ -45,6 +45,14 @@ hunt never sends an application on its own: you always press Send yourself.
 
 Optional extras, in Settings: your mailbox (Gmail, Outlook or any provider), Google Calendar, notifications, and using hunt from Claude through its MCP connector.
 
+## Which devices
+
+| On | How | What to know |
+|---|---|---|
+| **A computer's browser** (Windows, macOS, Linux) | Run hunt with Docker (`./hunt.sh`, below) and open it in any current browser. | The full app. This is the way to run it on a Mac. |
+| **A phone or tablet** | Open your hunt in the phone's browser and add it to the home screen ([guide](docs/remote-access.md)). | It needs a hunt running on a computer or server that the phone can reach over HTTPS. Nothing is stored on the phone, and there's no app-store app. |
+| **The desktop app** (Linux, and Windows on Intel or AMD) | Download it from the [latest release](https://github.com/SaddockAime/hunt/releases/latest). No Docker. | No macOS build yet, and none for ARM. It isn't code-signed, so Windows warns the first time. It runs only while it's open, and a phone can't reach it. See [Desktop app](#desktop-app-linux-and-windows). |
+
 ## What you need
 
 - [Docker](https://docs.docker.com/get-docker/): Docker Desktop on macOS and Windows, or Docker Engine with the Compose plugin on Linux.
@@ -124,7 +132,12 @@ hunt also comes as a desktop app, for people who'd rather not use Docker. Downlo
 - **On this computer:** the app runs hunt itself, with your data in a single file in the app's folder. There's nothing else to install, and no password: the app signs itself in.
 - **On my server:** the app opens a hunt you already run, such as one started with `./hunt.sh` (`http://localhost:3000`), in its own window.
 
-There's no macOS build yet, and no automatic update: Help → Download the latest version takes you to the newest release.
+What to know before you choose it:
+
+- **Windows warns the first time.** The installer isn't code-signed, so SmartScreen says "Windows protected your PC". Choose **More info**, then **Run anyway**. Download it only from this repository's releases.
+- **It works while it's open.** With your data on this computer, the job agent, inbox checks, notifications and the nightly backup run only while the app is open. For those to run around the clock, use Docker on a computer that stays on.
+- **A phone can't reach it.** It listens on this computer only and has no password, so there's nothing to open from another device. To use hunt on your phone too, run it with Docker and follow [docs/remote-access.md](docs/remote-access.md).
+- **No macOS or ARM build yet, and no automatic update:** Help → Download the latest version takes you to the newest release. On a Mac, run hunt with Docker.
 
 ## Run it by hand with Docker Compose
 
@@ -174,17 +187,19 @@ To keep everything on your own computer, run a model locally:
 ## Your data and backups
 
 - Everything is kept in Docker volumes (`hunt_pgdata` and `hunt_data`), not in this folder. `./hunt.sh stop` and `./hunt.sh update` keep it.
-- hunt makes a full backup every night at 03:00 and keeps 14 days of them. Settings → Your data exports everything as one file, and imports it again.
+- hunt makes a full backup every night at 03:00 and keeps 14 days of them. Settings → Data and backups exports everything as one file, and imports it again.
 - **Keep `.env.hunt` private and safe.** It holds hunt's secrets. Changing `DOSSIER_SECRET` signs you out and makes saved API keys unreadable.
 - To remove hunt and **all its data:** `docker compose --env-file .env.hunt -f compose.production.yml down -v`.
 
 ## Updating
 
-```bash
-./hunt.sh update
-```
+Settings → About tells you when a new version is out. Your data stays, whichever way you run hunt:
 
-It pulls the latest code with git and rebuilds hunt. Your data stays. Settings → About tells you when a new version is out.
+| You run hunt with | To update |
+|---|---|
+| `./hunt.sh` | `./hunt.sh update`. It pulls the latest code with git and rebuilds; with `HUNT_IMAGE` set to a published image, it downloads that instead. |
+| The published image (`compose.lite.yml`) | `docker compose -f compose.lite.yml pull`, then `docker compose -f compose.lite.yml up -d` |
+| The desktop app | Help → Download the latest version, then install it over the old one. It doesn't update itself. |
 
 ## Troubleshooting
 

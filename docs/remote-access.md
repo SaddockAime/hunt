@@ -2,10 +2,12 @@
 
 hunt runs on one computer, yours or a server, and listens only on that computer (`localhost`), so nobody else on the network can open it. To use it from your phone or a laptop elsewhere, you need a way in. Pick one of the three below.
 
+**This is for a hunt started with Docker** (`./hunt.sh` or `compose.lite.yml`). The desktop app with its data "On this computer" can't be reached from a phone: it listens on that computer only and has no password to sign in with. To use hunt on your phone, run it with Docker on a computer that stays on, and point the desktop app at it ("On my server") if you like its window.
+
 Whichever you choose:
 
 - **Use HTTPS.** Browsers allow copying to the clipboard (the Copy buttons in the apply session) and installing hunt as an app only over HTTPS, or on `localhost` itself. All three ways below give you HTTPS.
-- **Set `DOSSIER_PUBLIC_URL`** in `.env.hunt` to the address you'll use, such as `https://hunt.example.org`, then run `./hunt.sh` again. Links in notifications and Google's sign-in go back to it.
+- **Set `DOSSIER_PUBLIC_URL`** to the address you'll use, such as `https://hunt.example.org`: in `.env.hunt`, then run `./hunt.sh` again; or, with `compose.lite.yml`, in the `.env` file next to it, then `docker compose -f compose.lite.yml up -d`. Links in notifications and Google's sign-in go back to it.
 - **Your password still protects hunt.** Choose a long one, and turn on two-step sign-in in Settings → Sign-in: then a stolen password isn't enough.
 
 ## 1. Tailscale: private, no open ports (recommended)

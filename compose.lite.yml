@@ -29,7 +29,15 @@ services:
       DOSSIER_PASSWORD: ${DOSSIER_PASSWORD:-}
       HUNT_PORT: ${HUNT_PORT:-3000}
       TZ: ${TZ:-UTC}
+      # The published image with Docker Compose: the pages that name a command show these.
+      HUNT_INSTALL: image
       DOSSIER_PUBLIC_URL: ${DOSSIER_PUBLIC_URL:-}
+      # Set to 1 behind a reverse proxy when DOSSIER_PUBLIC_URL isn't set, so
+      # sign-in limits go by the client's real address.
+      HUNT_TRUST_PROXY: ${HUNT_TRUST_PROXY:-}
+      # Set to 1 to let Settings → Mailbox connect to a mail server on this
+      # computer or its local network.
+      HUNT_ALLOW_LOCAL_MAIL: ${HUNT_ALLOW_LOCAL_MAIL:-}
       DOSSIER_BACKUP_RETENTION_DAYS: ${DOSSIER_BACKUP_RETENTION_DAYS:-}
       DOSSIER_AI_PROVIDER: ${DOSSIER_AI_PROVIDER:-}
       DOSSIER_AI_URL: ${DOSSIER_AI_URL:-}

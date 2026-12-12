@@ -67,3 +67,22 @@ export const MAILBOX_PRESETS: readonly MailboxPreset[] = [
 
 /** Whether a port speaks TLS from the start (993, 465); others upgrade with STARTTLS, which hunt requires. */
 export const implicitTls = (port: number) => port === 993 || port === 465;
+
+/**
+ * hunt: what's wrong with `uri` as Microsoft's redirect, said before the user
+ * finds out on Microsoft's page: a Web redirect must be https, or
+ * http://localhost. Null when it's fine.
+ */
+export function microsoftRedirectProblem(uri: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return "That isn't a web address Microsoft can send you back to. Set DOSSIER_PUBLIC_URL to the address you open hunt at.";
+  }
+  if (url.protocol === "https:" || url.hostname === "localhost") return null;
+  if (url.hostname === "127.0.0.1" || url.hostname === "[::1]") {
+    return "Microsoft accepts http:// only for an address that says localhost, and this one doesn't, so its sign-in may refuse it. Connect this mailbox with an app password instead (Any mailbox), or use a hunt that's open at http://localhost or an HTTPS address.";
+  }
+  return "Microsoft accepts only HTTPS addresses here, or http://localhost. Open hunt at an HTTPS address (docs/remote-access.md shows three ways) and set DOSSIER_PUBLIC_URL to it.";
+}

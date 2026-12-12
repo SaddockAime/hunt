@@ -52,6 +52,10 @@ docker run -d --name hunt --restart unless-stopped \
 
 **Updating:** `docker compose -f compose.lite.yml pull && docker compose -f compose.lite.yml up -d`. Your data stays in the volume.
 
+**A folder instead of a volume:** hunt runs as the image's `node` user (uid 1000), not as root. If you mount a folder of your own on `/data` (`-v /srv/hunt:/data`), that user must be able to write to it: `sudo chown -R 1000:1000 /srv/hunt`. Otherwise hunt stops at the first start, saying it can't write its data. A named volume, as above, needs nothing.
+
+**A mail server at home, or a proxy in front:** `HUNT_ALLOW_LOCAL_MAIL=1` lets Settings → Mailbox connect to a mail server on your own network, and `HUNT_TRUST_PROXY=1` tells hunt a reverse proxy is in front when `DOSSIER_PUBLIC_URL` isn't set. Both are explained in [SECURITY.md](../SECURITY.md).
+
 **Postgres instead of SQLite:** `./hunt.sh` and [compose.production.yml](../compose.production.yml) run hunt with PostgreSQL. SQLite is enough for one person; choose Postgres if you already run one and back it up.
 
 ## A server with a domain (HTTPS with Caddy)
@@ -81,5 +85,5 @@ docker run -d --name hunt --restart unless-stopped \
 
 - **Back up the `/data` volume**, or download an export from Settings → Data and backups now and then. hunt's nightly backups are in `/data/backups`, so they're lost with the volume.
 - **`/data/secret`** unlocks the keys you saved in Settings. If you set `DOSSIER_SECRET` yourself, keep it with your backups instead.
-- **Forgot your password?** Delete the password file, then restart: `docker compose -f compose.lite.yml exec app rm /data/password-hash /data/two-step.json` and `docker compose -f compose.lite.yml restart app`. The log prints a new first-run link.
+- **Forgot your password?** Delete the password file, then restart: `docker compose -f compose.lite.yml exec app rm -f /data/password-hash /data/two-step.json` and `docker compose -f compose.lite.yml restart app`. The log prints a new first-run link.
 - [SECURITY.md](../SECURITY.md) has more on running hunt on the internet.

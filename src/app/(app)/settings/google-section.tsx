@@ -236,6 +236,7 @@ export function GoogleSection({
                     {connection.syncProblem ?? (connection.lastSync ? `Last checked ${connection.lastSync}` : "Not checked yet")}
                   </p>
                 </div>
+                {inDesktopApp && <p className="text-meta text-muted">On this computer, hunt checks only while it&apos;s open; it catches up when you open it.</p>}
               </div>
             )}
           </Card>

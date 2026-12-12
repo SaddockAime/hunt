@@ -29,6 +29,10 @@ fail() { printf '%sError:%s %s\n' "$red" "$reset" "$*" >&2; exit 1; }
 
 compose() { docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; }
 
+# Whether HUNT_IMAGE names an image from a registry (it has a "/"), which is
+# downloaded, rather than the local one this folder builds.
+published_image() { case "$(setting HUNT_IMAGE)" in */*) return 0 ;; *) return 1 ;; esac; }
+
 # ─── Checks ──────────────────────────────────────────────────────────────────
 
 need_docker() {
@@ -144,12 +148,18 @@ start() {
   fi
   local image
   image=$(setting HUNT_IMAGE)
-  if [ -z "$(docker images -q "${image:-hunt:local}" 2>/dev/null)" ]; then
-    step "Building hunt. The first time takes a few minutes; after that it starts in seconds."
+  if published_image; then
+    # HUNT_IMAGE names a published image: nothing to build, Docker downloads it the first time.
+    step "Starting hunt from $image"
+    compose up -d
   else
-    step "Starting hunt"
+    if [ -z "$(docker images -q "${image:-hunt:local}" 2>/dev/null)" ]; then
+      step "Building hunt. The first time takes a few minutes; after that it starts in seconds."
+    else
+      step "Starting hunt"
+    fi
+    compose up -d --build
   fi
-  compose up -d --build
   wait_until_ready
   show_and_open
 }
@@ -163,10 +173,19 @@ stop() {
 
 update() {
   need_docker
-  if [ -d .git ]; then
-    step "Getting the latest hunt"
-    git pull --ff-only || fail "Couldn't update: you have changes of your own here. Commit or stash them, then try again."
+  if published_image; then
+    step "Getting the latest $(setting HUNT_IMAGE)"
+    compose pull app || fail "Couldn't download the image. Check your connection, and that HUNT_IMAGE in $ENV_FILE names an image that exists."
+    compose up -d
+    wait_until_ready
+    say "${green}Updated.${reset} $(url)"
+    return
   fi
+  if [ ! -d .git ]; then
+    fail "There's nothing to update from here: this folder isn't a git copy of hunt. Download the newest hunt over it, or set HUNT_IMAGE=ghcr.io/saddockaime/hunt:latest in $ENV_FILE to use the published image, then run ./hunt.sh update again."
+  fi
+  step "Getting the latest hunt"
+  git pull --ff-only || fail "Couldn't update: you have changes of your own here. Commit or stash them, then try again."
   step "Rebuilding and restarting hunt"
   compose up -d --build
   wait_until_ready

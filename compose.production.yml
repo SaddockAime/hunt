@@ -52,7 +52,7 @@ services:
       DOSSIER_AI_MODEL: ${DOSSIER_AI_MODEL:-}
       DOSSIER_AI_KEY: ${DOSSIER_AI_KEY:-}
       DOSSIER_AI_TIMEOUT_SECONDS: ${DOSSIER_AI_TIMEOUT_SECONDS:-}
-      # The daily usage ping: unset, Dossier asks after sign-in; on or off answers in advance (see Privacy in the wiki).
+      # hunt has no usage ping and sends nothing about you anywhere (PRIVACY.md); this is read and ignored.
       DOSSIER_TELEMETRY: ${DOSSIER_TELEMETRY:-}
       # Defaults for Settings → Job search.
       DOSSIER_JOBS_SOURCE: ${DOSSIER_JOBS_SOURCE:-}
@@ -69,7 +69,15 @@ services:
       DOSSIER_GOOGLE_CLIENT_ID: ${DOSSIER_GOOGLE_CLIENT_ID:-}
       DOSSIER_GOOGLE_CLIENT_SECRET: ${DOSSIER_GOOGLE_CLIENT_SECRET:-}
       # The address Dossier is reached at, for Google's redirect.
+      # Started with ./hunt.sh: the pages that name a command show its commands.
+      HUNT_INSTALL: script
       DOSSIER_PUBLIC_URL: ${DOSSIER_PUBLIC_URL:-}
+      # Set to 1 behind a reverse proxy when DOSSIER_PUBLIC_URL isn't set, so
+      # sign-in limits go by the client's real address.
+      HUNT_TRUST_PROXY: ${HUNT_TRUST_PROXY:-}
+      # Set to 1 to let Settings → Mailbox connect to a mail server on this
+      # computer or its local network.
+      HUNT_ALLOW_LOCAL_MAIL: ${HUNT_ALLOW_LOCAL_MAIL:-}
     # Only on the server itself: put a reverse proxy with HTTPS in front.
     ports:
       - "127.0.0.1:${HUNT_PORT:-3000}:3000"

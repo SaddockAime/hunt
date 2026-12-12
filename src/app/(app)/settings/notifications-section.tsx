@@ -34,7 +34,7 @@ export type NotificationsView = { channels: ChannelView[]; log: DeliveryView[] }
  * which event goes where, and the last 50 deliveries. Each change saves on
  * its own; secrets are never shown again, but a webhook's when copied.
  */
-export function NotificationsSection({ initial }: { initial: NotificationsView }) {
+export function NotificationsSection({ initial, onlyWhileOpen = false }: { initial: NotificationsView; /** The desktop app, with its data on this computer. */ onlyWhileOpen?: boolean }) {
   const [channels, setChannels] = useState(initial.channels);
   const [log, setLog] = useState(initial.log);
   const [editing, setEditing] = useState<ChannelView | "new" | null>(null);
@@ -44,6 +44,7 @@ export function NotificationsSection({ initial }: { initial: NotificationsView }
     <>
       <SettingsSectionIntro title="Notifications">
         hunt tells you when something happens, such as the job agent finishing a run, by email, a webhook or ntfy. Messages never carry your profile, documents, postings&apos; text or mail.
+        {onlyWhileOpen && " On this computer, they're sent only while hunt is open: what happened meanwhile goes out when you open it."}
       </SettingsSectionIntro>
 
       <section aria-labelledby="channels-heading" className="flex flex-col gap-3">

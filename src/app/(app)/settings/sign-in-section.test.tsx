@@ -34,10 +34,13 @@ describe("SignInSection (hunt)", () => {
     const turnOn = within(steps).getByRole("button", { name: "Turn on" });
     expect(turnOn).toBeDisabled();
     await userEvent.type(within(steps).getByLabelText("Type the 6-digit code it shows"), "123456");
+    // The password too: a code alone, at an unlocked screen, doesn't turn it on.
+    expect(turnOn).toBeDisabled();
+    await userEvent.type(within(steps).getByLabelText("Your hunt password"), "correct horse");
     await userEvent.click(turnOn);
     expect(await screen.findByText("That code didn't work.")).toBeInTheDocument();
     await userEvent.click(turnOn);
-    expect(confirmTwoStep).toHaveBeenLastCalledWith({ key: "JBSWY3DPEHPK3PXP", code: "123456" });
+    expect(confirmTwoStep).toHaveBeenLastCalledWith({ key: "JBSWY3DPEHPK3PXP", code: "123456", password: "correct horse" });
 
     const codes = await screen.findByRole("list", { name: "Recovery codes" });
     expect(within(codes).getAllByRole("listitem").map((item) => item.textContent)).toEqual(CODES);

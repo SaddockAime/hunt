@@ -14,7 +14,7 @@ case "${DATABASE_URL:-}" in
       dir=$(dirname "$dir")
     done
     if [ "$dir" = / ]; then
-      echo "WARNING: the SQLite database, $db, isn't on a volume, so it's deleted with this container, at the next upgrade at the latest. Mount a volume on its folder, e.g. docker run -v dossier-data:$(dirname "$db") ..." >&2
+      echo "WARNING: the SQLite database, $db, isn't on a volume, so it's deleted with this container, at the next upgrade at the latest. Mount a volume on its folder, e.g. docker run -v hunt-data:$(dirname "$db") ..." >&2
     fi
     ;;
 esac

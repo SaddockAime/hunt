@@ -3,12 +3,14 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { BrandMark } from "@/components/brand-mark";
+import { Commands } from "@/components/commands";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { passwordIsSet } from "@/lib/auth/password-store";
 import { twoStepIsOn } from "@/lib/auth/two-step-store";
 import { getSession } from "@/lib/auth/session";
 import { isDesktopApp } from "@/lib/desktop";
 import { isDesktopClient } from "@/lib/desktop-client";
+import { installCommands, installKind } from "@/lib/install-kind";
 
 import { DesktopBrowserWait } from "./desktop-browser-wait";
 import { LoginForm } from "./login-form";
@@ -23,6 +25,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next, link } = await searchParams;
   // On this computer, in the desktop app, there's no password: the app signs a browser in (#365).
   const desktop = isDesktopApp();
+  const reset = installCommands(installKind())?.resetPassword ?? [];
 
   return (
     // The form on the panel's colour, a warm wash on the right.
@@ -41,10 +44,22 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         ) : (
           <>
             <LoginForm next={typeof next === "string" ? next : undefined} keepsSession={isDesktopClient((await headers()).get("user-agent"))} twoStep={twoStepIsOn()} />
-            <p className="text-meta leading-[1.6] text-pretty text-muted">
-              Forgot your password? Run <code className="font-mono text-label">./hunt.sh reset-password</code> and choose a new one.
-              {twoStepIsOn() && " Lost your phone? Use a recovery code instead of the 6-digit code."}
-            </p>
+            <div className="flex flex-col gap-2 text-meta leading-[1.6] text-pretty text-muted">
+              {reset.length === 1 ? (
+                <p>
+                  Forgot your password? On the computer hunt runs on, run <code className="font-mono text-label">{reset[0]}</code> and choose a new one.
+                </p>
+              ) : (
+                <details>
+                  <summary className="cursor-pointer">Forgot your password?</summary>
+                  <div className="mt-2 flex flex-col gap-2">
+                    <p>On the computer hunt runs on, run these. The last one shows a &ldquo;First run&rdquo; link: open it and choose a new password.</p>
+                    <Commands label="Reset the password" lines={reset} />
+                  </div>
+                </details>
+              )}
+              {twoStepIsOn() && <p>Lost your phone? Use a recovery code instead of the 6-digit code.</p>}
+            </div>
           </>
         )}
       </div>
