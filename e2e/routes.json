@@ -1,0 +1,298 @@
+{
+  "note": "Which screens each browser spec visits, recorded by `scripts/e2e.sh --record`. scripts/affected.mjs reads it to run only the specs a change can reach. Don't edit by hand.",
+  "specs": {
+    "e2e/accessibility.spec.ts": [
+      "/",
+      "/agent",
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]",
+      "/apply",
+      "/help",
+      "/inbox",
+      "/jobs",
+      "/login",
+      "/new",
+      "/profile",
+      "/profile/import",
+      "/resume",
+      "/settings",
+      "/startups",
+      "/usage"
+    ],
+    "e2e/agent-searches.spec.ts": [
+      "/agent",
+      "/api/export",
+      "/api/jobs/[id]/events",
+      "/jobs",
+      "/settings"
+    ],
+    "e2e/agent.spec.ts": [
+      "/agent",
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]",
+      "/jobs",
+      "/settings"
+    ],
+    "e2e/announcements.spec.ts": [
+      "/",
+      "/applications"
+    ],
+    "e2e/application-work.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]"
+    ],
+    "e2e/applications.spec.ts": [
+      "/applications",
+      "/applications/[id]"
+    ],
+    "e2e/apply.spec.ts": [
+      "/",
+      "/api/applied",
+      "/applications",
+      "/applications/[id]",
+      "/apply"
+    ],
+    "e2e/asked-for.spec.ts": [
+      "/profile"
+    ],
+    "e2e/calendar.spec.ts": [
+      "/",
+      "/api/google/callback",
+      "/api/google/connect",
+      "/applications",
+      "/applications/[id]",
+      "/settings"
+    ],
+    "e2e/certifications.spec.ts": [
+      "/api/pdf",
+      "/applications",
+      "/applications/[id]",
+      "/profile",
+      "/resume"
+    ],
+    "e2e/connector.spec.ts": [
+      "/api/mcp",
+      "/api/oauth/register",
+      "/api/oauth/token",
+      "/oauth/authorize",
+      "/settings"
+    ],
+    "e2e/custom-sections.spec.ts": [
+      "/",
+      "/api/pdf",
+      "/applications",
+      "/applications/[id]",
+      "/profile",
+      "/resume"
+    ],
+    "e2e/dashboard.spec.ts": [
+      "/",
+      "/applications",
+      "/applications/[id]"
+    ],
+    "e2e/data.spec.ts": [
+      "/",
+      "/api/export",
+      "/api/import",
+      "/applications",
+      "/settings",
+      "/welcome"
+    ],
+    "e2e/email.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]"
+    ],
+    "e2e/facts.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]",
+      "/profile"
+    ],
+    "e2e/find-jobs.spec.ts": [
+      "/",
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]",
+      "/jobs",
+      "/new",
+      "/settings"
+    ],
+    "e2e/google.spec.ts": [
+      "/api/google/callback",
+      "/api/google/connect",
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]",
+      "/inbox",
+      "/settings"
+    ],
+    "e2e/help.spec.ts": [
+      "/",
+      "/help",
+      "/settings"
+    ],
+    "e2e/journey.spec.ts": [
+      "/",
+      "/applications",
+      "/applications/[id]"
+    ],
+    "e2e/less-typing.spec.ts": [
+      "/",
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]",
+      "/apply",
+      "/jobs",
+      "/new",
+      "/profile"
+    ],
+    "e2e/login.spec.ts": [
+      "/",
+      "/applications",
+      "/login"
+    ],
+    "e2e/new-application.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/applications/[id]",
+      "/new",
+      "/usage"
+    ],
+    "e2e/notifications.spec.ts": [
+      "/settings"
+    ],
+    "e2e/phone.spec.ts": [
+      "/",
+      "/agent",
+      "/applications",
+      "/applications/[id]",
+      "/apply",
+      "/help",
+      "/inbox",
+      "/jobs",
+      "/login",
+      "/new",
+      "/profile",
+      "/resume",
+      "/settings",
+      "/startups",
+      "/usage"
+    ],
+    "e2e/photo.spec.ts": [
+      "/api/pdf",
+      "/applications",
+      "/applications/[id]",
+      "/profile",
+      "/resume"
+    ],
+    "e2e/portals.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/jobs",
+      "/settings"
+    ],
+    "e2e/profile-import.spec.ts": [
+      "/api/jobs/[id]",
+      "/api/jobs/[id]/events",
+      "/api/pdf",
+      "/api/profile/import",
+      "/profile",
+      "/profile/import"
+    ],
+    "e2e/profile-sections.spec.ts": [
+      "/profile",
+      "/resume"
+    ],
+    "e2e/profile.spec.ts": [
+      "/profile",
+      "/resume"
+    ],
+    "e2e/profiles.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/applications/[id]",
+      "/new",
+      "/profile",
+      "/resume"
+    ],
+    "e2e/publications.spec.ts": [
+      "/api/pdf",
+      "/applications",
+      "/applications/[id]",
+      "/profile",
+      "/resume"
+    ],
+    "e2e/refine.spec.ts": [
+      "/",
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]"
+    ],
+    "e2e/reorder.spec.ts": [
+      "/profile",
+      "/resume"
+    ],
+    "e2e/resume.spec.ts": [
+      "/api/pdf",
+      "/resume"
+    ],
+    "e2e/safety.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/applications/[id]",
+      "/jobs",
+      "/new",
+      "/settings"
+    ],
+    "e2e/screenshots.spec.ts": [],
+    "e2e/setup-guide.spec.ts": [
+      "/",
+      "/settings",
+      "/welcome"
+    ],
+    "e2e/shell.spec.ts": [
+      "/",
+      "/applications",
+      "/applications/[id]",
+      "/resume",
+      "/settings",
+      "/usage"
+    ],
+    "e2e/startups.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/applications/[id]",
+      "/new",
+      "/startups"
+    ],
+    "e2e/themes.spec.ts": [
+      "/api/pdf",
+      "/applications",
+      "/applications/[id]",
+      "/resume"
+    ],
+    "e2e/two-step.spec.ts": [
+      "/",
+      "/login",
+      "/settings"
+    ],
+    "e2e/updates.spec.ts": [
+      "/",
+      "/applications",
+      "/settings"
+    ],
+    "e2e/usage-ping.spec.ts": [
+      "/",
+      "/applications",
+      "/settings"
+    ],
+    "e2e/versions.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/applications/[id]",
+      "/new"
+    ],
+    "e2e/volunteering.spec.ts": [
+      "/profile",
+      "/resume"
+    ]
+  }
+}

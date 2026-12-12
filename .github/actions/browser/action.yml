@@ -1,0 +1,22 @@
+name: Set up the browser tests
+description: Headless Chromium and the build made by the `build` job. After "Set up hunt".
+runs:
+  using: composite
+  steps:
+    # Headless Chromium, for the tests and for the app's PDFs: downloaded once per Playwright version.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      id: browsers
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+    - run: yarn playwright install --only-shell chromium
+      if: steps.browsers.outputs.cache-hit != 'true'
+      shell: bash
+    # The system libraries Chromium needs aren't in the cache.
+    - run: yarn playwright install-deps chromium
+      shell: bash
+    - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      with:
+        name: next-build
+    - run: tar -xzf next-build.tgz
+      shell: bash

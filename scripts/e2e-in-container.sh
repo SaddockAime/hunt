@@ -4,18 +4,28 @@ set -eu
 
 shards=""
 smoke=""
+record=""
+rest_file=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --shards) shards="$2"; shift 2 ;;
     --smoke) smoke=1; shift ;;
+    --record) record=1; shift ;;
+    # From scripts/e2e.sh --affected: after the specs given, the smoke set of the spec files listed in this file.
+    --smoke-rest) rest_file="$2"; shift 2 ;;
     *) break ;;
   esac
 done
 # Named specs or the smoke set are short: one run. Everything: three.
 if [ -z "$shards" ]; then
-  if [ $# -gt 0 ] || [ -n "$smoke" ]; then shards=1; else shards=3; fi
+  if [ $# -gt 0 ] || [ -n "$smoke" ] || [ -n "$rest_file" ]; then shards=1; else shards=3; fi
 fi
 [ -n "$smoke" ] && set -- --grep @smoke "$@"
+# Recording which screens each spec visits, for e2e/routes.json: every spec, from nothing.
+if [ -n "$record" ]; then
+  export E2E_RECORD_ROUTES=1
+  rm -f test-results/routes*.ndjson
+fi
 
 # What a build is made from. The same sources as last time: the same build.
 sources() {
@@ -40,7 +50,13 @@ fi
 started=$(date +%s)
 if [ "$shards" -le 1 ]; then
   status=0
-  yarn playwright test "$@" || status=$?
+  # With --smoke-rest and no specs, the change reaches screens no spec visits: the smoke set alone.
+  if [ -z "$rest_file" ] || [ $# -gt 0 ]; then yarn playwright test "$@" || status=$?; fi
+  if [ -n "$rest_file" ] && [ -s "$rest_file" ]; then
+    echo "e2e: the smoke set of the other spec files…"
+    # shellcheck disable=SC2046 # one argument per spec file; the paths have no spaces
+    yarn playwright test --grep @smoke --pass-with-no-tests $(cat "$rest_file") || status=$?
+  fi
   echo "e2e: tests took $(( $(date +%s) - started )) s."
   exit $status
 fi
@@ -64,4 +80,8 @@ for pid in $pids; do
   i=$((i + 1))
 done
 echo "e2e: tests took $(( $(date +%s) - started )) s. Full output: test-results/e2e-run-*.log"
+if [ -n "$record" ]; then
+  if [ "$status" -eq 0 ]; then node scripts/affected.mjs routes-write test-results/routes*.ndjson
+  else echo "e2e: tests failed, so e2e/routes.json was left as it was."; fi
+fi
 exit $status

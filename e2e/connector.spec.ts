@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type APIResponse, type Page } from "@playwright/test";
+import { expect, test, type APIResponse, type Page } from "./test";
 
 import { resetData, sql } from "./support";
 

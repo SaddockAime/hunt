@@ -23,7 +23,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A version is published only when every test passed for its tag: CI runs
+  # everything for a tag (.github/workflows/ci.yml), and this waits for it.
+  # Publishing a tag again by hand skips the wait.
+  checked:
+    name: The tests passed for this tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for CI on this tag
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for _ in $(seq 1 80); do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=30" \
+              --jq "[.workflow_runs[] | select(.head_branch == \"$TAG\")][0] | if . == null or .status != \"completed\" then \"waiting\" else .conclusion end")
+            case "$result" in
+              success) echo "CI passed for $TAG."; exit 0 ;;
+              waiting) sleep 30 ;;
+              *) echo "::error::CI for $TAG ended with \"$result\". Nothing is published."; exit 1 ;;
+            esac
+          done
+          echo "::error::CI for $TAG didn't finish in 40 minutes. Nothing is published."
+          exit 1
+
   desktop:
+    needs: checked
     name: Desktop app
     runs-on: ubuntu-latest
     timeout-minutes: 60

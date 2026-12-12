@@ -473,7 +473,26 @@ Put tests next to the code they cover. `*.test.ts` files run in Node (server cod
 They refuse to run against a database whose name doesn't end in `_test`, so your development data is never touched.
 With an SQLite `DATABASE_URL`, they run against copies of the file next to it with `_test` added to its name (`file:/app/data/dev_test.db`, copied to `dev_test_w1.db` and so on).
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and on every pull request, except changes to documents only, in jobs side by side: lint, type-check, knip and a dependency audit; the tests with coverage on a Postgres service (the coverage is shown in the job summary); the database tests again on SQLite, on `main` and when database code changed; and one build handed to three jobs that share out the browser tests. A newer push to the same branch cancels the run it replaces, and every job has a time limit. Actions are pinned by commit; to update one, change the commit and the version beside it. The coverage thresholds in `vitest.config.mts` ratchet: they sit a few points below the coverage when they were set, and CI fails if coverage drops below them. Raise them when you add tests.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main`, every pull request and every version tag, except changes to documents only. Lint, type-check, knip and a dependency audit always run. The rest depends on what changed (next section): the unit and database tests on a Postgres service, the database tests again on SQLite when database code changed, and one build for the browser tests. A newer push to the same branch cancels the run it replaces, every job has a time limit, and the job "All checks" gives one result for the run. Actions are pinned by commit; to update one, change the commit and the version beside it. The coverage thresholds in `vitest.config.mts` ratchet: they sit a few points below the coverage when they were set, and a full run fails if coverage drops below them. Raise them when you add tests.
+
+### Only the tests a change can reach
+
+A run tests what the change can reach, and everything when that can't be worked out. `scripts/affected.mjs` decides, and writes its reasons on the run's summary page ("What this run tests").
+
+- **Unit and database tests:** the tests that the changed files reach through their imports (`vitest related`). Coverage is for the whole of hunt, so the thresholds are checked on full runs only.
+- **Browser tests:** the script follows imports from each screen (a `page.tsx` or `route.ts` under `src/app`, with the layouts above it) to every file the screen is made of. A changed file reaches the screens made of it. Those reach the spec files that visited them, which is written in `e2e/routes.json`. The spec files reached run whole; the tests tagged `@smoke` in the other spec files run too, as a net.
+- **Everything runs** when the change touches what all tests are built on (`package.json`, the lockfile, `prisma/`, the test set-up, the workflow, the script itself), a file that runs for every request or at start-up (`src/proxy.ts`, `src/instrumentation.ts`), a file every screen is made of, a file no screen is known to use, or a kind of file the script doesn't know. It also runs for a version tag, and from "Run workflow" on the Actions tab.
+- **A release waits for it:** the image and desktop workflows publish a tag only after CI's full run for that tag has passed.
+
+`e2e/routes.json` is recorded, not written by hand. Specs import `test` from `e2e/test.ts`, which notes the paths each spec asks for when `E2E_RECORD_ROUTES` is set. Record it again when a full run says it's out of date (a spec visited a screen the file doesn't list), and after adding a spec file:
+
+```sh
+scripts/e2e.sh --record
+```
+
+On your machine, `scripts/e2e.sh --affected` runs the same choice for what differs from the last commit (or from a commit you name), and `node scripts/affected.mjs plan --files <files>` shows what a change to those files would run. The script has its own tests: `yarn test:scripts`.
+
+What it can't see: one screen changing data that another screen shows, when the two share no code. That's what the smoke set and the full run before a release are for.
 
 ### End-to-end tests
 
@@ -482,8 +501,10 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and on 
 ```bash
 scripts/e2e.sh                       # everything, in three runs side by side
 scripts/e2e.sh --shards 1            # everything, one test at a time
-scripts/e2e.sh --smoke               # the tests tagged @smoke, about a minute
+scripts/e2e.sh --smoke               # the tests tagged @smoke, about two minutes
 scripts/e2e.sh e2e/phone.spec.ts     # just these specs
+scripts/e2e.sh --affected            # the specs your change can reach, and the smoke set of the rest
+scripts/e2e.sh --record              # everything, and record which screens each spec visits
 ```
 
 `scripts/e2e.sh` builds only when the sources changed since its last build (it keeps the build in the `hunt-e2e-next` volume, with a hash of the sources beside it), and skips the build's type-check, which `yarn typecheck` already does. By hand, it's `docker/bin/yarn build && docker/bin/yarn test:e2e` in one container. Each of the side-by-side runs has its own server, fakes, database (`dossier_e2e_1`, …) and data folder, 10 ports apart (`E2E_SHARD` in `e2e/support.ts`); inside a run, the tests still go one at a time, in order. `resetData()` puts the demo data back from a copy kept in the database's `e2e_snapshot` schema, made once when the run starts.

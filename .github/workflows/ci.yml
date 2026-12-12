@@ -1,10 +1,12 @@
 name: CI
 
-# Every push to main, every pull request, and by hand from the Actions tab.
-# Changes to the guides alone run nothing: there's nothing in them to test.
+# Every push to main, every pull request, every version tag, and by hand from
+# the Actions tab. Changes to the guides alone run nothing: there's nothing in
+# them to test.
 on:
   push:
     branches: [main]
+    tags: ["v*"]
     paths-ignore: ["**.md", "docs/**", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/**"]
   pull_request:
     paths-ignore: ["**.md", "docs/**", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/**"]
@@ -18,13 +20,23 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The jobs run side by side, so a run takes as long as its longest job:
+# A run tests what the change can reach, and everything when that can't be
+# worked out (scripts/affected.mjs; DEVELOPMENT.md → "Only the tests a change
+# can reach"). The jobs run side by side:
 #
-#   lint       lint, types, unused code and known-vulnerable packages
-#   test       every unit and database test (PostgreSQL), with coverage
+#   plan       what this run needs: written on the run's summary page
+#   lint       lint, types, unused code and known-vulnerable packages: always
+#   test       the unit and database tests the change reaches, or all of them
+#              with the coverage thresholds
 #   sqlite     the database tests again on SQLite, when database code changed
 #   build      the production build, once, for the browser tests
-#   e2e        the browser tests, in three runs side by side
+#   e2e        every browser test, in three runs side by side
+#   e2e-some   or only the spec files the change reaches, and the smoke set of the rest
+#   done       one result for the whole run
+#
+# Everything runs, whatever changed, for a version tag (the release workflows
+# wait for it), from "Run workflow" on the Actions tab, and when the change
+# touches what all tests are built on.
 #
 # Actions are pinned to a commit, with their version beside it. To update one,
 # change the commit and the version together.
@@ -35,6 +47,39 @@ env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 jobs:
+  plan:
+    name: What to test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      unit: ${{ steps.plan.outputs.unit }}
+      unit_files: ${{ steps.plan.outputs.unit_files }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      specs: ${{ steps.plan.outputs.specs }}
+      rest: ${{ steps.plan.outputs.rest }}
+      sqlite: ${{ steps.plan.outputs.sqlite }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The history, to see what changed since the commit before this push.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Work out what the change can reach
+        id: plan
+        env:
+          # A pull request: what it would change on its base. A push: what changed since the push before.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            node scripts/affected.mjs plan --full
+          else
+            node scripts/affected.mjs plan "$BASE" "$GITHUB_SHA"
+          fi
+
   lint:
     name: Lint, types and unused code
     runs-on: ubuntu-latest
@@ -43,27 +88,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: corepack enable
-      - name: Locate the Yarn cache
-        id: yarn-cache
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ steps.yarn-cache.outputs.dir }}
-          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: yarn-${{ runner.os }}-
       # What the type-checker worked out last time, so it only looks at what changed.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: tsconfig.tsbuildinfo
           key: tsbuildinfo-${{ runner.os }}-${{ github.sha }}
           restore-keys: tsbuildinfo-${{ runner.os }}-
-      - run: yarn install --immutable
-      - run: yarn generate
+      - uses: ./.github/actions/setup
       - run: yarn lint
       - run: yarn typecheck
       # Knip only reads playwright.config.ts, which refuses to load without a
@@ -71,11 +102,15 @@ jobs:
       - run: yarn knip
         env:
           DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
+      # The script that decides what the other jobs run.
+      - run: yarn test:scripts
       # Packages with a known serious vulnerability, among those hunt ships.
       - run: yarn npm audit --environment production --severity high
 
   test:
     name: Unit and database tests
+    needs: plan
+    if: needs.plan.outputs.unit != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -100,80 +135,45 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: corepack enable
-      - name: Locate the Yarn cache
-        id: yarn-cache
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ steps.yarn-cache.outputs.dir }}
-          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: yarn-${{ runner.os }}-
-      - run: yarn install --immutable
-      - run: yarn generate
-      # Fails when coverage drops below the thresholds in vitest.config.mts (E11-1).
+      - uses: ./.github/actions/setup
+      # Every test. Fails when coverage drops below the thresholds in vitest.config.mts (E11-1).
       - run: yarn test:coverage
+        if: needs.plan.outputs.unit == 'all'
       - name: Coverage summary
-        if: always()
+        if: always() && needs.plan.outputs.unit == 'all'
         run: node .github/scripts/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+      # Only the tests that the changed files reach, through their imports.
+      # Coverage is for the whole of hunt, so it's measured on full runs.
+      - name: The tests the change reaches
+        if: needs.plan.outputs.unit == 'related'
+        env:
+          UNIT_FILES: ${{ needs.plan.outputs.unit_files }}
+        # No globbing: the paths have "[id]" and "(app)" in them.
+        run: |
+          set -f
+          yarn vitest related --run $UNIT_FILES
 
   sqlite:
     name: Database tests on SQLite
+    needs: plan
+    # SQLite is the desktop app's database. Its run is for changes that could
+    # tell the two databases apart, and for full runs.
+    if: needs.plan.outputs.sqlite == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          # The commit before, to see what changed.
-          fetch-depth: 2
-      # SQLite is the desktop app's database. Its run is for changes that could
-      # tell the two databases apart; main always gets it.
-      - name: Did database code change?
-        id: changed
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          git fetch --depth=1 origin "$BASE"
-          if git diff --name-only "$BASE" HEAD | grep -Eq '^(prisma/|src/lib/database|src/test/|vitest\.config|package\.json|yarn\.lock)|\.db\.test\.ts$'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "No database code changed: skipped." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: steps.changed.outputs.run == 'true'
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: corepack enable
-        if: steps.changed.outputs.run == 'true'
-      - name: Locate the Yarn cache
-        if: steps.changed.outputs.run == 'true'
-        id: yarn-cache
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: steps.changed.outputs.run == 'true'
-        with:
-          path: ${{ steps.yarn-cache.outputs.dir }}
-          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: yarn-${{ runner.os }}-
-      - run: yarn install --immutable
-        if: steps.changed.outputs.run == 'true'
-      - run: yarn generate
-        if: steps.changed.outputs.run == 'true'
+      - uses: ./.github/actions/setup
       - run: yarn vitest run --project db
-        if: steps.changed.outputs.run == 'true'
         env:
           DATABASE_URL: file:${{ runner.temp }}/dossier.db
 
   build:
     name: Build for the browser tests
+    needs: plan
+    if: needs.plan.outputs.e2e != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -183,19 +183,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: corepack enable
-      - name: Locate the Yarn cache
-        id: yarn-cache
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ steps.yarn-cache.outputs.dir }}
-          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: yarn-${{ runner.os }}-
       # Next.js's own build cache: what didn't change isn't compiled again.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -204,8 +191,7 @@ jobs:
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
             next-${{ runner.os }}-
-      - run: yarn install --immutable
-      - run: yarn generate
+      - uses: ./.github/actions/setup
       - run: yarn build
       # tar keeps the links and permissions the standalone server needs.
       - run: tar -czf next-build.tgz .next/standalone .next/static
@@ -217,7 +203,8 @@ jobs:
 
   e2e:
     name: Browser tests (${{ matrix.shard }} of 3)
-    needs: build
+    needs: [plan, build]
+    if: needs.plan.outputs.e2e == 'all'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -241,41 +228,19 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dossier
+      # Writes down the screens each spec visits, for the check below.
+      E2E_RECORD_ROUTES: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: corepack enable
-      - name: Locate the Yarn cache
-        id: yarn-cache
-        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ steps.yarn-cache.outputs.dir }}
-          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: yarn-${{ runner.os }}-
-      # Headless Chromium, for the tests and for the app's PDFs: downloaded once per Playwright version.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-      - run: yarn install --immutable
-      - run: yarn generate
-      - run: yarn playwright install --only-shell chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-      # The system libraries Chromium needs aren't in the cache.
-      - run: yarn playwright install-deps chromium
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: next-build
-      - run: tar -xzf next-build.tgz
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/browser
       - run: yarn playwright test --shard=${{ matrix.shard }}/3
-
+      # e2e/routes.json decides which specs a later change runs. A spec that
+      # now visits a screen it doesn't list would be skipped when it shouldn't be.
+      - name: Is e2e/routes.json still true?
+        run: node scripts/affected.mjs routes-check test-results/routes*.ndjson
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
@@ -284,3 +249,65 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  e2e-some:
+    name: Browser tests the change reaches
+    needs: [plan, build]
+    if: needs.plan.outputs.e2e == 'some'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dossier
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dossier"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dossier
+      SPECS: ${{ needs.plan.outputs.specs }}
+      REST: ${{ needs.plan.outputs.rest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/browser
+      - name: The spec files the change reaches, whole
+        if: env.SPECS != ''
+        run: yarn playwright test $SPECS
+      # A net under the rest: the tests tagged @smoke in every other spec file.
+      - name: The smoke set of the other spec files
+        if: always() && env.REST != ''
+        run: yarn playwright test --grep @smoke --pass-with-no-tests $REST
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  # One result to look at, and for the release workflows to wait for: jobs
+  # that had nothing to do are skipped, which is fine; none may fail.
+  done:
+    name: All checks
+    needs: [plan, lint, test, sqlite, build, e2e, e2e-some]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Did any job fail?
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::A job failed or was stopped."
+          exit 1
+      - run: echo "Every job that ran passed."
