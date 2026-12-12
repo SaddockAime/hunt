@@ -15,7 +15,7 @@
     "package:windows": "yarn build && electron-builder --win --x64"
   },
   "devDependencies": {
-    "@types/node": "^24",
+    "@types/node": "^26",
     "electron": "45.6.1",
     "electron-builder": "^26",
     "typescript": "^5"
