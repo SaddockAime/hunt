@@ -405,6 +405,8 @@ export const updateSettings = action(
     fileNamePattern: z.string().max(200).optional(),
     includeRefs: z.boolean().optional(),
     documentsToWrite: z.enum(DOCUMENTS_TO_WRITE).optional(),
+    /** hunt: the cover letter template used without AI; null for the default. */
+    letterTemplate: z.string().max(10_000).nullable().optional(),
     /** hunt: the follow-up message used without AI; null for the default. */
     followUpTemplate: z.string().max(MAX_FOLLOW_UP_TEMPLATE).nullable().optional(),
     /** hunt: a sample of the user's own writing; null without one. */

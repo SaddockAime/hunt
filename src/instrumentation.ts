@@ -9,7 +9,8 @@ export async function register() {
     const { firstRunToken, passwordIsSet } = await import("@/lib/auth/password-store");
     const { isDesktopApp } = await import("@/lib/desktop");
     if (!isDesktopApp() && !passwordIsSet()) {
-      const base = process.env.DOSSIER_PUBLIC_URL ?? `http://localhost:${process.env.HUNT_PORT ?? "3000"}`;
+      // "||": the compose files pass an empty DOSSIER_PUBLIC_URL when it isn't set.
+      const base = process.env.DOSSIER_PUBLIC_URL?.trim().replace(/\/+$/, "") || `http://localhost:${process.env.HUNT_PORT || "3000"}`;
       console.info(`First run: choose your password at ${base}/first-run?token=${firstRunToken()}`);
     }
 

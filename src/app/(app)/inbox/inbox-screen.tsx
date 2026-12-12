@@ -67,8 +67,9 @@ export function InboxScreen({
               </Button>
             </>
           ) : (
-            <Link href="/settings?section=google" className={buttonClassName("primary", "md", "hover:text-on-primary")}>
-              {configured ? "Connect Gmail" : "Set up Google"}
+            // hunt: Gmail where this server has a Google client; otherwise a mailbox, which needs none.
+            <Link href={configured ? "/settings?section=google" : "/settings?section=mailbox"} className={buttonClassName("primary", "md", "hover:text-on-primary")}>
+              {configured ? "Connect Gmail" : "Connect a mailbox"}
             </Link>
           )
         }

@@ -30,4 +30,17 @@ describe("getStarted (hunt)", () => {
     expect(list.done).toBe(6);
     expect(list.items.filter((item) => !item.done).map((item) => item.id)).toEqual(["ai", "notifications"]);
   });
+
+  it("doesn't need the letter template once an AI provider writes the letters", () => {
+    const withAi = getStarted({ ...none, ai: true, profile: true, jobs: true, agent: true, backup: true });
+    expect(withAi.items.find((item) => item.id === "letter")).toMatchObject({ optional: true, done: false });
+    expect(withAi.finished).toBe(true);
+    expect(getStarted({ ...none, profile: true, jobs: true, agent: true, backup: true }).finished).toBe(false);
+  });
+
+  it("sends each step to a page that has it: the letter template to Documents, the export to Data and backups", () => {
+    const hrefs = Object.fromEntries(getStarted(none).items.map((item) => [item.id, item.href]));
+    expect(hrefs).toMatchObject({ letter: "/settings?section=documents", backup: "/settings?section=data" });
+    expect(getStarted(none).items.find((item) => item.id === "backup")!.title).toBe("Download an export");
+  });
 });

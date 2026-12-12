@@ -2,6 +2,7 @@ import { buildExport, exportFileName } from "@/lib/data-export";
 import { contentDisposition } from "@/lib/file-name";
 import { prisma } from "@/lib/prisma";
 import { route } from "@/lib/route";
+import { saveSettings } from "@/lib/settings-data";
 
 /**
  * Downloads everything as one JSON file (E10-4, SET-10), with the API key
@@ -10,6 +11,8 @@ import { route } from "@/lib/route";
 export const GET = route(async (request) => {
   const now = new Date();
   const data = await buildExport(prisma, { includeApiKey: request.nextUrl.searchParams.get("apiKey") === "1", now });
+  // hunt: ticks "Download an export" on the dashboard's Get started list. The download doesn't wait on it.
+  await saveSettings({ exportedAt: now.toISOString() }).catch(() => {});
   return new Response(JSON.stringify(data, null, 2), {
     headers: {
       "content-type": "application/json; charset=utf-8",

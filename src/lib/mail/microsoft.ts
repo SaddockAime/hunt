@@ -115,6 +115,13 @@ export function forgetMicrosoftToken(): void {
   globalForTokens.microsoftToken = undefined;
 }
 
+/** Graph no longer knows the place a check stopped at (HTTP 410): the look starts over. */
+class DeltaExpired extends MailError {
+  constructor() {
+    super("Microsoft asked hunt to start the inbox check over. Press Check now again.");
+  }
+}
+
 async function graph<T>(url: string, init: { method?: string; body?: string; headers?: Record<string, string>; token?: string } = {}): Promise<T> {
   const token = init.token ?? (await accessToken());
   let response: Response;
@@ -133,6 +140,7 @@ async function graph<T>(url: string, init: { method?: string; body?: string; hea
     forgetMicrosoftToken();
     throw new MailError("Microsoft no longer accepts hunt's access. Connect your Microsoft account again.");
   }
+  if (response.status === 410) throw new DeltaExpired();
   if (response.status === 403) throw new MailError("Microsoft refused that. Connect again and allow reading and sending mail.");
   if (response.status === 429) throw new MailError("Microsoft asked hunt to slow down. It tries again later.");
   if (!response.ok) throw new MailError("Microsoft had a problem with that. Try again in a moment.", `${new URL(response.url || GRAPH).pathname}: HTTP ${response.status}`);
@@ -185,8 +193,17 @@ export function graphToIncoming(message: GraphMessage, ownAddress: string): Inco
   };
 }
 
-/** New mail in the inbox since `cursor` (Graph's delta link), and the next one. */
+/** New mail in the inbox since `cursor` (Graph's delta link), and the next one. A cursor Graph has dropped starts a fresh look back. */
 export async function fetchMicrosoftMail(ownAddress: string, cursor: string | null): Promise<{ mails: IncomingMail[]; cursor: string }> {
+  try {
+    return await fetchSince(ownAddress, cursor);
+  } catch (error) {
+    if (!(error instanceof DeltaExpired) || !cursor) throw error;
+    return fetchSince(ownAddress, null);
+  }
+}
+
+async function fetchSince(ownAddress: string, cursor: string | null): Promise<{ mails: IncomingMail[]; cursor: string }> {
   const select = "$select=subject,internetMessageId,internetMessageHeaders,from,toRecipients,receivedDateTime,isDraft,body";
   const since = new Date(Date.now() - FIRST_LOOK_DAYS * 86_400_000).toISOString();
   let url = cursor ?? `/me/mailFolders/inbox/messages/delta?${select}&$filter=receivedDateTime+ge+${since}`;

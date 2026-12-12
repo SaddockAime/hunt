@@ -166,6 +166,8 @@ const settingsSchema = z.object({
   docLanguage: z.string().nullable().catch(null),
   /** hunt: the cover letter template for applications made without AI (letter-template.ts); null for the default. */
   letterTemplate: z.string().max(10_000).nullable().catch(null),
+  /** hunt: when everything was last downloaded as an export (ISO), for the Get started list; null until then. */
+  exportedAt: z.string().nullable().catch(null),
   /** hunt: the follow-up message for applications gone quiet, used without AI (follow-up-template.ts); null for the default. */
   followUpTemplate: z.string().max(MAX_FOLLOW_UP_TEMPLATE).nullable().catch(null),
   /** hunt: a sample of the user's own writing, which the AI matches in voice (writing/voice.ts); null without one. */

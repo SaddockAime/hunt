@@ -26,15 +26,16 @@ export default async function InboxPage() {
     loadMailAccount(),
   ]);
   const gmail = connection.status === "connected" && connection.canRead && settings.gmailRead ? connection : null;
-  // hunt: the mailbox in Settings → Mailbox counts too; the last check of either, and a problem with either.
-  const checks = [gmail?.lastSyncAt, mailbox?.lastSyncAt].filter((date): date is Date => Boolean(date));
+  // hunt: the mailbox in Settings → Mailbox counts too, while Read replies is on; the last check of either, and a problem with either.
+  const read = settings.gmailRead ? mailbox : null;
+  const checks = [gmail?.lastSyncAt, read?.lastSyncAt].filter((date): date is Date => Boolean(date));
   return (
     <InboxScreen
       inbox={inbox}
-      connected={gmail !== null || mailbox !== null}
+      connected={gmail !== null || read !== null}
       configured={connection.status !== "not-configured"}
       lastSync={checks.length > 0 ? new Date(Math.max(...checks.map((date) => date.getTime()))) : null}
-      problem={mailbox?.syncProblem ?? (connection.status === "connected" ? connection.syncProblem : null)}
+      problem={read?.syncProblem ?? gmail?.syncProblem ?? null}
       aiReady={aiReady}
       timeZone={timeZone}
       applications={applications}

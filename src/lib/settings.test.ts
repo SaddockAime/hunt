@@ -28,6 +28,7 @@ describe("document dates", () => {
 describe("stored settings", () => {
   it("reads an empty table as the prototype's defaults", () => {
     expect(settingsFromRows([])).toEqual({
+      exportedAt: null,
       setupGuide: null,
       openProfileId: null,
       provider: null,

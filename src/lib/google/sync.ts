@@ -114,10 +114,10 @@ const globalForSync = globalThis as unknown as { inboxTimer?: ReturnType<typeof 
 
 /** One scheduled check: interviews changed in Google Calendar, then new mail while reading is on, then the mailbox's. */
 async function scheduledCheck(): Promise<void> {
-  // hunt: the mailbox in Settings → Mailbox, with or without Google (mail/sync.ts). Its failure is kept on it.
-  if (await loadMailAccount()) await checkMailboxNow({ notify: true }).catch(() => {});
+  const [connection, settings, mailbox] = await Promise.all([googleConnection(), loadSettings(), loadMailAccount()]);
+  // hunt: the mailbox in Settings → Mailbox, with or without Google (mail/sync.ts), while Read replies is on. Its failure is kept on it.
+  if (mailbox && settings.gmailRead) await checkMailboxNow({ notify: true }).catch(() => {});
   if (globalForSync.inboxRunning) return;
-  const [connection, settings] = await Promise.all([googleConnection(), loadSettings()]);
   // Not while Google refuses the saved access: each check would only fail again (#136).
   if (connection.status !== "connected" || connection.signInProblem) return;
   globalForSync.inboxRunning = true;

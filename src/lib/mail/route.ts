@@ -6,7 +6,7 @@ import { googleConnection } from "@/lib/google/account";
 import { sendMail } from "@/lib/google/gmail";
 import { domainOf, type OutgoingMail } from "@/lib/google/mime";
 
-import { loadMailAccount, mailSecret, recordMailCheck } from "./account";
+import { loadMailAccount, mailSecret } from "./account";
 import { MailError } from "./errors";
 import { IMAP_ID, imapThread, isGmailThread, MAIL_THREAD, MICROSOFT_ID } from "./incoming";
 import { sendMicrosoft } from "./microsoft";
@@ -54,12 +54,8 @@ export async function deliver(route: SendingRoute, mail: OutgoingMail, { threadI
   const outgoing: OutgoingMail = { ...mail, messageId, references: mail.references ?? (root && root !== mail.inReplyTo ? root : undefined) };
   const account = await loadMailAccount();
   if (!account) throw new MailError("Connect your mailbox in Settings → Mailbox first.");
-  try {
-    if (route.kind === "microsoft") await sendMicrosoft(outgoing);
-    else await sendSmtp({ smtpHost: account.smtpHost, smtpPort: account.smtpPort, username: account.username, password: mailSecret(account) }, outgoing);
-  } catch (error) {
-    if (error instanceof MailError) await recordMailCheck({ problem: error.message }).catch(() => {});
-    throw error;
-  }
+  // A failure goes to whoever pressed Send, and isn't kept as the inbox check's problem.
+  if (route.kind === "microsoft") await sendMicrosoft(outgoing);
+  else await sendSmtp({ smtpHost: account.smtpHost, smtpPort: account.smtpPort, username: account.username, password: mailSecret(account) }, outgoing);
   return { id: `${route.kind === "microsoft" ? MICROSOFT_ID : IMAP_ID}${messageId}`, threadId: inThread ?? imapThread({ messageId }) };
 }

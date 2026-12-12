@@ -41,7 +41,14 @@ export function SendWithGmail({
   const [sending, startSending] = useTransition();
 
   if (sender.from === null) {
-    if (sender.reason === "not-configured") return null;
+    // hunt: without a Google client on this server, a mailbox (Settings → Mailbox) is the way to send.
+    if (sender.reason === "not-configured") {
+      return (
+        <a href="/settings?section=mailbox" className={buttonClassName("secondary", "md")}>
+          Connect a mailbox to send
+        </a>
+      );
+    }
     return (
       <a href={sender.reason === "no-permission" ? "/api/google/connect?scopes=send" : "/settings?section=google"} className={buttonClassName("secondary", "md")}>
         {sender.reason === "no-permission" ? "Allow sending with Gmail" : "Connect Gmail to send"}

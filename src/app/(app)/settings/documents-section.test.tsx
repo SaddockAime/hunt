@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { DEFAULT_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
+import { DEFAULT_LETTER_TEMPLATE } from "@/lib/letter-template";
 
 import { addDocumentLanguage, updateSettings } from "./actions";
 import { DocumentsSection, type DocumentSettings } from "./documents-section";
@@ -15,6 +16,7 @@ vi.mock("./actions", () => ({
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
 
 const initial: DocumentSettings = {
+  letterTemplate: null,
   followUpTemplate: null,
   writingVoice: null,
   documentsToWrite: "both",
@@ -33,6 +35,34 @@ beforeEach(() => {
   vi.mocked(updateSettings).mockClear();
   vi.mocked(addDocumentLanguage).mockClear();
   vi.mocked(toast).mockClear();
+});
+
+describe("the cover letter template (hunt)", () => {
+  it("is where Get started sends you: it starts from the default, names its blanks and saves the user's own", async () => {
+    const user = userEvent.setup();
+    open();
+    const box = screen.getByLabelText("Cover letter template");
+    expect(box).toHaveValue(DEFAULT_LETTER_TEMPLATE);
+    expect(box).toHaveAccessibleDescription(/without an AI provider.*\{company\}, \{role\}, \{name\}, \{summary\}, \{skills\}/);
+    expect(screen.queryByRole("button", { name: "Back to the default letter" })).not.toBeInTheDocument();
+
+    await user.clear(box);
+    await user.type(box, "Dear {{company}, I'd like the {{role} role.");
+    await user.tab();
+    expect(updateSettings).toHaveBeenLastCalledWith({ letterTemplate: "Dear {company}, I'd like the {role} role." });
+
+    // The default isn't kept as the user's own.
+    await user.click(screen.getByRole("button", { name: "Back to the default letter" }));
+    expect(box).toHaveValue(DEFAULT_LETTER_TEMPLATE);
+    await user.click(box);
+    await user.tab();
+    expect(updateSettings).toHaveBeenLastCalledWith({ letterTemplate: null });
+  });
+
+  it("shows the user's own template when there is one", () => {
+    render(<DocumentsSection initial={{ ...initial, letterTemplate: "Dear {company}," }} preview={preview} />);
+    expect(screen.getByLabelText("Cover letter template")).toHaveValue("Dear {company},");
+  });
 });
 
 describe("the follow-up message (hunt)", () => {

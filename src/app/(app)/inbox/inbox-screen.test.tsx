@@ -72,9 +72,11 @@ describe("InboxScreen (E15-3)", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
-  it("points to Settings until Gmail is connected", () => {
-    render(<InboxScreen inbox={{ waiting: [], unmatched: [], updates: [] }} connected={false} configured={false} lastSync={null} problem={null} aiReady applications={[]} />);
-    expect(screen.getByRole("link", { name: "Set up Google" })).toHaveAttribute("href", "/settings?section=google");
+  it("points to Settings until mail is connected: a mailbox, or Gmail where the server has a Google client", () => {
+    const { rerender } = render(<InboxScreen inbox={{ waiting: [], unmatched: [], updates: [] }} connected={false} configured={false} lastSync={null} problem={null} aiReady applications={[]} />);
+    expect(screen.getByRole("link", { name: "Connect a mailbox" })).toHaveAttribute("href", "/settings?section=mailbox");
+    rerender(<InboxScreen inbox={{ waiting: [], unmatched: [], updates: [] }} connected={false} configured lastSync={null} problem={null} aiReady applications={[]} />);
+    expect(screen.getByRole("link", { name: "Connect Gmail" })).toHaveAttribute("href", "/settings?section=google");
     expect(screen.getByText("Nothing here yet.")).toBeInTheDocument();
   });
 });

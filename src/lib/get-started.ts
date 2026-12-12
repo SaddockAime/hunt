@@ -14,7 +14,7 @@ export type GetStartedState = {
   /** A mailbox connected: Google, or another one. */
   mail: boolean;
   notifications: boolean;
-  /** A backup or an export exists. */
+  /** Everything was downloaded as an export, at least once. */
   backup: boolean;
 };
 
@@ -31,7 +31,7 @@ const ITEMS: readonly Omit<GetStartedItem, "done">[] = [
   {
     id: "letter",
     title: "Write your cover letter template",
-    why: "Applications made without AI start from it.",
+    why: "Applications made without AI start from it. It's under Documents, below the file names.",
     href: "/settings?section=documents",
     optional: false,
   },
@@ -51,8 +51,8 @@ const ITEMS: readonly Omit<GetStartedItem, "done">[] = [
   },
   {
     id: "backup",
-    title: "Make your first backup",
-    why: "Export everything and keep the file somewhere safe.",
+    title: "Download an export",
+    why: "Everything in one file. Keep it somewhere safe, away from this computer.",
     href: "/settings?section=data",
     optional: false,
   },
@@ -81,6 +81,7 @@ const ITEMS: readonly Omit<GetStartedItem, "done">[] = [
 
 /** The list with each item ticked or not, and whether it's worth showing: not once everything needed is done. */
 export function getStarted(state: GetStartedState): { items: GetStartedItem[]; done: number; finished: boolean } {
-  const items = ITEMS.map((item) => ({ ...item, done: state[item.id] }));
+  // With an AI provider, letters are written for each job: the template is only a fallback.
+  const items = ITEMS.map((item) => ({ ...item, optional: item.optional || (item.id === "letter" && state.ai), done: state[item.id] }));
   return { items, done: items.filter((item) => item.done).length, finished: items.every((item) => item.done || item.optional) };
 }

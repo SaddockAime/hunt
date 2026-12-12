@@ -44,6 +44,8 @@ export const INSTALL_SETTINGS: readonly string[] = [
   "setupGuide",
   // hunt: whether the dashboard's Get started list was hidden on this install.
   "getStartedHidden",
+  // hunt: when this install was last exported; an import isn't an export.
+  "exportedAt",
   // Today's note on the dashboard (E28-6): gone tomorrow anyway.
   "dailyNote",
   // The job agent's runs count against this server's job source key (E16).

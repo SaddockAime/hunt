@@ -22,6 +22,7 @@ vi.mock("@/lib/job-search/config", async (importOriginal) => ({
 }));
 vi.mock("@/lib/scoring/config", () => ({ loadScoringConfig: async () => ({ scorer: "AI" }) }));
 vi.mock("@/lib/settings-views", () => ({ googleView: async () => ({ status: "disconnected" }) }));
+vi.mock("@/lib/mail/account", () => ({ loadMailAccount: async () => null }));
 vi.mock("@/lib/profile-data", () => ({ loadProfileName: async () => "" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./actions", () => ({ saveSetupGuide: vi.fn() }));

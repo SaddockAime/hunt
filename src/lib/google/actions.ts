@@ -124,21 +124,43 @@ export const disconnectGoogleAccount = action(z.object({}), async (_, { toast })
   return null;
 });
 
-/** "Check now" in the inbox and Settings. hunt: Gmail's, and the mailbox's in Settings → Mailbox. */
+/**
+ * "Check now" in the inbox and Settings. hunt: Gmail's, and the mailbox's in
+ * Settings → Mailbox, each on its own: one failing doesn't stop the other,
+ * and the message says which one failed.
+ */
 export const checkInbox = action(z.object({}), async (_, { toast }) => {
-  const [connection, mailbox] = await Promise.all([googleConnection(), loadMailAccount()]);
-  const fromGoogle = connection.status === "connected" || !mailbox ? await google(checkInboxNow) : undefined;
-  const fromMailbox = mailbox ? await google(() => checkMailboxNow()) : undefined;
-  const checks = [fromGoogle, fromMailbox].filter((entry) => entry !== undefined);
-  const result = checks.includes(null)
-    ? null
-    : { fetched: (fromGoogle?.fetched ?? 0) + (fromMailbox?.fetched ?? 0), kept: (fromGoogle?.kept ?? 0) + (fromMailbox?.kept ?? 0), read: (fromGoogle?.read ?? 0) + (fromMailbox?.read ?? 0), unread: fromGoogle?.unread ?? 0 };
-  refreshEverything();
-  if (!result) toast("Already checking. It'll be done in a moment.");
-  else {
-    const news = result.kept === 0 ? "Nothing new about your applications." : `${result.kept} new ${result.kept === 1 ? "email" : "emails"} about your applications.`;
-    toast(result.unread ? `${news} ${result.unread} couldn't be read from Gmail; the next check tries again.` : news);
+  const [connection, mailbox, settings] = await Promise.all([googleConnection(), loadMailAccount(), loadSettings()]);
+  const readsGmail = connection.status === "connected" && connection.canRead && settings.gmailRead;
+  const readsMailbox = mailbox !== null && settings.gmailRead;
+  if (!readsGmail && !readsMailbox) {
+    throw new ActionError(
+      connection.status === "connected" || mailbox ? "Reading replies is off. Turn on Read replies in Settings first." : "Connect Gmail (Settings → Google) or your mailbox (Settings → Mailbox) first.",
+    );
   }
+  const [gmail, other] = await Promise.allSettled([readsGmail ? checkInboxNow() : undefined, readsMailbox ? checkMailboxNow() : undefined]);
+  refreshEverything();
+
+  const failures = [
+    { name: "Gmail", check: gmail },
+    { name: "Your mailbox", check: other },
+  ].flatMap(({ name, check }) => {
+    if (check.status === "fulfilled") return [];
+    // Anything but a mail failure is a bug: reported as one.
+    if (!(check.reason instanceof GoogleError)) throw check.reason;
+    return [`${name} couldn't be checked: ${check.reason.message}`];
+  });
+  const done = [gmail, other].flatMap((check) => (check.status === "fulfilled" && check.value !== undefined ? [check.value] : []));
+  // Nothing was checked at all: the failure is the answer.
+  if (done.length === 0) throw new ActionError(failures.join(" "));
+  if (done.every((entry) => entry === null)) {
+    toast("Already checking. It'll be done in a moment.");
+    return null;
+  }
+  const sum = (key: "fetched" | "kept" | "read") => done.reduce((total, entry) => total + (entry?.[key] ?? 0), 0);
+  const result = { fetched: sum("fetched"), kept: sum("kept"), read: sum("read"), unread: gmail.status === "fulfilled" ? (gmail.value?.unread ?? 0) : 0 };
+  const news = result.kept === 0 ? "Nothing new about your applications." : `${result.kept} new ${result.kept === 1 ? "email" : "emails"} about your applications.`;
+  toast([news, result.unread ? `${result.unread} couldn't be read from Gmail; the next check tries again.` : "", ...failures].filter(Boolean).join(" "));
   return result;
 });
 

@@ -236,7 +236,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
               sentBefore: application.emailThreadId !== null,
               emails,
               moveTo,
-              reading: (google.status === "connected" && google.canRead && settings.gmailRead) || mailbox !== null,
+              reading: settings.gmailRead && ((google.status === "connected" && google.canRead) || mailbox !== null),
             }
       }
       profile={profile}

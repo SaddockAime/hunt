@@ -78,10 +78,10 @@ describe("deliver", () => {
     expect(sendMail).toHaveBeenLastCalledWith(mail, { threadId: undefined });
   });
 
-  it("keeps a failure on the mailbox, for Settings", async () => {
+  it("gives a failure to whoever pressed Send, and doesn't keep it as the inbox check's problem", async () => {
     vi.mocked(loadMailAccount).mockResolvedValue(imapAccount as never);
     vi.mocked(sendSmtp).mockRejectedValue(new MailError("The SMTP server didn't answer on that port."));
     await expect(deliver({ kind: "imap", address: "jane@example.com" }, mail)).rejects.toThrow("didn't answer");
-    expect(recordMailCheck).toHaveBeenCalledWith({ problem: "The SMTP server didn't answer on that port." });
+    expect(recordMailCheck).not.toHaveBeenCalled();
   });
 });

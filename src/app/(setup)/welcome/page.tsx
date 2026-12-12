@@ -19,6 +19,7 @@ import { env } from "@/lib/env";
 import { redirectUri } from "@/lib/google/oauth";
 import { firstProfileId, loadProfileLevels } from "@/lib/profiles";
 import { loadSettings } from "@/lib/settings-data";
+import { loadMailAccount } from "@/lib/mail/account";
 import { googleClientView, googleView, requestOrigin } from "@/lib/settings-views";
 import { aiChoice, choiceOf } from "@/lib/setup/ai-choices";
 import { googleAddressProblem } from "@/lib/setup/google";
@@ -68,13 +69,14 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
   }
 
   if (step === "done") {
-    const [usable, view, jobs, scoring, connection, name] = await Promise.all([
+    const [usable, view, jobs, scoring, connection, name, mailbox] = await Promise.all([
       isAiUsable(),
       loadAiSettingsView(),
       loadJobSearchConfig(),
       loadScoringConfig(),
       googleView(),
       loadProfileName(),
+      loadMailAccount(),
     ]);
     const choice = choiceOf(view.provider, view.baseUrl);
     const rows = [
@@ -82,6 +84,8 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
       { label: "Job search", value: portalNames(enabledPortals(jobs)) || null, href: "/settings?section=jobs" },
       { label: "Scoring", value: SCORER_INFO[scoring.scorer].name, href: "/settings?section=scoring" },
       { label: "Gmail and Calendar", value: connection.status === "connected" ? connection.email : null, href: "/settings?section=google" },
+      // hunt: the other way to send and to find replies, without Google (Settings → Mailbox).
+      { label: "Mailbox", value: mailbox?.email ?? null, href: "/settings?section=mailbox" },
       { label: "Profile", value: name.trim() || null, href: "/profile" },
     ];
     return (
@@ -178,7 +182,7 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
         step="scoring"
         title="How to judge a posting"
         complete={view.scorer === "AI" || view.scorer === "BASIC" || view.keys[view.scorer] === "set" || view.keys[view.scorer] === "env"}
-        lead="Score in Find jobs and the job agent say how well a posting fits your profile, so you can see the good ones first. Without an AI, the basic match scores them for free. Tailored resumes and letters are written by your AI; without one, you make them from your base resume."
+        lead="Score in Positions and the job agent say how well a posting fits your profile, so you can see the good ones first. Without an AI, the basic match scores them for free. Tailored resumes and letters are written by your AI; without one, you make them from your base resume."
       >
         <ScoringStep initial={view} />
       </SetupFrame>

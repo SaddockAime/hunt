@@ -14,6 +14,7 @@ import { DocumentKind, type DateFormat, type PaperSize, type Tone } from "@/gene
 import { DOCUMENT_LANGUAGES } from "@/lib/document-language";
 import { cn } from "@/lib/cn";
 import { FILE_NAME_TOKENS, resolveFileName } from "@/lib/file-name";
+import { defaultLetterTemplate, isDefaultLetterTemplate, LETTER_BLANKS } from "@/lib/letter-template";
 import { defaultFollowUpTemplate, FOLLOW_UP_BLANKS, isDefaultFollowUpTemplate, MAX_FOLLOW_UP_TEMPLATE } from "@/lib/follow-up-template";
 import { DATE_FORMATS, DOCUMENTS_TO_WRITE, DOCUMENTS_TO_WRITE_LABELS, type DocumentsToWrite } from "@/lib/settings";
 import { PAPER_SIZES } from "@/lib/themes";
@@ -35,6 +36,7 @@ export type DocumentSettings = {
   includeRefs: boolean;
   documentsToWrite: DocumentsToWrite;
   /** hunt: the follow-up message used without AI; null for the default. */
+  letterTemplate: string | null;
   followUpTemplate: string | null;
   /** hunt: a sample of the user's own writing for the AI to match; null without one. */
   writingVoice: string | null;
@@ -229,8 +231,59 @@ export function DocumentsSection({
 
       <WritingVoice initial={initial.writingVoice} />
 
+      <LetterTemplate initial={initial.letterTemplate} language={settings.docLanguage} />
       <FollowUpTemplate initial={initial.followUpTemplate} language={settings.docLanguage} />
     </>
+  );
+}
+
+/**
+ * hunt: the cover letter that applications made without AI start from
+ * ("Without AI" on New application fills in its blanks). The same template
+ * as the one edited there. It saves as it's typed; the default comes back
+ * with a click.
+ */
+function LetterTemplate({ initial, language }: { initial: string | null; language: string | null }) {
+  const track = useTrackSave();
+  // The default in the documents' language, where hunt has one.
+  const fallback = defaultLetterTemplate(language);
+  const [text, setText] = useState(initial ?? fallback);
+  // The default isn't kept as the user's own, so a better default reaches them later.
+  const { flush } = useAutosave(text, (value) => track(updateSettings({ letterTemplate: value.trim() && !isDefaultLetterTemplate(value) ? value : null })));
+  const isDefault = text.trim() === fallback.trim();
+  return (
+    <Card padding="none" className="flex flex-col gap-2.5 px-7 py-[26px]">
+      <label htmlFor="letter-template" className="text-[15px] font-medium text-ink">
+        Cover letter template
+      </label>
+      <p id="letter-template-hint" className="text-meta text-muted">
+        Used when you make an application without an AI provider. hunt fills in the blanks for each job, and you edit the letter before it goes anywhere. Blanks:{" "}
+        {LETTER_BLANKS.map((blank, index) => (
+          <span key={blank}>
+            {index > 0 && ", "}
+            <code className="font-mono text-label text-ink">{`{${blank}}`}</code>
+          </span>
+        ))}
+        .
+      </p>
+      <textarea
+        id="letter-template"
+        aria-describedby="letter-template-hint"
+        rows={12}
+        maxLength={10_000}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={flush}
+        className={cn(controlClassName, "min-h-[260px] px-3 py-[9px] leading-[1.5]")}
+      />
+      {!isDefault && (
+        <div>
+          <Button variant="text" size="sm" onClick={() => setText(fallback)}>
+            Back to the default letter
+          </Button>
+        </div>
+      )}
+    </Card>
   );
 }
 
