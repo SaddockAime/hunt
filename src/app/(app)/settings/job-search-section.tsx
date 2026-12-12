@@ -154,7 +154,7 @@ export function JobSearchSection({
   return (
     <>
       <SettingsSectionIntro title="Job search">
-        Where Find jobs looks for postings. Switch on as many portals as you like: a search asks all of them, and each keeps its own key.
+        Where Positions looks for postings. Switch on as many portals as you like: a search asks all of them, and each keeps its own key.
       </SettingsSectionIntro>
       <div className="flex flex-col gap-3">
         {view.portals.map((portal) => (

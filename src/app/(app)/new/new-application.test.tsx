@@ -533,7 +533,7 @@ describe("keeping the draft (E7-7)", () => {
     render(<NewApplication {...props} fromPosting={{ id: "posting-1", text: "Ledgerly: Designer\n\nWe're hiring.", url: "https://jobs.example/1", complete: true }} />);
     expect(screen.getByLabelText("Job posting")).toHaveValue("Ledgerly: Designer\n\nWe're hiring.");
     expect(screen.getByLabelText(/^Link to the posting/)).toHaveValue("https://jobs.example/1");
-    expect(toast).toHaveBeenCalledWith("Here's the posting from Find jobs. Check it, then read it.");
+    expect(toast).toHaveBeenCalledWith("Here's the posting from Positions. Check it, then read it.");
     expect(router.replace).toHaveBeenCalledWith("/new");
     expect(startReadingPosting).not.toHaveBeenCalled();
   });

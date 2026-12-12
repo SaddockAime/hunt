@@ -92,7 +92,7 @@ export function AgentSection({
           <Link href="/settings?section=jobs" className="font-medium text-warning underline underline-offset-2">
             Settings → Job search
           </Link>{" "}
-          for it. Manual Find jobs searches are unaffected.
+          for it. Searches you run yourself in Positions are unaffected.
         </p>
       ) : !source ? (
         <SetupNote before="The agent searches the source you choose in " section="jobs" after=", which is off. Choose one first." />

@@ -80,7 +80,7 @@ test("multiple searches persist CRUD/order/toggles, enforce the cap across tabs,
     expect.objectContaining({ name: "<script>literal</script>", enabled: true }),
   ]);
   await expect(page.getByRole("switch", { name: "Remote", exact: true })).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("link", { name: "Preview Renamed design in Find jobs" })).toHaveAttribute("href", /Senior\+designer/);
+  await expect(page.getByRole("link", { name: "Preview Renamed design in Positions" })).toHaveAttribute("href", /Senior\+designer/);
 
   await mobile(page);
   await accessible(page);

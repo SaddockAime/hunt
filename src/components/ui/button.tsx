@@ -28,6 +28,13 @@ const variants: Record<ButtonVariant, string> = {
     "bg-danger-fill text-white hover:bg-danger-fill-hover disabled:bg-danger-disabled aria-disabled:bg-danger-disabled",
 };
 
+/**
+ * hunt: on a touch screen, a button is at least 44px tall, the size a finger
+ * needs (WCAG 2.5.5). Text buttons sit in running text, so they keep its line.
+ */
+const TOUCH = "[@media(pointer:coarse)]:min-h-11";
+const touch: Record<ButtonVariant, string> = { primary: TOUCH, secondary: TOUCH, "danger-outline": TOUCH, danger: TOUCH, text: "", "danger-text": "" };
+
 const sizes: Record<ButtonSize, string> = {
   lg: "min-h-10 px-4 py-2 text-field",
   md: "min-h-[34px] px-3 py-1.5 text-sm",
@@ -40,7 +47,7 @@ export function buttonClassName(
   size: ButtonSize = "md",
   className?: string,
 ): string {
-  return cn(base, variants[variant], sizes[size], className);
+  return cn(base, variants[variant], sizes[size], touch[variant], className);
 }
 
 export type ButtonProps = ComponentProps<"button"> & {

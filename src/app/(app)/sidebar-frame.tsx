@@ -132,7 +132,8 @@ export function SidebarFrame({
               "flex min-w-0 flex-1 items-center gap-2",
               // Collapsed, the logo and the expand button share one slot.
               collapsed &&
-                "flex-none group-hover/header:opacity-0 group-has-[button:focus-visible]/header:opacity-0 motion-safe:transition-opacity",
+                // hunt: a touch screen has no hover, so the expand button shows there all the time.
+                "flex-none group-hover/header:opacity-0 group-has-[button:focus-visible]/header:opacity-0 motion-safe:transition-opacity [@media(pointer:coarse)]:opacity-0",
             )}
           >
             {brand}
@@ -145,7 +146,7 @@ export function SidebarFrame({
             className={cn(
               "grid size-7 shrink-0 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink max-lg:hidden",
               collapsed &&
-                "absolute inset-0 m-auto size-8 bg-surface opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 motion-safe:transition-opacity",
+                "absolute inset-0 m-auto size-8 bg-surface opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 motion-safe:transition-opacity [@media(pointer:coarse)]:opacity-100",
             )}
           >
             <Icon size={16} aria-hidden="true" />

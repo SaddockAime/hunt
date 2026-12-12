@@ -50,7 +50,7 @@ export function PostingTab({
       <section
         aria-labelledby={`${factsHint}-title`}
         aria-describedby={factsHint}
-        className="flex w-full max-w-[640px] flex-col gap-4 rounded-panel border border-line-card bg-card px-[30px] py-7"
+        className="flex w-full max-w-[640px] flex-col gap-4 rounded-panel border border-line-card bg-card px-4 py-7 md:px-[30px]"
       >
         <div className="flex flex-col gap-1.5">
           <h2 id={`${factsHint}-title`} className="text-[15px] font-medium">
@@ -92,7 +92,7 @@ export function PostingTab({
         </span>
         <span>Pasted {posting.pasted}</span>
       </div>
-      <div className="flex w-full max-w-[640px] flex-col gap-[22px] rounded-panel border border-line-card bg-card px-[30px] py-7">
+      <div className="flex w-full max-w-[640px] flex-col gap-[22px] rounded-panel border border-line-card bg-card px-4 py-7 md:px-[30px]">
         <div className="flex flex-col gap-2.5">
           <h2 className="text-[15px] font-medium">Original posting</h2>
           {posting.text.trim() ? (

@@ -119,7 +119,7 @@ export function EmailTab({
           })}
         </Field>
         {fromGmail && (
-          <Field label="From" note="Gmail connected">
+          <Field label="From" note={gmail?.sender.from && gmail.sender.via && gmail.sender.via !== "gmail" ? "Mailbox connected" : "Gmail connected"}>
             {fromGmail}
           </Field>
         )}
@@ -168,7 +168,7 @@ export function EmailTab({
 /** A header line of the email, "To", "From" or "Subject", with where it comes from and its Copy button. */
 function Field({ label, note, onCopy, children }: { label: string; note?: string; onCopy?: () => void; children: ReactNode }) {
   return (
-    <div className="flex items-baseline gap-4 border-b border-line px-7 py-3.5">
+    <div className="flex items-baseline gap-4 border-b border-line px-4 py-3.5 md:px-7">
       <span className="w-14 shrink-0 text-meta text-muted">{label}</span>
       <div className="min-w-0 flex-1 text-field break-words">{children}</div>
       {note && <span className="shrink-0 text-[12px] text-muted">{note}</span>}

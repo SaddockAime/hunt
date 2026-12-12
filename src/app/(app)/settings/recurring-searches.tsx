@@ -84,7 +84,7 @@ export function RecurringSearches({ initial, suggestedQuery, sources, countries,
             onCheckedChange={(enabled) => toggle(search, enabled)}
           />
           <Link href={searchHref(search.query)} className="text-meta text-muted break-words underline underline-offset-2">
-            Preview {controlName(search, index)} in Find jobs
+            Preview {controlName(search, index)} in Positions
           </Link>
           <p className="text-meta text-muted break-words">
             {search.query.keywords}{search.query.place ? ` · ${search.query.place}` : ""} · {search.query.country.toUpperCase() || "Choose a country"}

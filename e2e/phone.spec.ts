@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Page } from "@playwright/test";
 
 import { APP_PORT, resetData } from "./support";
 
@@ -53,7 +53,66 @@ for (const screen of SCREENS) {
   });
 }
 
-test("the tab bar goes to the places used most, and the menu holds the rest", async ({ page }) => {
+// The rest of what's used on a phone: a fit check each (their accessibility is checked on a computer's screen, in accessibility.spec.ts).
+const MORE_SCREENS = [
+  "/new",
+  "/startups",
+  "/help",
+  "/settings?section=mailbox",
+  "/settings?section=signin",
+  "/settings?section=documents",
+  "/settings?section=notifications",
+  "/settings?section=google",
+  "/settings?section=data",
+];
+
+test("the other screens fit a phone's screen too", async ({ page }) => {
+  for (const screen of MORE_SCREENS) {
+    await page.goto(screen);
+    await expect(page.getByRole("navigation", { name: "Shortcuts" })).toBeVisible();
+    expect(await widerThanTheScreen(page), screen).toEqual([]);
+  }
+});
+
+test("an application's tabs each fit a phone's screen", async ({ page }) => {
+  await page.goto("/applications?view=table");
+  await page.getByRole("list", { name: "Applications" }).getByRole("listitem").filter({ hasText: "Ledgerly" }).getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/applications\/[^/?]+/);
+  const tabs = page.getByRole("tablist", { name: "Application" }).getByRole("tab");
+  await expect(tabs.first()).toBeVisible();
+  const count = await tabs.count();
+  expect(count).toBeGreaterThan(2);
+  for (let index = 0; index < count; index++) {
+    const tab = tabs.nth(index);
+    const name = (await tab.textContent()) ?? String(index);
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(await widerThanTheScreen(page), name).toEqual([]);
+  }
+});
+
+test("buttons are big enough for a finger", async ({ page }) => {
+  await page.goto("/inbox");
+  // Every real button on the page (not the links in running text): 44px tall or more.
+  const small = await page.evaluate(() =>
+    [...document.querySelectorAll("main button")]
+      .filter((button) => /\bbg-(primary|input|danger-fill)\b/.test(button.className))
+      .map((button) => ({ name: button.textContent?.trim() ?? "", height: Math.round(button.getBoundingClientRect().height) }))
+      .filter((button) => button.height > 0 && button.height < 44),
+  );
+  expect(small).toEqual([]);
+});
+
+test("the sign-in page fits a phone's screen", async ({ browser }) => {
+  const stranger = await browser.newContext({ ...devices["Pixel 7"], baseURL: `http://localhost:${APP_PORT}`, storageState: { cookies: [], origins: [] } });
+  const page = await stranger.newPage();
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  expect(await widerThanTheScreen(page)).toEqual([]);
+  await stranger.close();
+});
+
+test("the tab bar goes to the places used most, and the menu holds the rest", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/");
   const tabs = page.getByRole("navigation", { name: "Shortcuts" });
   await expect(tabs.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
@@ -85,7 +144,7 @@ test("the tab bar goes to the places used most, and the menu holds the rest", as
   await expect(main).toBeHidden();
 });
 
-test("applications show as cards that open the application", async ({ page }) => {
+test("applications show as cards that open the application", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/applications?view=table");
   const cards = page.getByRole("list", { name: "Applications" });
   await expect(cards.getByRole("listitem").first()).toBeVisible();

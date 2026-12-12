@@ -254,7 +254,7 @@ export function NewApplication({
       fromPosting.startup
         ? `Here's what Startups knows about ${fromPosting.startup.company}, without its addresses. Add the role you're after if it doesn't say, then read it.`
         : fromPosting.complete
-          ? "Here's the posting from Find jobs. Check it, then read it."
+          ? "Here's the posting from Positions. Check it, then read it."
           : "Only the start of this posting came through. Paste the rest from the posting's page, then read it.",
     );
     router.replace("/new");

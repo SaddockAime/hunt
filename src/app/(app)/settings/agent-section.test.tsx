@@ -196,7 +196,7 @@ describe("Settings → Job agent", () => {
 
   it("warns for Bundesagentur without disabling manual search and points to missing global providers", () => {
     const { unmount } = open({ source: "ARBEITSAGENTUR" });
-    expect(screen.getByRole("note")).toHaveTextContent("Manual Find jobs searches are unaffected.");
+    expect(screen.getByRole("note")).toHaveTextContent("Searches you run yourself in Positions are unaffected.");
     unmount(); open({ source: null });
     expect(screen.getByRole("link", { name: "Settings → Job search" })).toHaveAttribute("href", "/settings?section=jobs");
   });
