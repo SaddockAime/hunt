@@ -35,7 +35,7 @@ function e2eDatabaseUrl(): string {
   const explicit = process.env.E2E_DATABASE_URL;
   const base = process.env.DATABASE_URL;
   if (!explicit && !base) throw new Error("End-to-end tests need DATABASE_URL or E2E_DATABASE_URL.");
-  const url = new URL(explicit ?? base!);
+  const url = new URL(explicit || base!);
   if (!explicit) url.pathname = `${url.pathname}_e2e${suffix}`;
   if (!/_e2e(_\d+)?$/.test(url.pathname)) {
     throw new Error(`Refusing to run end-to-end tests against "${url.pathname.slice(1)}": its name must end in "_e2e".`);

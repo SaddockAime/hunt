@@ -66,7 +66,11 @@ jobs:
       - run: yarn generate
       - run: yarn lint
       - run: yarn typecheck
+      # Knip only reads playwright.config.ts, which refuses to load without a
+      # database address. Nothing connects to it, and no database runs here.
       - run: yarn knip
+        env:
+          DATABASE_URL: postgresql://unused:unused@localhost:5432/unused
       # Packages with a known serious vulnerability, among those hunt ships.
       - run: yarn npm audit --environment production --severity high
 
