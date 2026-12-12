@@ -27,6 +27,12 @@
         "start/*.{js,css}",
         "bar/*.{js,css}"
       ],
+      "ignoreDependencies": [
+        "electron-builder"
+      ],
+      "ignoreBinaries": [
+        "electron-builder"
+      ],
       "ignoreUnresolved": [
         "./server.js"
       ]
