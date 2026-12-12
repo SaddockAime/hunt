@@ -18,7 +18,7 @@
     "@types/node": "^24",
     "electron": "45.6.1",
     "electron-builder": "^26",
-    "typescript": "^5"
+    "typescript": "^7"
   },
   "dependenciesMeta": {
     "electron": {
