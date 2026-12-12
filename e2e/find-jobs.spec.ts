@@ -8,7 +8,7 @@ import { fakeJobSearches, resetData, sql } from "./support";
 // marked as applied for.
 test.beforeAll(resetData);
 
-test("searches, keeps postings, and starts an application from one", async ({ page }) => {
+test("searches, keeps postings, and starts an application from one", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/jobs");
   const form = page.getByRole("search", { name: "Search postings" });
   // The first search starts from the current role and the profile's city and country.

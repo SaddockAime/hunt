@@ -14,7 +14,7 @@ async function expected() {
   return row;
 }
 
-test("shows the funnel as the data has it", async ({ page }) => {
+test("shows the funnel as the data has it", { tag: "@smoke" }, async ({ page }) => {
   const { sent, heard, interview } = await expected();
   await page.goto("/");
   const funnel = page.getByRole("region", { name: "Your funnel" });

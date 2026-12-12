@@ -5,7 +5,7 @@ import { resetData, sql } from "./support";
 // Your data (E10): export, delete everything, then import the export again.
 test.beforeAll(resetData);
 
-test("exports, deletes everything and imports it all back", async ({ page }) => {
+test("exports, deletes everything and imports it all back", { tag: "@smoke" }, async ({ page }) => {
   const [before] = await sql<{ count: number }>(`SELECT count(*)::int AS count FROM "Application"`);
 
   await page.goto("/settings?section=data");

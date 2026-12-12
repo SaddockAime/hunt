@@ -6,7 +6,7 @@ import { resetData } from "./support";
 // a skill attached, all kept after a reload and shown on the base resume.
 test.beforeAll(resetData);
 
-test("fills in the profile, keeps it and shows it on the base resume", async ({ page }) => {
+test("fills in the profile, keeps it and shows it on the base resume", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/profile");
   await page.getByLabel("Full name").fill("John Doe");
   await page.getByLabel("City").fill("Utrecht");

@@ -446,33 +446,49 @@ The AppImage lands in `desktop/release/`.
 
 ## Tests and checks
 
-Tests use [Vitest](https://vitest.dev) and run inside the container like everything else:
+Tests use [Vitest](https://vitest.dev) and run inside the container like everything else. Which to run when:
+
+```bash
+scripts/check-fast.sh         # while working: types, lint on changed files, the tests they reach
+docker/bin/yarn check:full    # before a release: lint, types, knip, every test with coverage
+scripts/e2e.sh                # before a release: every browser test (see below)
+```
+
+And the single steps:
 
 ```bash
 docker/bin/yarn test          # run all tests once
 docker/bin/yarn test:watch    # re-run tests on change
-docker/bin/yarn test:coverage # run once with coverage (report in coverage/index.html)
+docker/bin/yarn test:coverage # run once with coverage (add --coverage.reporter=html for pages to browse)
 docker/bin/yarn lint
 docker/bin/yarn typecheck     # generates Next.js route types, then runs tsc
+docker/bin/yarn knip          # unused files, exports and dependencies
 ```
+
+Tests use half the processors, so a running development server keeps working; `HUNT_TEST_WORKERS=100%` (and CI) uses them all. Measured times are in [docs/dev/test-timings.md](docs/dev/test-timings.md).
 
 Put tests next to the code they cover. `*.test.ts` files run in Node (server code, pure logic);
 `*.test.tsx` files run in jsdom with [Testing Library](https://testing-library.com) and its `jest-dom` matchers (components and hooks).
-`*.db.test.ts` files run against a real Postgres database: `dossier_test` on the same server (or `TEST_DATABASE_URL`), which is created and migrated at the start of each run, and which each test empties with `resetDatabase()` from `src/test/db.ts`.
+`*.db.test.ts` files run against a real Postgres database: `dossier_test` on the same server (or `TEST_DATABASE_URL`), which is created and migrated at the start of each run. Each test worker then gets its own copy (`dossier_test_w1`, `dossier_test_w2`, …, made by `src/test/db-global-setup.ts`), so these files run side by side, and each test empties its worker's copy with `resetDatabase()` from `src/test/db.ts`.
 They refuse to run against a database whose name doesn't end in `_test`, so your development data is never touched.
-With an SQLite `DATABASE_URL`, they run against the file next to it with `_test` added to its name (`file:/app/data/dev_test.db`).
+With an SQLite `DATABASE_URL`, they run against copies of the file next to it with `_test` added to its name (`file:/app/data/dev_test.db`, copied to `dev_test_w1.db` and so on).
 
-GitHub Actions (`.github/workflows/ci.yml`) runs lint, type-check and tests with coverage, with a Postgres service for the database tests (then runs those again on SQLite), on every push to `main` and on every pull request, and shows the coverage in the job summary. A newer push to the same branch cancels the run it replaces. The coverage thresholds in `vitest.config.mts` ratchet: they sit a few points below the coverage when they were set, and CI fails if coverage drops below them. Raise them when you add tests.
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and on every pull request, except changes to documents only, in jobs side by side: lint, type-check, knip and a dependency audit; the tests with coverage on a Postgres service (the coverage is shown in the job summary); the database tests again on SQLite, on `main` and when database code changed; and one build handed to three jobs that share out the browser tests. A newer push to the same branch cancels the run it replaces, and every job has a time limit. Actions are pinned by commit, and Dependabot (`.github/dependabot.yml`) proposes their updates weekly. The coverage thresholds in `vitest.config.mts` ratchet: they sit a few points below the coverage when they were set, and CI fails if coverage drops below them. Raise them when you add tests.
 
 ### End-to-end tests
 
 [Playwright](https://playwright.dev) tests in `e2e/` click through the main flows in headless Chromium: signing in, the profile, the theme builder and PDFs, finding a job and applying from it, a new application, refining and undoing, the application email, the board and table, the dashboard, and export, delete and import. `e2e/accessibility.spec.ts` runs [axe](https://github.com/dequelabs/axe-core) on every screen and its open menus and dialogs (no serious or critical WCAG 2.2 AA violations allowed) and checks where keyboard focus goes. They run against a production build, on the standalone server the image uses, so build first:
 
 ```bash
-docker/bin/yarn build && docker/bin/yarn test:e2e
+scripts/e2e.sh                       # everything, in three runs side by side
+scripts/e2e.sh --shards 1            # everything, one test at a time
+scripts/e2e.sh --smoke               # the tests tagged @smoke, about a minute
+scripts/e2e.sh e2e/phone.spec.ts     # just these specs
 ```
 
-The run starts its own server on port 3100 with a separate `dossier_e2e` database (created and migrated on the way, reset to the demo data before the specs that change data), a fake OpenAI-compatible server on port 3999 (`e2e/fake-ai.mts`) that answers each AI task with plausible output, fake job sources on port 3998 (`e2e/fake-jobs.mts`), which the app reaches through `DOSSIER_JOBS_TEST_BASE_URL`, a variable for the tests only, and a fake Google on port 3997 (`e2e/fake-google.mts`) for sign-in, Gmail and Calendar (`DOSSIER_GOOGLE_TEST_BASE_URL`), which only comes into play once a spec enters an OAuth client in Settings → Google. The daily update check asks the same fake instead of GitHub (`DOSSIER_UPDATES_TEST_BASE_URL`), which says no release is out, so a spec can store the latest release itself, and so does Jev (`DOSSIER_TYPESAFE_TEST_BASE_URL`), with answers made from the questions. The same fake answers for the project's backend (`DOSSIER_API_URL`), with no notices until a spec says otherwise. Your development server and data are never touched: the tests refuse any database whose name doesn't end in `_e2e`. CI runs them in a job of their own and keeps the report of a failed run as an artifact.
+`scripts/e2e.sh` builds only when the sources changed since its last build (it keeps the build in the `hunt-e2e-next` volume, with a hash of the sources beside it), and skips the build's type-check, which `yarn typecheck` already does. By hand, it's `docker/bin/yarn build && docker/bin/yarn test:e2e` in one container. Each of the side-by-side runs has its own server, fakes, database (`dossier_e2e_1`, …) and data folder, 10 ports apart (`E2E_SHARD` in `e2e/support.ts`); inside a run, the tests still go one at a time, in order. `resetData()` puts the demo data back from a copy kept in the database's `e2e_snapshot` schema, made once when the run starts.
+
+The run starts its own server on port 3100 with a separate `dossier_e2e` database (created and migrated on the way, put back to the demo data before the specs that change data), a fake OpenAI-compatible server on port 3999 (`e2e/fake-ai.mts`) that answers each AI task with plausible output, fake job sources on port 3998 (`e2e/fake-jobs.mts`), which the app reaches through `DOSSIER_JOBS_TEST_BASE_URL`, a variable for the tests only, and a fake Google on port 3997 (`e2e/fake-google.mts`) for sign-in, Gmail and Calendar (`DOSSIER_GOOGLE_TEST_BASE_URL`), which only comes into play once a spec enters an OAuth client in Settings → Google. The daily update check asks the same fake instead of GitHub (`DOSSIER_UPDATES_TEST_BASE_URL`), which says no release is out, so a spec can store the latest release itself, and so does Jev (`DOSSIER_TYPESAFE_TEST_BASE_URL`), with answers made from the questions. The same fake answers for the project's backend (`DOSSIER_API_URL`), with no notices until a spec says otherwise. Your development server and data are never touched: the tests refuse any database whose name doesn't end in `_e2e`. CI builds once, runs them in three jobs and keeps the report of a failed run as an artifact.
 
 ## The production image
 

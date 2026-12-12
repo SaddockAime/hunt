@@ -25,7 +25,7 @@ const freshInstall = async () => {
   await sql(`DELETE FROM "Setting" WHERE key IN ('setupGuide', 'usagePingChoice', 'usagePingChoiceAt', 'usagePingChoiceText')`);
 };
 
-test("opens by itself on a fresh install and walks through every step", async ({ page }) => {
+test("opens by itself on a fresh install and walks through every step", { tag: "@smoke" }, async ({ page }) => {
   await freshInstall();
   await page.goto("/");
   await expect(page).toHaveURL("/welcome");

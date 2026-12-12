@@ -7,7 +7,7 @@ import { fillPosting, resetData } from "./support";
 // versions, in one feed across the documents; going back to one makes a new one.
 test.beforeAll(resetData);
 
-test("restores the first draft after a change from the chat", async ({ page }) => {
+test("restores the first draft after a change from the chat", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/new?fresh=1");
   await fillPosting(page, "Ledgerly: Senior Product Designer, Payments\n- Strong prototyping skills in Figma\n- 5+ years of product design");
   await page.getByRole("button", { name: "Read the posting" }).click();

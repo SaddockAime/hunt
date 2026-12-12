@@ -15,7 +15,7 @@ What we're looking for
 - Experience with Kubernetes
 - Dutch is a plus`;
 
-test("reads a posting, shows the match and writes tailored documents", async ({ page }) => {
+test("reads a posting, shows the match and writes tailored documents", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/new?fresh=1");
   await fillPosting(page, POSTING);
   await page.getByRole("button", { name: "Read the posting" }).click();

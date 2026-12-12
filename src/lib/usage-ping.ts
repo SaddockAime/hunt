@@ -58,7 +58,7 @@ export function usagePingChoice(
  * never sent and never asked about. A fork with its own receiver can set this
  * to true (and USAGE_PING_HOST to its host).
  */
-export const USAGE_PING_AVAILABLE: boolean = false;
+const USAGE_PING_AVAILABLE: boolean = false;
 
 /** Whether there's a ping: USAGE_PING_AVAILABLE, or a test's own receiver (DOSSIER_USAGE_PING_TEST_URL, or set by a unit test). */
 export function usagePingAvailable(): boolean {

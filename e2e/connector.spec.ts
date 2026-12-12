@@ -36,7 +36,7 @@ async function rpc(response: APIResponse): Promise<{ result: { tools?: { name: s
   return JSON.parse(body.trimStart().startsWith("{") ? body : body.split("\n").find((line) => line.startsWith("data: "))!.slice(6));
 }
 
-test("connects Claude through Settings and the consent page, serves its tools, and signs it out", async ({ page, baseURL, playwright }) => {
+test("connects Claude through Settings and the consent page, serves its tools, and signs it out", { tag: "@smoke" }, async ({ page, baseURL, playwright }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const claude = await playwright.request.newContext({ baseURL });
   const address = `${baseURL}/api/mcp`;

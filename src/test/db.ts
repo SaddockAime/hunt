@@ -2,12 +2,12 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { createPrismaClient, isSqliteUrl } from "@/lib/database";
 
 /**
- * The database for `*.db.test.ts` files: TEST_DATABASE_URL, or DATABASE_URL
- * with "_test" added to the database name (or the SQLite file's, before its
- * extension). Refuses any database whose name doesn't end in "_test", so
- * tests can never wipe development data.
+ * The database the migrations are applied to, once a run: TEST_DATABASE_URL,
+ * or DATABASE_URL with "_test" added to the database name (or the SQLite
+ * file's, before its extension). Refuses any database whose name doesn't end
+ * in "_test", so tests can never wipe development data.
  */
-export function testDatabaseUrl(): string {
+export function templateDatabaseUrl(): string {
   const explicit = process.env.TEST_DATABASE_URL;
   const base = process.env.DATABASE_URL;
   if (!explicit && !base) {
@@ -24,6 +24,25 @@ export function testDatabaseUrl(): string {
     throw new Error(`Refusing to run database tests against "${url.pathname.slice(1)}": its name must end in "_test".`);
   }
   return url.toString();
+}
+
+/**
+ * hunt: a test worker's own copy of that database, "…_test_w3", so the
+ * `*.db.test.ts` files run side by side without seeing each other's rows.
+ * db-global-setup.ts makes the copies before the tests start.
+ */
+export function workerDatabaseUrl(worker: number | string): string {
+  const template = templateDatabaseUrl();
+  if (isSqliteUrl(template)) return template.replace(/(\.\w+)?$/, `_w${worker}$1`);
+  const url = new URL(template);
+  url.pathname = `${url.pathname}_w${worker}`;
+  return url.toString();
+}
+
+/** The database this process tests against: its worker's copy, or the template's outside a worker. */
+export function testDatabaseUrl(): string {
+  const worker = process.env.VITEST_POOL_ID;
+  return worker ? workerDatabaseUrl(worker) : templateDatabaseUrl();
 }
 
 /** Whether the tests run against SQLite rather than PostgreSQL. */
@@ -61,10 +80,14 @@ async function emptyTables(db: PrismaClient): Promise<void> {
     await db.$executeRawUnsafe("PRAGMA foreign_keys = ON");
     return;
   }
-  const tables = await db.$queryRaw<{ tablename: string }[]>`
+  // The tables don't change during a run: asked for once a file, not before every test.
+  truncate ??= db.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables
-    WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  if (tables.length === 0) return;
-  const names = tables.map(({ tablename }) => `"${tablename}"`).join(", ");
-  await db.$executeRawUnsafe(`TRUNCATE TABLE ${names} RESTART IDENTITY CASCADE`);
+    WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`.then((tables) =>
+    tables.length === 0 ? null : `TRUNCATE TABLE ${tables.map(({ tablename }) => `"${tablename}"`).join(", ")} RESTART IDENTITY CASCADE`,
+  );
+  const statement = await truncate;
+  if (statement) await db.$executeRawUnsafe(statement);
 }
+
+let truncate: Promise<string | null> | undefined;

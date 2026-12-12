@@ -13,7 +13,7 @@ test.afterAll(async () => {
   await sql(`DELETE FROM "NotificationChannel"`);
 });
 
-test("adds a webhook, sends a signed test, and switches events in the grid", async ({ page, context }) => {
+test("adds a webhook, sends a signed test, and switches events in the grid", { tag: "@smoke" }, async ({ page, context }) => {
   await page.goto("/settings?section=notifications");
   await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
   await expect(page.getByText("No channels yet. Add one to start getting messages.")).toBeVisible();

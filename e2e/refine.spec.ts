@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { resetData, sql } from "./support";
+import { pressInToolbar, resetData, sql } from "./support";
 
 // Refining a tailored document (E8): a chat change and its Undo, a declined
 // request, and regenerating one unit from its toolbar.
@@ -11,7 +11,7 @@ test.beforeAll(async () => {
   url = `/applications/${ledgerly.id}`;
 });
 
-test("changes the summary from the chat, and puts it back with Undo", async ({ page }) => {
+test("changes the summary from the chat, and puts it back with Undo", { tag: "@smoke" }, async ({ page }) => {
   await page.goto(url);
   const log = page.getByRole("log", { name: "Conversation" });
   const summary = page.locator('[data-unit="summary"]');
@@ -38,16 +38,14 @@ test("declines a change the profile can't back up", async ({ page }) => {
 test("regenerates one part from its toolbar", async ({ page }) => {
   await page.goto(url);
   const summary = page.locator('[data-unit="summary"]');
-  await summary.hover();
-  await summary.getByRole("button", { name: "Regenerate" }).click();
+  await pressInToolbar(summary, "Regenerate");
   await expect(summary).toContainText("In short:");
 });
 
 test("opens the editor at the app's size without zoom, which crashes the tab in Chrome on macOS", async ({ page }) => {
   await page.goto(url);
   const summary = page.locator('[data-unit="summary"]');
-  await summary.hover();
-  await summary.getByRole("button", { name: "Edit" }).click();
+  await pressInToolbar(summary, "Edit");
   const editor = page.getByRole("textbox", { name: "Edit Summary" });
   await expect(editor).toBeFocused();
   const { zoomed, fontSize } = await editor.evaluate((box: HTMLElement) => {
@@ -65,15 +63,13 @@ test("edits the letter's greeting and date, which a letter from before showed wi
   await page.goto(`${url}?tab=letter`);
   const greeting = page.locator('[data-unit="greeting"]');
   await expect(greeting).toContainText("Dear Ledgerly team,");
-  await greeting.hover();
-  await greeting.getByRole("button", { name: "Edit" }).click();
+  await pressInToolbar(greeting, "Edit");
   await page.getByRole("textbox", { name: "Edit Greeting" }).fill("Beste Ledgerly-team,");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(greeting).toContainText("Beste Ledgerly-team,");
 
   const date = page.locator('[data-unit="date"]');
-  await date.hover();
-  await date.getByRole("button", { name: "Edit" }).click();
+  await pressInToolbar(date, "Edit");
   await page.getByRole("textbox", { name: "Edit Date" }).fill("Rotterdam, 3 oktober 2026");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(date).toContainText("Rotterdam, 3 oktober 2026");

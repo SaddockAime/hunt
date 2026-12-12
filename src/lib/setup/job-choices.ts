@@ -72,7 +72,7 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
 export const guideFor = (portal: Pick<PortalView, "id" | "description" | "tag">): PortalGuide => PORTAL_GUIDES[portal.id] ?? { about: portal.description, cost: portal.tag, steps: [] };
 
 /** Whether a portal needs a key of the user's own. */
-export const needsKey = (portal: Pick<PortalView, "fields">) => portal.fields.some((field) => field.type === "secret");
+const needsKey = (portal: Pick<PortalView, "fields">) => portal.fields.some((field) => field.type === "secret");
 
 /**
  * hunt: the text fields a portal still needs filled in before it can

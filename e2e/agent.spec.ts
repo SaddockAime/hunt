@@ -14,7 +14,7 @@ test.afterAll(async () => {
   await sql(`DELETE FROM "AgentSearch"`);
 });
 
-test("finds, scores, drafts and dismisses, and never brings a posting back", async ({ page }) => {
+test("finds, scores, drafts and dismisses, and never brings a posting back", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/settings?section=agent");
   await page.getByRole("button", { name: "Add search" }).click();
   await page.getByLabel("Search name").fill("Design roles");

@@ -349,7 +349,7 @@ export type ManualApplicationInput = {
 };
 
 /** What the opening chat message says about a letter and resume made without AI. */
-export const MANUAL_APPLICATION_NOTE =
+const MANUAL_APPLICATION_NOTE =
   "Made without AI: your base resume, and your cover letter template filled in for this job. Read them through and change anything here before you send them.";
 
 /**

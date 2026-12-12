@@ -8,7 +8,7 @@ test.afterAll(async () => {
   await sql(`DELETE FROM "Setting" WHERE key = 'getStartedHidden'`);
 });
 
-test("the dashboard's Get started list links to each step and hides for good", async ({ page }) => {
+test("the dashboard's Get started list links to each step and hides for good", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/");
   const list = page.getByRole("region", { name: "Get started" });
   await expect(list).toContainText(/\d of 8 done\./);

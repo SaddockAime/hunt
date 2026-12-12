@@ -14,6 +14,9 @@
       ],
       "ignoreDependencies": [
         "@prisma/client"
+      ],
+      "ignoreBinaries": [
+        "prepare-server"
       ]
     },
     "desktop": {
@@ -24,24 +27,8 @@
         "start/*.{js,css}",
         "bar/*.{js,css}"
       ],
-      "ignoreDependencies": [
-        "electron-builder"
-      ],
-      "ignoreBinaries": [
-        "electron-builder"
-      ],
       "ignoreUnresolved": [
         "./server.js"
-      ]
-    },
-    "desktop/dev": {
-      "entry": [
-        "e2e/**/*.spec.ts",
-        "test/**/*.ts"
-      ],
-      "ignoreBinaries": [
-        "openssl",
-        "xdotool"
       ]
     }
   }

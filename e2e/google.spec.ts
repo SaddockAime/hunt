@@ -35,7 +35,7 @@ async function expectAccessible(page: Page) {
 
 const status = async () => (await sql<{ status: string }>(`SELECT status FROM "Application" WHERE id = $1`, [ledgerly]))[0].status;
 
-test("connects Google, sends an application through Gmail, and answers the reply", async ({ page }) => {
+test("connects Google, sends an application through Gmail, and answers the reply", { tag: "@smoke" }, async ({ page }) => {
   // Colours change at once when the scheme does, for axe to see them settled.
   await page.emulateMedia({ reducedMotion: "reduce" });
   // Not set up yet: Settings → Google takes the OAuth client, then connects.

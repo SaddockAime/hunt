@@ -19,7 +19,7 @@ How to apply
 Shortlisted candidates must pay a registration fee of 20 EUR before the interview.
 Send a copy of your passport and your bank details on WhatsApp.`;
 
-test("calls a posting that asks for money a likely scam, and asks before it's marked as sent", async ({ page }) => {
+test("calls a posting that asks for money a likely scam, and asks before it's marked as sent", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/new?fresh=1");
   await fillPosting(page, SCAM);
   await page.getByRole("button", { name: "Read the posting" }).click();

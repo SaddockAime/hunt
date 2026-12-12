@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { lastPrompt, resetData, sql } from "./support";
+import { lastPrompt, pressInToolbar, resetData, sql } from "./support";
 
 // Facts for the AI (PRO-14, APP-15): the profile's own, an application's on
 // its Job posting tab, and both in the prompt when a part is rewritten.
@@ -50,8 +50,7 @@ test("adds a fact for one application on its Job posting tab, and the AI gets bo
 
   await page.getByRole("tab", { name: "Resume" }).click();
   const summary = page.locator('[data-unit="summary"]');
-  await summary.hover();
-  await summary.getByRole("button", { name: "Regenerate" }).click();
+  await pressInToolbar(summary, "Regenerate");
   await expect(summary).toContainText("In short:");
   const prompt = await lastPrompt();
   expect(prompt).toContain('"factsAboutMe": [');

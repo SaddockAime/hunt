@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { contrastRatio } from "../src/lib/themes";
 
-import { drawnColor, fillPosting, openJumpTo, resetData, sql } from "./support";
+import { drawnColor, fillPosting, openJumpTo, pressInToolbar, resetData, sql } from "./support";
 
 // Accessibility (E11-3, PRD §11: WCAG 2.2 AA). axe finds no serious or
 // critical violations on any main screen or in its open states, and focus
@@ -162,8 +162,7 @@ test("axe: an application, on every tab and with a part being edited", async ({ 
   await expectAccessible(page);
   await page.keyboard.press("Escape");
   const summary = page.locator('[data-unit="summary"]');
-  await summary.hover();
-  await summary.getByRole("button", { name: "Edit" }).click();
+  await pressInToolbar(summary, "Edit");
   await expectAccessible(page);
 });
 

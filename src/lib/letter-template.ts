@@ -8,7 +8,7 @@ import { plainText, skillSpellings } from "@/lib/scoring/basic";
 import { stylePack } from "@/lib/writing/packs";
 
 export const LETTER_BLANKS = ["company", "role", "name", "summary", "skills"] as const;
-export type LetterBlank = (typeof LETTER_BLANKS)[number];
+type LetterBlank = (typeof LETTER_BLANKS)[number];
 
 // hunt: plain and direct, without the stock opening a reader skips.
 export const DEFAULT_LETTER_TEMPLATE = `I'm applying for the {role} role at {company}.

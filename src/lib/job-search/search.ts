@@ -459,7 +459,7 @@ export function defaultSearch({ role, city, country }: { role: string; city: str
 
 /** "Today", "Yesterday", "3 days ago", "2 weeks ago", or the date for older postings; "" without a date. */
 /** hunt: postings older than this may well be closed; they get a hint, and the agent scores them last. */
-export const STALE_DAYS = 120;
+const STALE_DAYS = 120;
 
 /** Whether a posting was posted more than STALE_DAYS ago; false when it doesn't say, or says it in a way no date reads. */
 export function isStale(postedAt: string | null, now: Date): boolean {

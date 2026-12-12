@@ -22,7 +22,7 @@ async function expectAccessible(page: Page) {
 /** "Tuesday 20 October", as the calendar labels a day. */
 const dayLabel = (day: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).format(new Date(`${day}T00:00:00Z`));
 
-test("shows interviews and Google's events, and keeps interviews in step both ways", async ({ page }) => {
+test("shows interviews and Google's events, and keeps interviews in step both ways", { tag: "@smoke" }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const [northstar] = await sql<{ id: string; nextInterviewAt: Date }>(`SELECT id, "nextInterviewAt" FROM "Application" WHERE company = 'Northstar Health'`);
   const interview = () => sql<{ nextInterviewAt: Date | null; interviewEventId: string | null }>(`SELECT "nextInterviewAt", "interviewEventId" FROM "Application" WHERE id = $1`, [northstar.id]).then(([row]) => row);

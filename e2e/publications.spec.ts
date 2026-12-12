@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { resetData, sql } from "./support";
+import { pressInToolbar, resetData, sql } from "./support";
 
 // Publications (#218): written in your own style with bold and italics, on the
 // base resume with a link that opens, kept off resumes by a switch, and left
@@ -72,7 +72,7 @@ test("leaves a publication out of a tailored resume, and puts it back", async ({
   await publication.hover();
   // Written by the candidate: no Regenerate or Ask AI.
   await expect(publication.getByRole("button")).toHaveText(["Edit", "Leave out"]);
-  await publication.getByRole("button", { name: "Leave out" }).click();
+  await pressInToolbar(publication, "Leave out");
   await expect(publication).toHaveCount(0);
   const notice = page.getByRole("note");
   await expect(notice).toContainText("Left out of this resume:");

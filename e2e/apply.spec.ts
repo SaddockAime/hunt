@@ -12,7 +12,7 @@ test.beforeAll(resetData);
 const application = async (company: string) => (await sql<{ id: string; status: string; sentVia: string | null }>(`SELECT id, status, "sentVia" FROM "Application" WHERE company = $1`, [company]))[0];
 const record = async (id: string) => (await sql<{ kind: string }>(`SELECT kind FROM "ApplicationEvent" WHERE "applicationId" = $1 ORDER BY kind`, [id])).map((row) => row.kind);
 
-test("goes through the drafts ready to send, and records “I applied” as the user's own send", async ({ page }) => {
+test("goes through the drafts ready to send, and records “I applied” as the user's own send", { tag: "@smoke" }, async ({ page }) => {
   const ledgerly = await application("Ledgerly");
   await page.goto("/");
   // The sidebar says how many wait: Ledgerly has its documents, Brightline Transit has none yet.

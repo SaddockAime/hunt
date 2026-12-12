@@ -9,7 +9,7 @@ test.afterEach(async () => {
   await sql(`DELETE FROM "LoginThrottle"`);
 });
 
-test("has no image optimizer for anyone to reach, signed in or not", async ({ request }) => {
+test("has no image optimizer for anyone to reach, signed in or not", { tag: "@smoke" }, async ({ request }) => {
   const response = await request.get("/_next/image?url=%2Fapple-icon.png&w=64&q=75");
   expect(response.status()).toBe(404);
 });

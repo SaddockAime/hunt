@@ -6,7 +6,7 @@ import { openJumpTo, resetData, sql } from "./support";
 // name, ⌘K from anywhere, and the application screen's own rail.
 test.beforeAll(resetData);
 
-test("the sidebar's statuses open the list of that status, with their counts (E27-4)", async ({ page }) => {
+test("the sidebar's statuses open the list of that status, with their counts (E27-4)", { tag: "@smoke" }, async ({ page }) => {
   const [{ sent }] = await sql<{ sent: number }>(`SELECT count(*)::int AS sent FROM "Application" WHERE status = 'SENT' AND "archivedAt" IS NULL AND "awaitingReview" = false`);
   await page.goto("/");
   const statuses = page.getByRole("list", { name: "Applications by status" });

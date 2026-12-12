@@ -15,7 +15,7 @@ async function expectAccessible(page: Page) {
   expect(violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical").map((violation) => violation.id)).toEqual([]);
 }
 
-test("finds hiring startups with the addresses they publish, and leaves alone what it should", async ({ page }) => {
+test("finds hiring startups with the addresses they publish, and leaves alone what it should", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/startups");
   await expect(page.getByRole("note")).toContainText("Press Refresh to look for startups.");
   await page.getByRole("button", { name: "Refresh" }).click();

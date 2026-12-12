@@ -14,7 +14,7 @@ const application = async (company: string) =>
 /** A day that many days from today, as "2026-10-15" (UTC, as closing days are kept). */
 const dayFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
-test("writes the usual answers once, copies them where you apply, and drafts a form's other answers from them", async ({ page, context }) => {
+test("writes the usual answers once, copies them where you apply, and drafts a form's other answers from them", { tag: "@smoke" }, async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/profile?section=answers");
   await expect(page.getByText(/Don't keep ID, passport or bank numbers here/)).toBeVisible();

@@ -7,7 +7,7 @@ import { FIRST_PROFILE, resetData, setProfileSetting, sql } from "./support";
 // The theme builder (E5) and the PDF download (E5-5).
 test.beforeAll(resetData);
 
-test("builds a theme, makes it the base theme and downloads the resume as a PDF", async ({ page }) => {
+test("builds a theme, makes it the base theme and downloads the resume as a PDF", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/resume");
   // A click before the page is live does nothing, so it's clicked until the builder opens.
   const accent = page.getByRole("radiogroup", { name: "Accent" });

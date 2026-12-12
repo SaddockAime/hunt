@@ -1,17 +1,23 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { APP_PORT, appEnv, FAKE_AI_PORT, FAKE_GOOGLE_PORT, FAKE_JOBS_PORT, STORAGE_STATE } from "./e2e/support";
+import { APP_PORT, appEnv, FAKE_AI_PORT, FAKE_GOOGLE_PORT, FAKE_JOBS_PORT, SHARD_SUFFIX, STORAGE_STATE } from "./e2e/support";
 
 // End-to-end tests (E11-2): a production build (`yarn build` first) with its
 // own database, a fake AI server and fake job sources, in headless Chromium.
 // See DEVELOPMENT.md → "End-to-end tests".
 export default defineConfig({
   testDir: "e2e",
-  // One database, so one test at a time.
+  // hunt: runs side by side (scripts/e2e.sh --shards) keep their traces apart.
+  outputDir: `test-results/e2e${SHARD_SUFFIX}`,
+  // One database and one server a run, so one test at a time. For speed,
+  // scripts/e2e.sh starts several runs side by side, each with its own
+  // database, server and share of the spec files (--shard).
   workers: 1,
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 1 : 0,
+  // One more try in CI, and in the side-by-side runs (scripts/e2e.sh), where three
+  // servers share the machine; a test that needed it is reported as flaky.
+  retries: process.env.CI || process.env.E2E_SHARD ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : [["list"]],
   timeout: 60_000,
   expect: { timeout: 10_000 },

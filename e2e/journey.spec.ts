@@ -12,7 +12,7 @@ const application = async (company: string) =>
   (await sql<{ id: string; status: string; contactedAt: Date | null }>(`SELECT id, status, "contactedAt" FROM "Application" WHERE company = $1`, [company]))[0];
 const record = async (id: string) => (await sql<{ kind: string; detail: { kind?: string; text?: string; summary?: string } | null }>(`SELECT kind, detail FROM "ApplicationEvent" WHERE "applicationId" = $1 ORDER BY at`, [id]));
 
-test("logs a reply by hand, offers the status it leads to, and shows it on the timeline", async ({ page }) => {
+test("logs a reply by hand, offers the status it leads to, and shows it on the timeline", { tag: "@smoke" }, async ({ page }) => {
   const kestrel = await application("Kestrel Maps");
   expect(kestrel.status).toBe("SENT");
   await page.goto(`/applications/${kestrel.id}`);

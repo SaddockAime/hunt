@@ -14,16 +14,18 @@ export default defineConfig({
     },
   },
   test: {
-    // Leave room for the dev server and database on the same machine.
-    maxWorkers: "50%",
+    // Half the processors, to leave room for the dev server and database on
+    // the same machine; all of them in CI, or with HUNT_TEST_WORKERS=100%.
+    maxWorkers: process.env.HUNT_TEST_WORKERS ?? (process.env.CI ? "100%" : "50%"),
     // `yarn test:coverage` (E11-1). The thresholds ratchet (decided 28
     // September 2026): a few points below the coverage when they were set.
     // Raise them as tests are added; CI fails when coverage drops below.
     coverage: {
       provider: "v8",
-      include: ["src/**"],
+      include: ["src/**/*.{ts,tsx,mts}"],
       exclude: ["src/generated/**", "src/test/**", "**/*.d.ts"],
-      reporter: ["text-summary", "json-summary", "html"],
+      // The summary CI prints; `--coverage.reporter=html` gives the pages to browse.
+      reporter: ["text-summary", "json-summary"],
       reportsDirectory: "coverage",
       thresholds: {
         lines: 86,
@@ -56,8 +58,8 @@ export default defineConfig({
           include: ["src/**/*.db.test.ts", "prisma/**/*.db.test.ts"],
           globalSetup: ["./src/test/db-global-setup.ts"],
           setupFiles: ["./src/test/setup-ai-fetch.ts"],
-          // The files share one database, so they run one at a time.
-          fileParallelism: false,
+          // hunt: side by side, each worker on its own copy of the test
+          // database (src/test/db-global-setup.ts).
         },
       },
       {

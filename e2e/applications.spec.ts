@@ -10,7 +10,7 @@ test.beforeEach(resetData);
 const column = (page: Page, name: string) =>
   page.locator("section", { has: page.getByRole("heading", { name: new RegExp(`^${name}`) }) });
 
-test("drags a card to another column", async ({ page }) => {
+test("drags a card to another column", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/applications");
   const card = column(page, "Sent").locator("li", { hasText: "Kestrel Maps" });
   const from = (await card.boundingBox())!;

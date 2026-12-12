@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { resetData, sql } from "./support";
+import { pressInToolbar, resetData, sql } from "./support";
 
 // Certifications (#293): their own section, on the base resume with how long
 // they're valid and a link that opens, kept off resumes by a switch, and left
@@ -67,7 +67,7 @@ test("leaves a certification out of a tailored resume, and puts it back", async 
   await certification.hover();
   // Written by the candidate: no Regenerate or Ask AI.
   await expect(certification.getByRole("button")).toHaveText(["Edit", "Leave out"]);
-  await certification.getByRole("button", { name: "Leave out" }).click();
+  await pressInToolbar(certification, "Leave out");
   await expect(certification).toHaveCount(0);
   const notice = page.getByRole("note");
   await expect(notice).toContainText("Left out of this resume:");

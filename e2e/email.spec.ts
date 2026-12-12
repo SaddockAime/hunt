@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { resetData, sql } from "./support";
+import { pressInToolbar, resetData, sql } from "./support";
 
 // The Email tab: writing the email an application is sent with, copying it,
 // rewriting it with Undo, and changing it by hand and from the chat.
@@ -15,7 +15,7 @@ test.beforeAll(async () => {
   url = `/applications/${ledgerly.id}?tab=email`;
 });
 
-test("writes the email, ready to copy, with the PDFs to attach", async ({ page, context }) => {
+test("writes the email, ready to copy, with the PDFs to attach", { tag: "@smoke" }, async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(url);
   await page.getByRole("button", { name: "Write the email" }).click();
@@ -55,8 +55,7 @@ test("rewrites the email, and Undo brings the first one back", async ({ page }) 
 test("edits the subject by hand", async ({ page }) => {
   await page.goto(url);
   const subject = page.getByRole("group", { name: "Subject" });
-  await subject.hover();
-  await subject.getByRole("button", { name: "Edit" }).click();
+  await pressInToolbar(subject, "Edit");
   await page.getByRole("textbox", { name: "Edit Subject" }).fill("Senior Product Designer, Payments: Jane Doe");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(subject).toContainText("Senior Product Designer, Payments: Jane Doe");

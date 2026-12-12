@@ -8,7 +8,7 @@ import { resetData, setProfileSetting, sql } from "./support";
 // Managing themes (E5-7): duplicate, export, delete and import again.
 test.beforeAll(resetData);
 
-test("duplicates, exports, deletes and imports a theme", async ({ page }) => {
+test("duplicates, exports, deletes and imports a theme", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/resume");
   const inUse = page.getByText(/^In use:/);
   const original = (await inUse.textContent())!.replace("In use: ", "");

@@ -8,14 +8,24 @@ import { Pool } from "pg";
 // own port, with its own database and a fake AI server, so a run never
 // touches development data.
 
-export const APP_PORT = 3100;
-export const FAKE_AI_PORT = 3999;
-export const FAKE_JOBS_PORT = 3998;
-export const FAKE_GOOGLE_PORT = 3997;
+/**
+ * hunt: which of several runs side by side this is (scripts/e2e.sh --shards):
+ * 0 when there's only one. Each has its own ports, database, data folder and
+ * sign-in, so the runs never see each other.
+ */
+const SHARD = Math.max(0, Number(process.env.E2E_SHARD ?? 0) || 0);
+/** "" for a single run, "_1", "_2"… for runs side by side. */
+export const SHARD_SUFFIX = SHARD ? `_${SHARD}` : "";
+const suffix = SHARD_SUFFIX;
+
+export const APP_PORT = 3100 + SHARD * 10;
+export const FAKE_AI_PORT = 3999 - SHARD * 10;
+export const FAKE_JOBS_PORT = 3998 - SHARD * 10;
+export const FAKE_GOOGLE_PORT = 3997 - SHARD * 10;
 export const PASSWORD = "e2e-password";
 /** DOSSIER_PASSWORD for the run: `printf 'e2e-password' | yarn hash-password`. */
 const PASSWORD_HASH = "argon2id:m=19456,t=2,p=1:wk-0a22NLDwpNVDMxLY9rw:x4bAXEh9EtlaTIqLiHwF_omyDOpcPtwPrV0_SJx_y2c";
-export const STORAGE_STATE = "e2e/.auth/state.json";
+export const STORAGE_STATE = `e2e/.auth/state${suffix}.json`;
 
 /**
  * DATABASE_URL with "_e2e" added to the database name (or E2E_DATABASE_URL).
@@ -26,8 +36,8 @@ function e2eDatabaseUrl(): string {
   const base = process.env.DATABASE_URL;
   if (!explicit && !base) throw new Error("End-to-end tests need DATABASE_URL or E2E_DATABASE_URL.");
   const url = new URL(explicit ?? base!);
-  if (!explicit) url.pathname = `${url.pathname}_e2e`;
-  if (!url.pathname.endsWith("_e2e")) {
+  if (!explicit) url.pathname = `${url.pathname}_e2e${suffix}`;
+  if (!/_e2e(_\d+)?$/.test(url.pathname)) {
     throw new Error(`Refusing to run end-to-end tests against "${url.pathname.slice(1)}": its name must end in "_e2e".`);
   }
   return url.toString();
@@ -39,7 +49,7 @@ export function appEnv(): Record<string, string> {
     DATABASE_URL: e2eDatabaseUrl(),
     DOSSIER_PASSWORD: PASSWORD_HASH,
     DOSSIER_SECRET: "e2e-secret-e2e-secret-e2e-secret-e2e",
-    DOSSIER_DATA_DIR: "/tmp/dossier-e2e",
+    DOSSIER_DATA_DIR: `/tmp/dossier-e2e${suffix}`,
     DOSSIER_AI_PROVIDER: "openai",
     DOSSIER_AI_URL: `http://localhost:${FAKE_AI_PORT}/v1`,
     DOSSIER_AI_MODEL: "fake-model",
@@ -100,28 +110,70 @@ export async function fakePings(): Promise<{ id: string; version: string }[]> {
   return ((await response.json()) as { pings: { id: string; version: string }[] }).pings;
 }
 
-/** Empties every table, then loads the built-in themes and the demo data, with the usage ping question answered no. */
-export async function resetData(): Promise<void> {
-  const tables = await sql<{ tablename: string }>(
-    "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'",
-  );
-  const truncate = `TRUNCATE TABLE ${tables.map(({ tablename }) => `"${tablename}"`).join(", ")} RESTART IDENTITY CASCADE`;
-  // The app may be writing as it's emptied (the last test's requests, its background checks), and
-  // Postgres can end that in a deadlock (40P01): it rolls the TRUNCATE back, so trying again is safe.
+/** Where the seeded data is kept between resets: a copy of every table, beside the real ones. */
+const SNAPSHOT = "e2e_snapshot";
+
+const publicTables = async () =>
+  (await sql<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'")).map(({ tablename }) => `"${tablename}"`);
+
+/**
+ * Runs `statements` in one transaction. The app may be writing as the tables
+ * are emptied (the last test's requests, its background checks), and Postgres
+ * can end that in a deadlock (40P01): it rolls everything back, so trying
+ * again is safe.
+ */
+async function inOneGo(statements: string[]): Promise<void> {
+  await sql("SELECT 1");
   for (let attempt = 1; ; attempt++) {
+    const client = await pool!.connect();
     try {
-      await sql(truncate);
-      break;
+      await client.query("BEGIN");
+      for (const statement of statements) await client.query(statement);
+      await client.query("COMMIT");
+      return;
     } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
       if ((error as { code?: string }).code !== "40P01" || attempt === 3) throw error;
       await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
+    } finally {
+      client.release();
     }
   }
+}
+
+/**
+ * Once a run, before the specs (e2e/setup.ts): empties every table, loads the
+ * built-in themes and the demo data with the usage ping question answered
+ * no, and keeps a copy for resetData to put back.
+ */
+export async function seedData(): Promise<void> {
+  const tables = await publicTables();
+  await inOneGo([`TRUNCATE TABLE ${tables.join(", ")} RESTART IDENTITY CASCADE`]);
   execFileSync("yarn", ["prisma", "db", "seed", "--", "--demo"], {
     env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() },
     stdio: "pipe",
   });
   await answerUsagePing("off");
+  await inOneGo([`DROP SCHEMA IF EXISTS ${SNAPSHOT} CASCADE`, `CREATE SCHEMA ${SNAPSHOT}`, ...tables.map((table) => `CREATE TABLE ${SNAPSHOT}.${table} AS TABLE public.${table}`)]);
+}
+
+/**
+ * Back to the demo data as seedData left it. hunt: put back from the copy in
+ * one transaction, which takes a fraction of a second; running the seed
+ * again each time (yarn, the Prisma CLI and the seed script) took seconds,
+ * about 75 times a run.
+ */
+export async function resetData(): Promise<void> {
+  const [{ exists }] = await sql<{ exists: boolean }>("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1) AS exists", [SNAPSHOT]);
+  if (!exists) return seedData();
+  const tables = await publicTables();
+  const kept = new Set((await sql<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname = $1", [SNAPSHOT])).map(({ tablename }) => `"${tablename}"`));
+  await inOneGo([
+    // The copies go back in any order: no foreign-key checks or triggers while they do.
+    "SET LOCAL session_replication_role = replica",
+    `TRUNCATE TABLE ${tables.join(", ")} RESTART IDENTITY CASCADE`,
+    ...tables.filter((table) => kept.has(table)).map((table) => `INSERT INTO public.${table} SELECT * FROM ${SNAPSHOT}.${table}`),
+  ]);
 }
 
 /** The startups' pages the app asked the fake sites for (#222), with its user agent. */
@@ -285,4 +337,17 @@ export async function fillPosting(page: Page, text: string): Promise<void> {
     await box.fill(text);
     await expect(read).not.toHaveAttribute("aria-disabled", "true", { timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
+}
+
+/**
+ * Presses a button in a document unit's toolbar, which only takes clicks while
+ * the pointer is over the unit. Scrolling the button into view can move the
+ * unit out from under the pointer, so the hover and the click are tried
+ * together until both land.
+ */
+export async function pressInToolbar(unit: Locator, name: string): Promise<void> {
+  await expect(async () => {
+    await unit.hover();
+    await unit.getByRole("button", { name }).click({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
 }

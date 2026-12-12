@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
     // and profile data in the terminal.
     serverFunctions: false,
   },
+  // hunt: where the types are checked on their own (`yarn typecheck` in CI's
+  // lint job, and before scripts/e2e.sh), the build doesn't check them again.
+  typescript: { ignoreBuildErrors: process.env.HUNT_SKIP_BUILD_TYPECHECK === "1" },
   poweredByHeader: false,
   // Nothing uses next/image: photos are data URLs, drawn as they are. Without
   // this, /_next/image still answers anyone, signed in or not, and it's where
