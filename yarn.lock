@@ -5336,7 +5336,7 @@ __metadata:
     tsx: "npm:^4.23.15"
     typescript: "npm:^5"
     undici: "npm:^8.12.3"
-    unpdf: "npm:^2.1.0"
+    unpdf: "npm:^3.0.0"
     uqr: "npm:^0.1.3"
     vite: "npm:^8.3.8"
     vitest: "npm:^5.1.0"
@@ -10089,15 +10089,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"unpdf@npm:^2.1.0":
-  version: 2.1.0
-  resolution: "unpdf@npm:2.1.0"
+"unpdf@npm:^3.0.0":
+  version: 3.0.0
+  resolution: "unpdf@npm:3.0.0"
   peerDependencies:
     "@napi-rs/canvas": ^0.1.69 || ^1.0.0
+    pdfjs-dist: "*"
   peerDependenciesMeta:
     "@napi-rs/canvas":
       optional: true
-  checksum: 10c0/b103adde963cf4e92fa97961e0896c7be023af3b32ab78d49348a72aa091431ec4181f1ba1eaf1a9ec9cfa7eba3a6c2e6f0954230a5900f323dfa0f44f5ef32a
+    pdfjs-dist:
+      optional: true
+  checksum: 10c0/89b63ac1d575abc33d092d132833d3804dcc35413d1cb64e833252711a44a9c96b5391284e40bb2c114afb74ed29cfc4731a7cd2719b6f603088b9e30ae7ae3f
   languageName: node
   linkType: hard
 
