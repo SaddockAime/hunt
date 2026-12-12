@@ -44,8 +44,12 @@ describe("TOTP (hunt)", () => {
     const codes = newRecoveryCodes();
     expect(codes).toHaveLength(10);
     expect(new Set(codes).size).toBe(10);
-    for (const code of codes) expect(code).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}$/);
+    for (const code of codes) expect(code).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
     expect(hashRecoveryCode("K7M2 Q9XA")).toBe(hashRecoveryCode("k7m2-q9xa"));
     expect(hashRecoveryCode("k7m2-q9xa")).not.toContain("k7m2");
+    // With the file's own salt, the same code is kept differently on every install.
+    expect(hashRecoveryCode("k7m2-q9xa", "salt-1")).not.toBe(hashRecoveryCode("k7m2-q9xa"));
+    expect(hashRecoveryCode("k7m2-q9xa", "salt-1")).not.toBe(hashRecoveryCode("k7m2-q9xa", "salt-2"));
+    expect(hashRecoveryCode("K7M2 Q9XA", "salt-1")).toBe(hashRecoveryCode("k7m2-q9xa", "salt-1"));
   });
 });

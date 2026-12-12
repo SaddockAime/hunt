@@ -6,6 +6,7 @@ import { z } from "zod";
 import { MailAccountKind } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
 import { GoogleError } from "@/lib/google/errors";
+import { logServerError } from "@/lib/log";
 import { applySecretChange, MICROSOFT_CLIENT_SECRET } from "@/lib/secrets";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
 
@@ -23,7 +24,11 @@ async function mail<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof GoogleError) throw new ActionError(error.message);
+    if (error instanceof GoogleError) {
+      // What the server itself said stays in the server's log.
+      if (error.detail) logServerError("mailbox", new Error(`${error.message} (${error.detail})`));
+      throw new ActionError(error.message);
+    }
     throw error;
   }
 }
@@ -41,7 +46,8 @@ const GROUPED_APP_PASSWORD = /^[a-z]{4}( [a-z]{4}){3}$/;
 
 /**
  * "Connect" with IMAP and SMTP: signs in to both, and saves the mailbox only
- * if both worked. An empty password keeps the saved one, for changing a server.
+ * if both worked. An empty password keeps the saved one, while the servers
+ * and the user name stay as they were.
  */
 export const saveMailbox = action(
   z.strictObject({
@@ -56,8 +62,19 @@ export const saveMailbox = action(
   async (input, { toast }) => {
     const saved = await loadMailAccount();
     const typed = input.password.trim();
+    // The saved password goes only to the servers and user name it was saved
+    // for: with any of them changed, it has to be typed again, so nobody at
+    // an unlocked browser can have it sent to a server of their own.
+    const same =
+      saved?.kind === MailAccountKind.IMAP &&
+      saved.imapHost === input.imapHost &&
+      saved.imapPort === input.imapPort &&
+      saved.smtpHost === input.smtpHost &&
+      saved.smtpPort === input.smtpPort &&
+      saved.username === input.username;
+    if (!typed && saved?.kind === MailAccountKind.IMAP && !same) throw new ActionError("Enter the app password again: the server or user name changed.");
     // Google shows its app passwords as four groups of four letters; the spaces aren't part of them.
-    const password = typed ? (GROUPED_APP_PASSWORD.test(typed) ? typed.replace(/ /g, "") : typed) : saved?.kind === MailAccountKind.IMAP ? await mail(async () => mailSecret(saved)) : "";
+    const password = typed ? (GROUPED_APP_PASSWORD.test(typed) ? typed.replace(/ /g, "") : typed) : saved && same ? await mail(async () => mailSecret(saved)) : "";
     if (!password) throw new ActionError("Enter the app password.");
     const settings = { ...input, password };
     await mail(() => testImap(settings));

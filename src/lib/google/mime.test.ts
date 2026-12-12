@@ -39,6 +39,14 @@ describe("buildMessage", () => {
     expect(message).toContain("References: <m1@e.f> <m2@e.f>");
   });
 
+  it("keeps a line break in someone else's Message-ID out of the headers (hunt)", () => {
+    const message = buildMessage({ from: "a@b.c", to: "d@e.f", subject: "Re: Hi", body: "Yes", messageId: "<hunt-1@b.c>\r\nBcc: x@y.z", inReplyTo: "<m2@e.f>\r\nBcc: x@y.z", references: "<m1@e.f>\nX-Evil: 1" });
+    const headers = message.split("\r\n\r\n")[0].split("\r\n");
+    expect(headers.filter((line) => /^(Bcc|X-Evil):/i.test(line))).toEqual([]);
+    expect(headers).toContain("In-Reply-To: <m2@e.f> Bcc: x@y.z");
+    expect(headers).toContain("Message-ID: <hunt-1@b.c> Bcc: x@y.z");
+  });
+
   it("never lets a header carry a line break", () => {
     expect(encodeHeader("Hi\r\nBcc: x@y.z")).toBe("Hi Bcc: x@y.z");
     expect(encodeAddress("x@y.z\r\nBcc: a@b.c")).toBe("x@y.z Bcc: a@b.c");

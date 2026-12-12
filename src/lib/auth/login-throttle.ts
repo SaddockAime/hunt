@@ -24,7 +24,17 @@ export const browserKey = (id: string) => `browser:${id}`;
 type Tx = Prisma.TransactionClient;
 
 /** Who's trying to sign in: the client's IP, and the browser's id when it signed in here before. */
-export type LoginClient = { ip: string; browser: string | null };
+export type LoginClient = {
+  ip: string;
+  browser: string | null;
+  /**
+   * hunt: false when the IP is only what the client says it is (no reverse
+   * proxy in front, client-ip.ts). A browser that signed in before is then
+   * limited by its own id alone, so nobody can lock the owner out by
+   * failing sign-ins under the owner's address.
+   */
+  ipTrusted?: boolean;
+};
 
 /** A sign-in attempt that was let through to the password check. */
 export type AllowedAttempt = {
@@ -85,7 +95,8 @@ export async function liftBlockOnEveryone(db: PrismaClient): Promise<void> {
   await db.loginThrottle.deleteMany({ where: { key: GLOBAL_KEY } });
 }
 
-function limitsOf({ ip, browser }: LoginClient): [string, ThrottlePolicy][] {
+function limitsOf({ ip, browser, ipTrusted = true }: LoginClient): [string, ThrottlePolicy][] {
+  if (browser && !ipTrusted) return [[browserKey(browser), PER_IP]];
   return [[ipKey(ip), PER_IP], browser ? [browserKey(browser), PER_IP] : [GLOBAL_KEY, GLOBAL]];
 }
 

@@ -9,6 +9,7 @@ import { cache } from "react";
 
 import { verifyPassword } from "@/lib/auth/password-hash";
 import { passwordHash } from "@/lib/auth/password-store";
+import { twoStepMarker } from "@/lib/auth/two-step-store";
 import { deriveKey } from "@/lib/keys";
 
 // Sessions are stateless: the cookie holds an encrypted token (JWE,
@@ -16,6 +17,10 @@ import { deriveKey } from "@/lib/keys";
 // the server, and tampering or a different secret makes it invalid. Each
 // token also carries a fingerprint of DOSSIER_PASSWORD (the password's
 // hash), so changing the password and restarting signs everyone out (AUTH-6).
+// hunt: and a mark of two-step sign-in, so turning that on signs out every
+// browser that got in without it. Signing out only deletes the cookie: a
+// copied token works until it expires or one of those two changes
+// (SECURITY.md).
 
 export const SESSION_COOKIE = "dossier_session";
 
@@ -52,7 +57,8 @@ export function passwordFingerprint(
 
 /** The key and fingerprint that sessions are created and checked with. */
 export function sessionTokenOptions(): TokenOptions {
-  return { key: deriveKey("session"), fingerprint: passwordFingerprint() };
+  // hunt: with two-step sign-in's mark, so turning it on (or off) ends the sessions made before.
+  return { key: deriveKey("session"), fingerprint: `${passwordFingerprint()}${twoStepMarker()}` };
 }
 
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);

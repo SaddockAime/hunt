@@ -1,10 +1,13 @@
 name: CI
 
+# Every push to main, every pull request, and by hand from the Actions tab.
+# Changes to the guides alone run nothing: there's nothing in them to test.
 on:
-  # Every push to main, every pull request, and by hand from the Actions tab.
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "LICENSE", "NOTICE", ".github/ISSUE_TEMPLATE/**"]
   workflow_dispatch:
 
 permissions:
@@ -15,13 +18,65 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# The jobs run side by side, so a run takes as long as its longest job:
+#
+#   lint       lint, types, unused code and known-vulnerable packages
+#   test       every unit and database test (PostgreSQL), with coverage
+#   sqlite     the database tests again on SQLite, when database code changed
+#   build      the production build, once, for the browser tests
+#   e2e        the browser tests, in three runs side by side
+#
+# Actions are pinned to a commit, with their version beside it; Dependabot
+# (.github/dependabot.yml) moves them on.
+
+env:
+  # Same versions as the Dockerfile: Node 24 with the Yarn release pinned in
+  # package.json (packageManager), installed through corepack.
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
 jobs:
-  check:
-    name: Lint, type-check and test
+  lint:
+    name: Lint, types and unused code
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - name: Locate the Yarn cache
+        id: yarn-cache
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+      # What the type-checker worked out last time, so it only looks at what changed.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tsconfig.tsbuildinfo
+          key: tsbuildinfo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: tsbuildinfo-${{ runner.os }}-
+      - run: yarn install --immutable
+      - run: yarn generate
+      - run: yarn lint
+      - run: yarn typecheck
+      - run: yarn knip
+      # Packages with a known serious vulnerability, among those hunt ships.
+      - run: yarn npm audit --environment production --severity high
+
+  test:
+    name: Unit and database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       # For the database tests (*.db.test.ts), which create and migrate their own
-      # "dossier_test" database on this server.
+      # "dossier_test" databases on this server, one for each test worker.
       postgres:
         image: postgres:18-alpine
         env:
@@ -37,47 +92,134 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dossier
-      # Same versions as the Dockerfile: Node 24 with the Yarn release pinned in
-      # package.json (packageManager), installed through corepack.
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
-
       - run: corepack enable
-
       - name: Locate the Yarn cache
         id: yarn-cache
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ steps.yarn-cache.outputs.dir }}
           key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
           restore-keys: yarn-${{ runner.os }}-
-
       - run: yarn install --immutable
       - run: yarn generate
-      - run: yarn lint
-      - run: yarn typecheck
       # Fails when coverage drops below the thresholds in vitest.config.mts (E11-1).
       - run: yarn test:coverage
-      # The database tests again, against SQLite (DATABASE_URL=file:…).
-      - name: Database tests on SQLite
-        run: yarn vitest run --project db
-        env:
-          DATABASE_URL: file:${{ runner.temp }}/dossier.db
       - name: Coverage summary
         if: always()
         run: node .github/scripts/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
 
-  e2e:
-    name: End-to-end tests
+  sqlite:
+    name: Database tests on SQLite
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The commit before, to see what changed.
+          fetch-depth: 2
+      # SQLite is the desktop app's database. Its run is for changes that could
+      # tell the two databases apart; main always gets it.
+      - name: Did database code change?
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git fetch --depth=1 origin "$BASE"
+          if git diff --name-only "$BASE" HEAD | grep -Eq '^(prisma/|src/lib/database|src/test/|vitest\.config|package\.json|yarn\.lock)|\.db\.test\.ts$'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No database code changed: skipped." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.changed.outputs.run == 'true'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+        if: steps.changed.outputs.run == 'true'
+      - name: Locate the Yarn cache
+        if: steps.changed.outputs.run == 'true'
+        id: yarn-cache
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: steps.changed.outputs.run == 'true'
+        with:
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+      - run: yarn install --immutable
+        if: steps.changed.outputs.run == 'true'
+      - run: yarn generate
+        if: steps.changed.outputs.run == 'true'
+      - run: yarn vitest run --project db
+        if: steps.changed.outputs.run == 'true'
+        env:
+          DATABASE_URL: file:${{ runner.temp }}/dossier.db
+
+  build:
+    name: Build for the browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # `lint` checks the types; the build needn't again.
+      HUNT_SKIP_BUILD_TYPECHECK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - name: Locate the Yarn cache
+        id: yarn-cache
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.yarn-cache.outputs.dir }}
+          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          restore-keys: yarn-${{ runner.os }}-
+      # Next.js's own build cache: what didn't change isn't compiled again.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ github.sha }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
+            next-${{ runner.os }}-
+      - run: yarn install --immutable
+      - run: yarn generate
+      - run: yarn build
+      # tar keeps the links and permissions the standalone server needs.
+      - run: tar -czf next-build.tgz .next/standalone .next/static
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: next-build
+          path: next-build.tgz
+          retention-days: 1
+
+  e2e:
+    name: Browser tests (${{ matrix.shard }} of 3)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       # The tests create and migrate their own "dossier_e2e" database here.
       postgres:
@@ -95,38 +237,45 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dossier
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           package-manager-cache: false
-
       - run: corepack enable
-
       - name: Locate the Yarn cache
         id: yarn-cache
         run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ steps.yarn-cache.outputs.dir }}
           key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
           restore-keys: yarn-${{ runner.os }}-
-
+      # Headless Chromium, for the tests and for the app's PDFs: downloaded once per Playwright version.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
       - run: yarn install --immutable
       - run: yarn generate
-      # Headless Chromium, for the tests and for the app's PDFs.
-      - run: yarn playwright install --with-deps --only-shell chromium
-      - run: yarn build
-      - run: yarn test:e2e
+      - run: yarn playwright install --only-shell chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+      # The system libraries Chromium needs aren't in the cache.
+      - run: yarn playwright install-deps chromium
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: next-build
+      - run: tar -xzf next-build.tgz
+      - run: yarn playwright test --shard=${{ matrix.shard }}/3
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

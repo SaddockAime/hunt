@@ -45,6 +45,8 @@ Work and school accounts: your organisation may need an administrator to allow t
 
 ## If something goes wrong
 
+- **"hunt doesn't connect to mail servers on its own computer or local network."** hunt only connects to mail servers on the internet, so nobody who gets at your hunt can use this form to look around your network. If your mail server really is at home, or you use a mail bridge on the same computer (Proton Mail Bridge, for example), whoever runs hunt sets `HUNT_ALLOW_LOCAL_MAIL=1` in `.env` and restarts it. The desktop app allows it already.
+- **"Enter the app password again: the server or user name changed."** hunt sends the saved password only to the servers and user name it was saved for. Type it again when you change one of them.
 - **"refused the user name or password"**: use an app password, not your account's own, and check that IMAP is turned on in your provider's settings.
 - **"didn't answer on that port"**: check the server name and port; some networks block outgoing mail ports.
 - **"Microsoft no longer accepts hunt's access"**: the secret expired or access was taken back. Make a new client secret if needed, then **Connect again**.

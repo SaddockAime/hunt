@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { BrandMark } from "@/components/brand-mark";
 import { verifySession } from "@/lib/auth/session";
+import { isClaudeRedirect } from "@/lib/connector/oauth";
 
 import { Consent } from "./consent";
 import { checkAuthorizeRequest } from "./request";
@@ -48,6 +49,13 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
                 Disconnect every app in Settings → MCP connector at any time.
               </p>
             </div>
+            {!isClaudeRedirect(checked.redirectUri) && (
+              // hunt: any app can register itself under any name, so the name alone proves nothing.
+              <p role="note" className="rounded-control border border-line bg-card px-3 py-2 text-sm text-muted">
+                <strong className="text-ink">Unverified app.</strong> hunt can&apos;t check who this is: “{checked.clientName}” is the name the app gave itself. Go by the
+                address above, and allow it only if that&apos;s where you expect to be sent.
+              </p>
+            )}
             <Consent
               request={{
                 client_id: checked.clientId,

@@ -11,6 +11,8 @@ services:
   app:
     environment:
       DOSSIER_PUBLIC_URL: https://${HUNT_DOMAIN:?Set HUNT_DOMAIN to your domain, e.g. hunt.example.org}
+      # Caddy is in front, so the client's address in X-Forwarded-For is real.
+      HUNT_TRUST_PROXY: "1"
     # No port on the server itself: Caddy reaches it on the compose network.
     ports: !reset []
 

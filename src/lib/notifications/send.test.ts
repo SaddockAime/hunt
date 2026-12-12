@@ -92,4 +92,15 @@ describe("email (E26-2)", () => {
     await expect(sendMessage(channel, message)).rejects.toThrow("Couldn't reach the SMTP server: check its name and port.");
     expect(mail.options.at(-1)).toMatchObject({ secure: false });
   });
+
+  it("never sends the password without TLS: STARTTLS is required on any port but 465 (hunt)", async () => {
+    const config = { host: "smtp.example.com", port: 587, user: "me", from: "a@b.c", to: "d@e.f" };
+    await sendMessage({ type: "EMAIL", name: "Inbox", config, secret: "pw" }, message);
+    expect(mail.options.at(-1)).toMatchObject({ secure: false, requireTLS: true });
+    await sendMessage({ type: "EMAIL", name: "Inbox", config: { ...config, port: 465 }, secret: "pw" }, message);
+    expect(mail.options.at(-1)).toMatchObject({ secure: true, requireTLS: false });
+    // No user name, no password to protect: a relay on the same network still works.
+    await sendMessage({ type: "EMAIL", name: "Relay", config: { ...config, port: 25, user: "" }, secret: null }, message);
+    expect(mail.options.at(-1)).toMatchObject({ secure: false, requireTLS: false });
+  });
 });

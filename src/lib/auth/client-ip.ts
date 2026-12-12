@@ -10,3 +10,14 @@ export function clientIp(headers: Headers): string {
   const last = forwarded?.split(",").at(-1)?.trim();
   return last || "unknown";
 }
+
+/**
+ * hunt: whether that header comes from a reverse proxy, so the address in it
+ * is the client's own: DOSSIER_PUBLIC_URL is set (hunt is served at an
+ * address of its own, so through a proxy), or HUNT_TRUST_PROXY=1 says so.
+ * Otherwise anyone connecting can write the header, so a browser that
+ * signed in here before isn't held to it (login-throttle.ts).
+ */
+export function trustsProxy(): boolean {
+  return Boolean(process.env.DOSSIER_PUBLIC_URL?.trim()) || process.env.HUNT_TRUST_PROXY === "1";
+}

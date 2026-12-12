@@ -64,8 +64,12 @@ async function sendEmail(config: EmailConfig, password: string | null, message: 
   const transport = nodemailer.createTransport({
     host: config.host,
     port: config.port,
-    // 465 speaks TLS from the start; other ports upgrade with STARTTLS when the server offers it.
+    // 465 speaks TLS from the start; other ports upgrade with STARTTLS.
     secure: config.port === 465,
+    // hunt: with a password to send, STARTTLS or nothing: a server (or someone in
+    // between) that doesn't offer it never gets the password in the clear.
+    // Without a user name there's nothing to protect, as with a relay on the same network.
+    requireTLS: config.port !== 465 && Boolean(config.user),
     auth: config.user ? { user: config.user, pass: password ?? "" } : undefined,
     connectionTimeout: TIMEOUT_MS,
     greetingTimeout: TIMEOUT_MS,

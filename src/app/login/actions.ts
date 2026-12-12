@@ -5,12 +5,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { ActionError, publicAction } from "@/lib/action";
-import { clientIp } from "@/lib/auth/client-ip";
+import { clientIp, trustsProxy } from "@/lib/auth/client-ip";
 import { knownBrowser, rememberBrowser } from "@/lib/auth/known-browser";
 import { startLoginAttempt } from "@/lib/auth/login-throttle";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { passwordMatches, startSession } from "@/lib/auth/session";
-import { secondStepPasses, twoStepIsOn } from "@/lib/auth/two-step-store";
+import { secondStepPasses, twoStepIsOn, twoStepUnreadable } from "@/lib/auth/two-step-store";
 import { pausedForNewBrowsersMessage, tooManyAttemptsMessage } from "@/lib/auth/throttle";
 import { isDesktopClient } from "@/lib/desktop-client";
 import { prisma } from "@/lib/prisma";
@@ -36,12 +36,14 @@ export const signIn = publicAction(
     if (!password) throw new ActionError(loginMessages.empty);
 
     // Counted before the password is checked, so a burst can't get past the limit (#329).
-    const attempt = await startLoginAttempt(prisma, { ip: clientIp(await headers()), browser: await knownBrowser() });
+    const attempt = await startLoginAttempt(prisma, { ip: clientIp(await headers()), browser: await knownBrowser(), ipTrusted: trustsProxy() });
     if (!attempt.allowed) {
       const message = attempt.limit === "everyone" ? pausedForNewBrowsersMessage : tooManyAttemptsMessage;
       throw new ActionError(message(attempt.waitMs));
     }
     if (!(await passwordMatches(password))) throw new ActionError(loginMessages.wrong);
+    // hunt: two-step sign-in was on, and its file is damaged: the password alone doesn't get in.
+    if (twoStepUnreadable()) throw new ActionError(loginMessages.twoStepUnreadable);
     // hunt: the second step, counted as an attempt like the password, so codes can't be guessed either.
     if (twoStepIsOn() && !secondStepPasses(code)) throw new ActionError(code.trim() ? loginMessages.wrongCode : loginMessages.needCode);
     await attempt.succeeded();

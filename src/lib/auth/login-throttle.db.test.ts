@@ -1,8 +1,8 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestClient, resetDatabase } from "@/test/db";
 
-import { clientIp } from "./client-ip";
+import { clientIp, trustsProxy } from "./client-ip";
 import { browserKey, GLOBAL_KEY, ipKey, liftBlockOnEveryone, type LoginClient, startLoginAttempt } from "./login-throttle";
 
 const db = createTestClient();
@@ -125,6 +125,38 @@ describe("a browser that signed in before (#334)", () => {
   });
 });
 
+describe("a browser that signed in before, with no proxy in front (hunt)", () => {
+  // The address is only what the client says, so it's left out for a known browser.
+  const known = (ip: string): LoginClient => ({ ip, browser: "b-1", ipTrusted: false });
+
+  it("can't be locked out by someone failing sign-ins under its address", async () => {
+    await failTimes("203.0.113.7", 5);
+    expect(await tryAt("203.0.113.7", 5)).toMatchObject({ limit: "client" });
+    expect(await tryAt(known("203.0.113.7"), 5)).toBe(0);
+  });
+
+  it("still has a limit of its own, and doesn't count against the address", async () => {
+    await failTimes(known("203.0.113.7"), 5);
+    expect(await tryAt(known("198.51.100.2"), 5)).toMatchObject({ limit: "client" });
+    expect(await failures(ipKey("203.0.113.7"))).toBeNull();
+    expect(await failures(GLOBAL_KEY)).toBeNull();
+  });
+
+  it("starts over after the right password", async () => {
+    await failTimes(known("203.0.113.7"), 4);
+    const attempt = await startLoginAttempt(db, known("203.0.113.7"), at(4));
+    if (!attempt.allowed) throw new Error("refused");
+    await attempt.succeeded();
+    expect(await failures(browserKey("b-1"))).toBeNull();
+  });
+
+  it("a new browser is held to the address and the limit on everyone, as before", async () => {
+    await failTimes({ ip: "203.0.113.7", browser: null, ipTrusted: false }, 5);
+    expect(await tryAt({ ip: "203.0.113.7", browser: null, ipTrusted: false }, 5)).toMatchObject({ limit: "client" });
+    expect(await failures(GLOBAL_KEY)).toBe(5);
+  });
+});
+
 describe("the limit on everyone", () => {
   it("can't be reached through an address sent as its key", async () => {
     await failTimes("*", 5);
@@ -139,6 +171,21 @@ describe("the limit on everyone", () => {
     await liftBlockOnEveryone(db);
     expect(await tryAt("198.51.100.2", 30)).toBe(0);
     expect(await tryAt("203.0.113.7", 30)).toMatchObject({ limit: "client" });
+  });
+});
+
+describe("trustsProxy (hunt)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("takes the forwarded address as real only behind a proxy: a public address, or the switch", () => {
+    vi.stubEnv("DOSSIER_PUBLIC_URL", "");
+    vi.stubEnv("HUNT_TRUST_PROXY", "");
+    expect(trustsProxy()).toBe(false);
+    vi.stubEnv("HUNT_TRUST_PROXY", "1");
+    expect(trustsProxy()).toBe(true);
+    vi.stubEnv("HUNT_TRUST_PROXY", "");
+    vi.stubEnv("DOSSIER_PUBLIC_URL", "https://hunt.example.org");
+    expect(trustsProxy()).toBe(true);
   });
 });
 

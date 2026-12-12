@@ -124,7 +124,7 @@ export const zipPdfsJob = defineJob({
     }
     await mkdir(downloadsDir(), { recursive: true });
     const file = `${randomUUID()}.zip`;
-    await writeFile(path.join(downloadsDir(), file), zipSync(files));
+    await writeFile(path.join(downloadsDir(), file), zipSync(files), { mode: 0o600 });
     return { file, fileName: zipFileName(now), documents: documents.length };
   },
 });

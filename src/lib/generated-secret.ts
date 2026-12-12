@@ -41,8 +41,13 @@ export function withGeneratedSecret(source: Record<string, string | undefined>, 
     // Only if there's none yet: with two at once, the second reads the first's.
     writeFileSync(file, `${secret}\n`, { mode: 0o600, flag: "wx" });
   } catch {
-    const other = read(file);
-    return other ? { ...source, DOSSIER_SECRET: other } : source;
+    // Another process is making it right now: its file may be there before its contents are.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const other = read(file);
+      if (other) return { ...source, DOSSIER_SECRET: other };
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+    return source;
   }
   log(madeSecretMessage(file));
   return { ...source, DOSSIER_SECRET: secret };

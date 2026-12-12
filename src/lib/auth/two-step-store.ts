@@ -1,8 +1,8 @@
 import "server-only";
 
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 
 import { env } from "@/lib/env";
 import { decryptSecret, encryptSecret, TWO_STEP_KEY } from "@/lib/secrets";
@@ -19,32 +19,66 @@ import { hashRecoveryCode, matchTotp, newRecoveryCodes } from "./totp";
 
 const FILE = "two-step.json";
 
-type Stored = { key: string; recovery: string[]; lastStep: number; since: string };
+/** `salt` goes into the recovery codes' hashes; files from before 1.17 have none. */
+type Stored = { key: string; recovery: string[]; lastStep: number; since: string; salt?: string };
 
 const fileIn = (dir: string) => path.join(dir, FILE);
 
-function read(dir: string): Stored | null {
+/**
+ * The saved two-step sign-in: null when it's off (no file). A file that's
+ * there but can't be read, or doesn't hold what it should, is "unreadable",
+ * never "off": a damaged file must not quietly leave the password alone
+ * guarding the door.
+ */
+function read(dir: string): Stored | "unreadable" | null {
+  // No data folder (only in tests that don't set one): nothing was ever saved.
+  if (!dir) return null;
+  let text: string;
   try {
-    const data = JSON.parse(readFileSync(fileIn(dir), "utf8")) as Partial<Stored>;
-    if (typeof data.key !== "string" || !Array.isArray(data.recovery)) return null;
-    return { key: data.key, recovery: data.recovery.filter((hash) => typeof hash === "string"), lastStep: Number(data.lastStep) || 0, since: String(data.since ?? "") };
+    text = readFileSync(fileIn(dir), "utf8");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : "unreadable";
+  }
+  try {
+    const data = JSON.parse(text) as Partial<Stored>;
+    if (typeof data.key !== "string" || !Array.isArray(data.recovery)) return "unreadable";
+    return { key: data.key, recovery: data.recovery.filter((hash) => typeof hash === "string"), lastStep: Number(data.lastStep) || 0, since: String(data.since ?? ""), ...(typeof data.salt === "string" ? { salt: data.salt } : {}) };
   } catch {
-    return null;
+    return "unreadable";
   }
 }
 
+/** Written beside the file and moved into place, so a crash half-way never leaves half a file. */
 function write(dir: string, stored: Stored): void {
-  writeFileSync(fileIn(dir), `${JSON.stringify(stored)}\n`, { mode: 0o600 });
+  const temporary = `${fileIn(dir)}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(stored)}\n`, { mode: 0o600 });
+  renameSync(temporary, fileIn(dir));
 }
 
-/** Whether sign-in asks for a code too. */
+/** Whether sign-in asks for a code too. On as well when the file can't be read: see twoStepUnreadable(). */
 export function twoStepIsOn(dir = env.DOSSIER_DATA_DIR): boolean {
   return read(dir) !== null;
+}
+
+/** Two-step sign-in was set up, but its file can't be read: nobody signs in until `reset-password` clears it. */
+export function twoStepUnreadable(dir = env.DOSSIER_DATA_DIR): boolean {
+  return read(dir) === "unreadable";
+}
+
+/**
+ * A mark for session tokens: empty while two-step sign-in is off, and
+ * different each time it's turned on, so turning it on signs out every
+ * browser that got in with the password alone (session.ts).
+ */
+export function twoStepMarker(dir = env.DOSSIER_DATA_DIR): string {
+  const stored = read(dir);
+  return stored === null ? "" : stored === "unreadable" ? ":2s-unreadable" : `:2s-${stored.since}`;
 }
 
 /** What Settings shows: since when, and how many recovery codes are left. */
 export function twoStepView(dir = env.DOSSIER_DATA_DIR): { on: false } | { on: true; since: string; recoveryLeft: number } {
   const stored = read(dir);
+  if (stored === "unreadable") return { on: true, since: "", recoveryLeft: 0 };
   return stored ? { on: true, since: stored.since, recoveryLeft: stored.recovery.length } : { on: false };
 }
 
@@ -56,6 +90,7 @@ export function twoStepView(dir = env.DOSSIER_DATA_DIR): { on: false } | { on: t
 export function secondStepPasses(code: string, { dir = env.DOSSIER_DATA_DIR, now = Date.now() }: { dir?: string; now?: number } = {}): boolean {
   const stored = read(dir);
   if (!stored) return true;
+  if (stored === "unreadable") return false;
   let key: string;
   try {
     key = decryptSecret(TWO_STEP_KEY, stored.key);
@@ -68,7 +103,7 @@ export function secondStepPasses(code: string, { dir = env.DOSSIER_DATA_DIR, now
     write(dir, { ...stored, lastStep: step });
     return true;
   }
-  const hash = Buffer.from(hashRecoveryCode(code));
+  const hash = Buffer.from(hashRecoveryCode(code, stored.salt));
   const index = stored.recovery.findIndex((kept) => kept.length === hash.length && timingSafeEqual(Buffer.from(kept), hash));
   if (index < 0 || !code.trim()) return false;
   write(dir, { ...stored, recovery: stored.recovery.filter((_, at) => at !== index) });
@@ -84,16 +119,18 @@ export function turnOnTwoStep(key: string, code: string, { dir = env.DOSSIER_DAT
   const step = matchTotp(key, code, { now });
   if (step === null) return null;
   const codes = newRecoveryCodes();
-  write(dir, { key: encryptSecret(TWO_STEP_KEY, key), recovery: codes.map(hashRecoveryCode), lastStep: step, since: new Date(now).toISOString() });
+  const salt = randomBytes(16).toString("hex");
+  write(dir, { key: encryptSecret(TWO_STEP_KEY, key), recovery: codes.map((entry) => hashRecoveryCode(entry, salt)), lastStep: step, since: new Date(now).toISOString(), salt });
   return codes;
 }
 
 /** New recovery codes in place of the old ones, to show once. Null when two-step sign-in is off. */
 export function replaceRecoveryCodes(dir = env.DOSSIER_DATA_DIR): string[] | null {
   const stored = read(dir);
-  if (!stored) return null;
+  if (!stored || stored === "unreadable") return null;
   const codes = newRecoveryCodes();
-  write(dir, { ...stored, recovery: codes.map(hashRecoveryCode) });
+  const salt = randomBytes(16).toString("hex");
+  write(dir, { ...stored, recovery: codes.map((entry) => hashRecoveryCode(entry, salt)), salt });
   return codes;
 }
 

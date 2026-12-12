@@ -6,6 +6,7 @@ import { htmlToText } from "@/lib/google/mime";
 
 import type { ImapSettings } from "./account";
 import { MailError } from "./errors";
+import { mailServer } from "./host-guard";
 import { IMAP_ID, imapThread, type IncomingMail } from "./incoming";
 import { implicitTls } from "./presets";
 
@@ -23,9 +24,10 @@ const TIMEOUT_MS = 30_000;
 
 type Connection = Pick<ImapSettings, "imapHost" | "imapPort" | "username" | "password">;
 
-function client(settings: Connection): ImapFlow {
+function client(settings: Connection, server: { host: string; servername?: string }): ImapFlow {
   return new ImapFlow({
-    host: settings.imapHost,
+    host: server.host,
+    servername: server.servername,
     port: settings.imapPort,
     secure: implicitTls(settings.imapPort),
     // Never a password in the clear: STARTTLS or nothing.
@@ -39,17 +41,17 @@ function client(settings: Connection): ImapFlow {
   });
 }
 
-/** What went wrong, for the user: the server's own words when it said no. */
+/** What went wrong, for the user. The server's own words go to the server's log only: they're whatever the other end chose to say. */
 function problem(error: unknown): MailError {
   const value = error as { authenticationFailed?: boolean; code?: string; responseText?: string; message?: string };
   if (value.authenticationFailed) return new MailError("The mail server refused the user name or password. Check them, and use an app password if your provider has them.");
   if (value.code === "ENOTFOUND" || value.code === "EAI_AGAIN") return new MailError("That IMAP server wasn't found. Check its name.");
   if (value.code === "ECONNREFUSED" || value.code === "ETIMEDOUT" || value.code === "ECONNRESET") return new MailError("The IMAP server didn't answer on that port. Check the server and port.");
-  return new MailError(`Reading mail didn't work${value.responseText ? `: ${value.responseText}` : "."}`, value.message);
+  return new MailError("Reading mail didn't work. Check the IMAP server and port, then try again.", value.responseText || value.message);
 }
 
 async function connected<T>(settings: Connection, work: (imap: ImapFlow) => Promise<T>): Promise<T> {
-  const imap = client(settings);
+  const imap = client(settings, await mailServer(settings.imapHost));
   // A failing socket emits "error" too; without a listener it would end the process.
   imap.on("error", () => {});
   try {
@@ -142,8 +144,12 @@ export async function fetchNewMail(settings: Connection & { email: string }, cur
       } else {
         uids = (await imap.search({ since: new Date(Date.now() - FIRST_LOOK_DAYS * 86_400_000) }, { uid: true })) || [];
       }
-      uids = uids.sort((a, b) => a - b).slice(-MAX_MAILS);
-      const last = Math.max(since && since.validity === validity ? since.last : 0, mailbox.uidNext - 1, ...uids);
+      // The oldest first, so a busy inbox is read in order: what's over the
+      // limit waits for the next check instead of being passed over for good.
+      uids.sort((a, b) => a - b);
+      const more = uids.length > MAX_MAILS;
+      uids = uids.slice(0, MAX_MAILS);
+      const last = more ? uids[uids.length - 1] : Math.max(since && since.validity === validity ? since.last : 0, mailbox.uidNext - 1, ...uids);
       if (uids.length === 0) return { mails: [], cursor: `${validity}:${last}` };
 
       // Everything about the messages first: no other command may run while a fetch is read.

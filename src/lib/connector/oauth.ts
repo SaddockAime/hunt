@@ -152,6 +152,22 @@ export async function issueCode(grant: { clientId: string; redirectUri: string; 
   return sign("code", { cid: grant.clientId, uri: grant.redirectUri, chl: grant.codeChallenge, res: grant.resource, ...current }, CODE_SECONDS);
 }
 
+const globalForCodes = globalThis as unknown as { connectorCodesUsed?: Map<string, number> };
+
+/**
+ * Marks a code's id as used until the code would have expired anyway; false
+ * when it was used before. Kept in memory: hunt is one process, and a
+ * restart only matters for codes five minutes old at most, which still need
+ * the PKCE verifier.
+ */
+function spendCode(id: string, expires: number, now = Date.now()): boolean {
+  const used = (globalForCodes.connectorCodesUsed ??= new Map());
+  for (const [key, until] of used) if (until <= now) used.delete(key);
+  if (!id || used.has(id)) return false;
+  used.set(id, Number.isFinite(expires) ? expires : now + CODE_SECONDS * 1000);
+  return true;
+}
+
 /** S256: the challenge is the verifier's SHA-256, base64url-encoded. */
 export function challengeOf(verifier: string): string {
   return createHash("sha256").update(verifier).digest("base64url");
@@ -176,6 +192,8 @@ export async function exchangeCode({ code, clientId, redirectUri, verifier }: { 
   if (claims.cid !== clientId) throw new OAuthError("invalid_grant", "The code was issued to another client.");
   if (typeof claims.uri !== "string" || !sameRedirect(claims.uri, redirectUri)) throw new OAuthError("invalid_grant", "The redirect URI doesn't match.");
   if (!verifier || challengeOf(verifier) !== claims.chl) throw new OAuthError("invalid_grant", "The code verifier doesn't match.");
+  // hunt: a code works once (RFC 6749 §4.1.2): a copy of it, caught on the way, gets nothing.
+  if (!spendCode(String(claims.jti ?? ""), Number(claims.exp) * 1000)) throw new OAuthError("invalid_grant", "The code was used already.");
   return tokens(clientId, String(claims.res ?? ""), current!);
 }
 

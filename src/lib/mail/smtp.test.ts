@@ -10,6 +10,9 @@ vi.mock("nodemailer", () => ({
   },
 }));
 
+const server = vi.hoisted(() => ({ answer: undefined as { host: string; servername?: string } | undefined }));
+vi.mock("./host-guard", () => ({ mailServer: async (host: string) => server.answer ?? { host } }));
+
 import { sendSmtp, testSmtp } from "./smtp";
 
 // hunt: sending through the user's own SMTP server, with nodemailer mocked.
@@ -20,6 +23,7 @@ beforeEach(() => {
   smtp.sendMail.mockReset().mockResolvedValue({});
   smtp.verify.mockReset().mockResolvedValue(true);
   smtp.close.mockReset();
+  server.answer = undefined;
 });
 
 describe("sendSmtp", () => {
@@ -37,6 +41,19 @@ describe("sendSmtp", () => {
     expect(smtp.options).toMatchObject({ host: "smtp.example.com", port: 465, secure: true, requireTLS: false });
     await testSmtp({ ...settings, smtpPort: 587 });
     expect(smtp.options).toMatchObject({ port: 587, secure: false, requireTLS: true });
+  });
+
+  it("connects to the address that was checked, keeping the name for the certificate", async () => {
+    server.answer = { host: "203.0.113.7", servername: "smtp.example.com" };
+    await testSmtp(settings);
+    expect(smtp.options).toMatchObject({ host: "203.0.113.7", tls: { servername: "smtp.example.com" } });
+  });
+
+  it("keeps the server's own words out of the message", async () => {
+    smtp.verify.mockRejectedValue(Object.assign(new Error("554 5.7.1 <internal-relay-7> says no"), { response: "554 5.7.1 <internal-relay-7> says no" }));
+    const error = (await testSmtp(settings).catch((caught: unknown) => caught)) as { message: string; detail?: string };
+    expect(error).toMatchObject({ message: expect.stringContaining("Sending didn't work."), detail: "554 5.7.1 <internal-relay-7> says no" });
+    expect(error.message).not.toContain("internal-relay");
   });
 
   it("says what went wrong in words", async () => {

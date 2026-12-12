@@ -65,6 +65,9 @@ function fileNameParameter(name: string): string {
   return `filename="${safe.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
+/** A header's value on one line. */
+const oneLine = (value: string) => value.replace(/[\r\n]+/g, " ").trim();
+
 /** The whole message, ready for Gmail's `raw` field after base64url. */
 export function buildMessage(mail: OutgoingMail, { boundary = `dossier-${randomBytes(12).toString("hex")}`, date = new Date() } = {}): string {
   const headers = [
@@ -73,8 +76,9 @@ export function buildMessage(mail: OutgoingMail, { boundary = `dossier-${randomB
     `Subject: ${encodeHeader(mail.subject)}`,
     `Date: ${date.toUTCString().replace("GMT", "+0000")}`,
     "MIME-Version: 1.0",
-    ...(mail.messageId ? [`Message-ID: ${mail.messageId}`] : []),
-    ...(mail.inReplyTo ? [`In-Reply-To: ${mail.inReplyTo}`, `References: ${[mail.references, mail.inReplyTo].filter(Boolean).join(" ")}`] : []),
+    // hunt: ids come from mail other people sent; a line break in one mustn't start a header of its own.
+    ...(mail.messageId ? [`Message-ID: ${oneLine(mail.messageId)}`] : []),
+    ...(mail.inReplyTo ? [`In-Reply-To: ${oneLine(mail.inReplyTo)}`, `References: ${[mail.references, mail.inReplyTo].filter((id): id is string => Boolean(id)).map(oneLine).join(" ")}`] : []),
   ];
   const text = ["Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", wrapped(mail.body.replace(/\r?\n/g, "\r\n"))].join("\r\n");
   const attachments = mail.attachments ?? [];

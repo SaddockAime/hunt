@@ -95,6 +95,23 @@ export async function saveChannel(input: { id?: string; type: ChannelType; name:
   return view(row);
 }
 
+/**
+ * hunt: whether saving `config` over channel `id` would send its saved
+ * password or access token somewhere new: another SMTP server, port or user
+ * name, or another ntfy server. The secret then has to be typed again, so
+ * nobody at an unlocked browser can have it sent to a server of their own.
+ * A webhook's secret only signs: it's never sent, so its address may change.
+ */
+export async function keptSecretWouldMove(id: string, type: ChannelType, config: ChannelConfig): Promise<boolean> {
+  const row = await prisma.notificationChannel.findUnique({ where: { id }, select: { type: true, config: true, secretEnc: true } });
+  if (!row || row.secretEnc === null || row.type !== type || type === "WEBHOOK") return false;
+  const before = configSchemas[type].safeParse(row.config);
+  // A saved config that can't be read can't vouch for where the secret went.
+  if (!before.success) return true;
+  const goesTo = (value: ChannelConfig) => ("host" in value ? [value.host.toLowerCase(), value.port, value.user] : "server" in value ? [value.server.replace(/\/+$/, "").toLowerCase()] : []);
+  return JSON.stringify(goesTo(before.data)) !== JSON.stringify(goesTo(config));
+}
+
 export async function deleteChannel(id: string): Promise<void> {
   await prisma.notificationChannel.deleteMany({ where: { id } });
 }

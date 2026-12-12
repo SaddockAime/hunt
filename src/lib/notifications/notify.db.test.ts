@@ -18,7 +18,7 @@ vi.mock("@/lib/jobs/runner", async (importOriginal) => ({ ...(await importOrigin
 
 const { startJob } = await import("@/lib/jobs/runner");
 const { attemptDelivery, emit, sendDueDeliveries, sendTest } = await import("./notify");
-const { listChannels, listDeliveries, regenerateWebhookSecret, saveChannel, setChannelEvent, webhookSecret } = await import("./store");
+const { keptSecretWouldMove, listChannels, listDeliveries, regenerateWebhookSecret, saveChannel, setChannelEvent, webhookSecret } = await import("./store");
 
 const prisma = () => db.client!;
 const now = new Date("2026-11-16T07:00:00Z");
@@ -45,6 +45,28 @@ describe("channels (E26-2, E26-3)", () => {
     const secret = await webhookSecret(hook.id);
     expect(secret).toMatch(/^whsec_/);
     expect(await regenerateWebhookSecret(hook.id)).not.toBe(secret);
+  });
+
+  it("know when a kept password or token would go somewhere new, so it's asked for again (hunt)", async () => {
+    const config = { host: "smtp.example.com", port: 587, user: "me", from: "a@b.c", to: "d@e.f" };
+    const inbox = await saveChannel({ type: "EMAIL", name: "Inbox", config, secret: { action: "set", value: "pw" } });
+    // Who it's from and to may change: the password still goes to the same server.
+    expect(await keptSecretWouldMove(inbox.id, "EMAIL", { ...config, from: "x@b.c", to: "y@e.f" })).toBe(false);
+    expect(await keptSecretWouldMove(inbox.id, "EMAIL", { ...config, host: "SMTP.example.com" })).toBe(false);
+    expect(await keptSecretWouldMove(inbox.id, "EMAIL", { ...config, host: "smtp.elsewhere.example" })).toBe(true);
+    expect(await keptSecretWouldMove(inbox.id, "EMAIL", { ...config, port: 25 })).toBe(true);
+    expect(await keptSecretWouldMove(inbox.id, "EMAIL", { ...config, user: "someone-else" })).toBe(true);
+
+    const phone = await saveChannel({ type: "NTFY", name: "Phone", config: { server: "https://ntfy.example.org", topic: "hunt" }, secret: { action: "set", value: "tk" } });
+    expect(await keptSecretWouldMove(phone.id, "NTFY", { server: "https://ntfy.example.org/", topic: "another" })).toBe(false);
+    expect(await keptSecretWouldMove(phone.id, "NTFY", { server: "https://ntfy.elsewhere.example", topic: "hunt" })).toBe(true);
+
+    // Nothing kept, nothing to move; and a webhook's secret only signs.
+    const open = await saveChannel({ type: "NTFY", name: "Open", config: { server: "https://ntfy.sh", topic: "hunt-x" }, secret: { action: "keep" } });
+    expect(await keptSecretWouldMove(open.id, "NTFY", { server: "https://ntfy.elsewhere.example", topic: "hunt-x" })).toBe(false);
+    const hook = await webhook();
+    expect(await keptSecretWouldMove(hook.id, "WEBHOOK", { url: "https://elsewhere.example/hook" })).toBe(false);
+    expect(await keptSecretWouldMove("no-such-channel", "EMAIL", config)).toBe(false);
   });
 
   it("start each event at its default, and keep a switch", async () => {

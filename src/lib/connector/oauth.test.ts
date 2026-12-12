@@ -101,6 +101,17 @@ describe("the Claude connector's sign-in (#221)", () => {
     await expect(refresh({ refreshToken: tokens.refresh_token, clientId: "someone else" })).rejects.toThrow("The refresh token is invalid or has expired.");
   });
 
+  it("takes a code once: a copy of it gets nothing (hunt)", async () => {
+    const { clientId, code } = await signIn();
+    // A wrong try doesn't use it up, so a stranger can't spoil the real exchange.
+    await expect(exchangeCode({ code, clientId, redirectUri: CLAUDE, verifier: "w".repeat(50) })).rejects.toThrow("The code verifier doesn't match.");
+    await exchangeCode({ code, clientId, redirectUri: CLAUDE, verifier: VERIFIER });
+    await expect(exchangeCode({ code, clientId, redirectUri: CLAUDE, verifier: VERIFIER })).rejects.toThrow("The code was used already.");
+    // Another sign-in's code is its own.
+    const again = await signIn();
+    await expect(exchangeCode({ code: again.code, clientId: again.clientId, redirectUri: CLAUDE, verifier: VERIFIER })).resolves.toMatchObject({ token_type: "Bearer" });
+  });
+
   it("refuses a wrong verifier, another client or another redirect", async () => {
     const { clientId, code } = await signIn();
     await expect(exchangeCode({ code, clientId, redirectUri: CLAUDE, verifier: "w".repeat(50) })).rejects.toThrow("The code verifier doesn't match.");

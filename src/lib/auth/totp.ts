@@ -86,13 +86,18 @@ export function otpauthUrl(key: string, account: string, issuer = "hunt"): strin
 
 const RECOVERY_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
-/** Ten one-time recovery codes, like "k7m2-q9xa", for when the phone is lost. */
+/** Ten one-time recovery codes, like "k7m2-q9xa-b3np", for when the phone is lost. */
 export function newRecoveryCodes(count = 10): string[] {
   const part = () => Array.from({ length: 4 }, () => RECOVERY_ALPHABET[randomInt(RECOVERY_ALPHABET.length)]).join("");
-  return Array.from({ length: count }, () => `${part()}-${part()}`);
+  // Three groups: too many to try them all against a copy of the hashes.
+  return Array.from({ length: count }, () => `${part()}-${part()}-${part()}`);
 }
 
-/** How a recovery code is kept: never the code itself. Spaces, dashes and case don't matter. */
-export function hashRecoveryCode(code: string): string {
-  return createHash("sha256").update(code.toLowerCase().replace(/[\s-]/g, "")).digest("hex");
+/**
+ * How a recovery code is kept: never the code itself. Spaces, dashes and case
+ * don't matter. `salt` is the two-step file's own, so the same code hashes
+ * differently on every install; without one, as codes made before 1.17 were kept.
+ */
+export function hashRecoveryCode(code: string, salt = ""): string {
+  return createHash("sha256").update(salt).update(code.toLowerCase().replace(/[\s-]/g, "")).digest("hex");
 }

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { knownBrowser, rememberBrowser } from "@/lib/auth/known-browser";
 import { startLoginAttempt } from "@/lib/auth/login-throttle";
 import { passwordMatches, startSession } from "@/lib/auth/session";
-import { secondStepPasses, twoStepIsOn } from "@/lib/auth/two-step-store";
+import { secondStepPasses, twoStepIsOn, twoStepUnreadable } from "@/lib/auth/two-step-store";
 import { prisma } from "@/lib/prisma";
 import { loadProfileName } from "@/lib/profile-data";
 
@@ -29,7 +29,7 @@ vi.mock("@/lib/auth/login-throttle", () => ({ startLoginAttempt: vi.fn() }));
 vi.mock("@/lib/auth/known-browser", () => ({ knownBrowser: vi.fn(async () => null), rememberBrowser: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/profile-data", () => ({ loadProfileName: vi.fn() }));
-vi.mock("@/lib/auth/two-step-store", () => ({ twoStepIsOn: vi.fn(() => false), secondStepPasses: vi.fn(() => false) }));
+vi.mock("@/lib/auth/two-step-store", () => ({ twoStepIsOn: vi.fn(() => false), twoStepUnreadable: vi.fn(() => false), secondStepPasses: vi.fn(() => false) }));
 
 const succeeded = vi.fn();
 const letThrough = () => vi.mocked(startLoginAttempt).mockResolvedValue({ allowed: true, succeeded });
@@ -53,7 +53,7 @@ describe("signIn", () => {
 
   it("counts the attempt for the client's IP before checking the password, and refuses a wrong one (#329)", async () => {
     vi.mocked(passwordMatches).mockImplementation(async (candidate) => {
-      expect(startLoginAttempt).toHaveBeenCalledWith(prisma, { ip: "203.0.113.7", browser: null });
+      expect(startLoginAttempt).toHaveBeenCalledWith(prisma, { ip: "203.0.113.7", browser: null, ipTrusted: false });
       return candidate === "correct horse";
     });
     await expect(signIn({ password: "hunter2", remember: false })).resolves.toEqual({
@@ -103,7 +103,7 @@ describe("signIn", () => {
   it("counts a browser that signed in before for itself (#334)", async () => {
     vi.mocked(knownBrowser).mockResolvedValueOnce("b-1");
     await signIn({ password: "correct horse", remember: false });
-    expect(startLoginAttempt).toHaveBeenCalledWith(prisma, { ip: "203.0.113.7", browser: "b-1" });
+    expect(startLoginAttempt).toHaveBeenCalledWith(prisma, { ip: "203.0.113.7", browser: "b-1", ipTrusted: false });
   });
 
   it("says how to get past a block on everyone that this browser didn't cause (#334)", async () => {
@@ -176,6 +176,17 @@ describe("two-step sign-in (hunt)", () => {
     expect(startSession).not.toHaveBeenCalled();
     // A wrong code counts as a failed attempt, as a wrong password does.
     expect(succeeded).not.toHaveBeenCalled();
+  });
+
+  it("signs nobody in while the saved two-step settings can't be read, and says how to reset them", async () => {
+    vi.mocked(twoStepUnreadable).mockReturnValue(true);
+    const result = await signIn({ password: "correct horse", code: "123456", remember: false });
+    expect(result).toEqual({ ok: false, error: loginMessages.twoStepUnreadable });
+    expect(loginMessages.twoStepUnreadable).toContain("Resetting the password");
+    expect(startSession).not.toHaveBeenCalled();
+    // Only after the right password: a stranger learns nothing from it.
+    await expect(signIn({ password: "hunter2", remember: false })).resolves.toEqual({ ok: false, error: loginMessages.wrong });
+    vi.mocked(twoStepUnreadable).mockReturnValue(false);
   });
 
   it("doesn't check a code when the password is wrong", async () => {

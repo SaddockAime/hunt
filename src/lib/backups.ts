@@ -28,7 +28,8 @@ export async function writeBackup(reason: BackupReason, now = new Date()): Promi
   const data = await buildExport(prisma, { now });
   await mkdir(backupsDir(), { recursive: true });
   const name = backupFileName(reason, now);
-  await writeFile(path.join(backupsDir(), name), JSON.stringify(data, null, 2));
+  // hunt: everything about the user is in it, so only the server's own user can read the file.
+  await writeFile(path.join(backupsDir(), name), JSON.stringify(data, null, 2), { mode: 0o600 });
   return name;
 }
 
