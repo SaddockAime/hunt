@@ -42,7 +42,7 @@ So the worst a hostile posting or mail can do is get odd wording into its own dr
 
 ## Dependencies
 
-Dependabot proposes updates once a week, for the npm packages, GitHub Actions and Docker images. Advisories that `yarn npm audit --all --recursive` still reports, checked on 28 September 2026:
+Advisories that `yarn npm audit --all --recursive` still reports, checked on 28 September 2026:
 
 | Package | Advisory | Why it's accepted |
 |---|---|---|

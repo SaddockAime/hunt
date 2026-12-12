@@ -26,8 +26,8 @@ concurrency:
 #   build      the production build, once, for the browser tests
 #   e2e        the browser tests, in three runs side by side
 #
-# Actions are pinned to a commit, with their version beside it; Dependabot
-# (.github/dependabot.yml) moves them on.
+# Actions are pinned to a commit, with their version beside it. To update one,
+# change the commit and the version together.
 
 env:
   # Same versions as the Dockerfile: Node 24 with the Yarn release pinned in
