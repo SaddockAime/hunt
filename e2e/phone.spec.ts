@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { devices, expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Page } from "./test";
 
 import { APP_PORT, resetData } from "./support";
 
@@ -11,8 +11,12 @@ import { APP_PORT, resetData } from "./support";
 test.beforeAll(resetData);
 
 async function expectAccessible(page: Page) {
+  // Something that arrives during the scan, such as today's note once it has loaded, would start a new fade
+  // after the wait below. With reduced motion it's simply there, as it will be once the fade is over.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().endTime === Infinity));
   const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  await page.emulateMedia({ reducedMotion: null });
   const serious = violations
     .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
     .map((violation) => `${violation.id}: ${violation.help} (${violation.nodes.map((node) => node.target.join(" ")).join(", ")})`);
