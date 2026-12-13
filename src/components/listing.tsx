@@ -19,9 +19,9 @@ import { cn } from "@/lib/cn";
  * scroll on their own, with one scrollbar apiece. Below `lg` the preview
  * sits on top and the page scrolls as usual.
  */
-/** The screen: its header, bars and the split, as tall as the window from `lg`. */
-export const listingScreen = "flex flex-col lg:h-panel lg:min-h-[560px]";
-/** The list beside the preview: it takes the rest of the screen's height, at least 360 px, so a tall header (an open search form) scrolls the page instead of hiding the list. */
+/** The screen: its header, bars and the split, exactly as tall as the window from `lg`. When the window is too short for all of it, the screen scrolls inside itself, so the window never gets a scrollbar of its own (and the blank space under the panel it would scroll to). */
+export const listingScreen = "flex flex-col lg:h-panel lg:overflow-y-auto";
+/** The list beside the preview: it takes the rest of the screen's height, at least 360 px, so a tall header (an open search form) scrolls the screen instead of hiding the list. */
 export const listingSplit = "flex flex-wrap items-start pb-16 lg:min-h-[360px] lg:flex-1 lg:flex-nowrap lg:items-stretch lg:pb-0";
 /** The 600 px list (E32-1), scrolling on its own from `lg`. */
 export const listingList = "relative flex w-full min-w-0 flex-col border-line lg:w-[min(600px,48%)] lg:flex-none lg:overflow-y-auto lg:border-r lg:pb-16";
