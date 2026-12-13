@@ -63,3 +63,6 @@ next-env.d.ts
 desktop/**/.yarn
 desktop/**/node_modules
 desktop/**/test-results
+
+# hunt run without Docker: its data folder (settings are in .env.native, ignored by .env*)
+/data-local

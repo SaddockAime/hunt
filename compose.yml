@@ -27,6 +27,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # hunt: settings for this Docker stack alone, so running hunt on the host with
+    # its own .env (a data folder of its own, another database) doesn't change
+    # them. Optional: without the file, the app reads .env as before.
+    env_file:
+      - path: .env.docker
+        required: false
     environment:
       # Overrides the localhost URL in .env, which is meant for tools run on the host.
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-dossier}
@@ -50,6 +56,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # hunt: settings for this Docker stack alone, so running hunt on the host with
+    # its own .env (a data folder of its own, another database) doesn't change
+    # them. Optional: without the file, the app reads .env as before.
+    env_file:
+      - path: .env.docker
+        required: false
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-dossier}
     # Studio has no login and can edit every row, so keep it off the network.

@@ -81,6 +81,70 @@ docker run -d --name hunt --restart unless-stopped \
 5. Open the first-run link from the log, with your domain in place of `http://localhost:3000`.
 6. In Settings → Sign-in, turn on **two-step sign-in**: hunt is on the internet now.
 
+## Running it day to day
+
+The commands below use the one-container install (`compose.lite.yml`). With `./hunt.sh`, use the same commands with `--env-file .env.hunt -f compose.production.yml`, and the volumes are `hunt_data` and `hunt_pgdata`.
+
+**Is it running, and is it healthy?**
+
+```sh
+docker compose -f compose.lite.yml ps          # "healthy" next to app once it has started
+docker compose -f compose.lite.yml logs -f app # follow its log; Ctrl+C leaves it running
+curl http://localhost:3000/api/health          # 200 when it's up (use your HUNT_PORT)
+```
+
+It's healthy when `ps` says `healthy`: Docker asks `/api/health` every 30 seconds. A first start takes up to a minute while it makes its database. It restarts by itself after a crash or a reboot (`restart: unless-stopped`), unless you stopped it yourself.
+
+**Stop, start, restart.** Your data stays in the volume in every case:
+
+```sh
+docker compose -f compose.lite.yml stop        # stop it
+docker compose -f compose.lite.yml start       # start it again
+docker compose -f compose.lite.yml restart app
+```
+
+**Which version is running, and going back to an older one.** Every release is published as `ghcr.io/saddockaime/hunt:1.16.0` (an exact version), `:1.16` (the newest patch of that version) and `:latest`. To stay on one version, or to go back after an update that didn't suit you, name it in `.env` next to `compose.lite.yml` and start again:
+
+```sh
+HUNT_IMAGE=ghcr.io/saddockaime/hunt:1.16.0
+```
+
+```sh
+docker compose -f compose.lite.yml up -d
+```
+
+Take an export from Settings → Data and backups first: a newer version may change the database in a way an older one can't read. Settings → About shows the version that's running.
+
+**Restoring from a backup.**
+- *From an export file* (Settings → Data and backups → Export, or a nightly backup): on the new hunt, choose Settings → Data and backups → Import and pick the file. It shows what the file holds first, and importing replaces what hunt holds now. Keys saved in Settings may need to be entered again.
+- *From a copy of the whole volume:* stop hunt, put the volume's files back, start it. A volume copied from one installation to another also needs the same `/data/secret` (it's in the volume), or the saved keys can't be read.
+- Nightly backups are the files `dossier-backup-*.json` in `/data/backups`. To take one out of the container: `docker compose -f compose.lite.yml cp app:/data/backups ./hunt-backups`.
+
+**Copying the volume as a backup:**
+
+```sh
+docker run --rm -v hunt-lite_data:/data -v "$PWD":/backup alpine tar czf /backup/hunt-data.tgz -C /data .
+```
+
+(The volume is named after the compose project: `hunt-lite_data` for `compose.lite.yml`, `hunt_data` for `./hunt.sh`; `docker volume ls` lists them.)
+
+**Removing hunt.**
+- Keep your data, remove the container: `docker compose -f compose.lite.yml down`. Starting it again brings everything back.
+- Remove it and **all its data, for good**: `docker compose -f compose.lite.yml down -v`. Take an export first.
+- Then, to also free the disk the image used: `docker image rm ghcr.io/saddockaime/hunt:latest`.
+
+**Freeing disk.** Each update leaves the old image behind. `docker image prune` removes images no container uses (and asks first); `docker builder prune` clears the build cache, which is only there if you build hunt yourself. Neither touches your volumes, so your data is safe, but `docker system prune --volumes` does delete volumes no container is using: don't run that one on a computer where hunt is stopped.
+
+**Several copies on one computer.** Each way of running hunt is a separate Docker project with its own containers, database and volumes, so they don't share data or ports. If you ran more than one, `docker ps` shows them all:
+
+| Name starts with | What it is | Its data |
+|---|---|---|
+| `hunt-lite-` | `compose.lite.yml`, the published image | volume `hunt-lite_data` |
+| `hunt-app-1`, `hunt-db-1` | `./hunt.sh` or `compose.production.yml` | `hunt_data`, `hunt_pgdata` |
+| `hunt-dev-` | the development stack, for working on hunt (see [DEVELOPMENT.md](../DEVELOPMENT.md)) | `hunt-dev_pgdata` and test databases |
+
+Use one of them for your real job search, and stop the others (`docker compose -f <file> stop`) so they don't take memory or a port.
+
 ## Keeping it safe
 
 - **Back up the `/data` volume**, or download an export from Settings → Data and backups now and then. hunt's nightly backups are in `/data/backups`, so they're lost with the volume.

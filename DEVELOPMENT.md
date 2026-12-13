@@ -23,8 +23,26 @@ Server code reads configuration from the validated `env` object instead of `proc
 import { env } from "@/lib/env";
 ```
 
+Several Docker projects can run side by side on one computer, each with its own containers, volumes and ports: `hunt-dev` (this stack: `hunt-dev-app-1`, `hunt-dev-db-1`, and the throwaway containers the tests and `scripts/e2e.sh` start), `hunt` (`./hunt.sh`, which keeps your real data) and `hunt-lite` (`compose.lite.yml`). `hunt-dev-db-1` also holds the tests' databases (`dossier_test_w1`…, `dossier_e2e_1`…); they are made and dropped by the tests and are safe to delete. `docker/bin/yarn` runs a one-off container that removes itself. Work on hunt with the `hunt-dev` stack only; never point a test at the `hunt` stack. [docs/install.md](docs/install.md#running-it-day-to-day) has the day-to-day Docker commands.
+
 On every start the `app` container runs `prisma generate`, `prisma migrate deploy`, then `next dev`.
 Postgres is also exposed on `localhost:5432` for host tools, using `DATABASE_URL` from `.env`.
+
+### Running without Docker, or with a different `.env`
+
+hunt runs straight from the repository, without Docker, on Node 24 (Yarn comes with it, through `corepack`), against a PostgreSQL server of your own, or an SQLite file (`DATABASE_URL=file:/full/path/hunt.db`):
+
+```bash
+corepack yarn install && corepack yarn generate
+# in .env: DATABASE_URL (a database made for hunt, not the one the tests use), DOSSIER_SECRET,
+# and DOSSIER_DATA_DIR=./data-local (the password, the secret and the backups; /data-local is git-ignored)
+corepack yarn prisma migrate deploy && corepack yarn prisma db seed
+corepack yarn dev                  # http://localhost:3000; leave DOSSIER_PASSWORD empty to choose it on the first-run link
+```
+
+If Docker made `node_modules` or `.next` in the repository, they belong to root: `sudo chown -R $USER:$USER node_modules .next` once. Chromium, for the PDFs, comes with `corepack yarn playwright install --only-shell chromium`.
+
+`.env` is read by both ways of running hunt, so each can keep its own settings. The Docker stack also reads `.env.docker` when it exists (`env_file` in `compose.yml`), and what's there wins over `.env` inside its containers. Put the Docker-only values there (`DOSSIER_DATA_DIR=/app/data`, the secret it already uses) and your own settings in `.env`; neither changes the other, and there is nothing to copy back and forth. Without a `.env.docker`, Docker reads `.env` as before. Both files are git-ignored. `POSTGRES_PORT` is read by Compose itself, so keep it in `.env`: it moves the Docker database to 5433, off the port of a PostgreSQL server on the computer.
 
 ## Yarn
 
