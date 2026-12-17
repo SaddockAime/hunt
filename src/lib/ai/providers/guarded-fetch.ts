@@ -20,7 +20,9 @@ export function keyGuardedFetch(fetchImpl: typeof fetch = fetch): typeof fetch {
       const location = response.headers.get("location");
       if (response.status < 300 || response.status >= 400 || !location) return response;
 
-      const next = new URL(location, url);
+      // A Location that isn't an address is refused like one that leads elsewhere.
+      const next = URL.parse(location, url);
+      if (!next) throw AiError.config(REDIRECT_REFUSED);
       const keepsRequest = response.status === 307 || response.status === 308;
       if (next.origin !== url.origin || !keepsRequest || hops >= MAX_REDIRECTS) {
         throw AiError.config(REDIRECT_REFUSED);

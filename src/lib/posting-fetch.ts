@@ -214,7 +214,10 @@ export async function fetchHtml(
     const location = response.headers.location;
     if (response.status >= 300 && response.status < 400 && location) {
       if (redirects >= MAX_REDIRECTS) return { ok: false, error: FETCH_MESSAGES.unreachable };
-      url = new URL(location, url);
+      // A Location that isn't an address is the site's mistake; it's an unreachable page, not a crash.
+      const next = URL.parse(location, url);
+      if (!next) return { ok: false, error: FETCH_MESSAGES.unreachable };
+      url = next;
       continue;
     }
     if (response.status >= 400) return { ok: false, error: FETCH_MESSAGES.failed(response.status), status: response.status };

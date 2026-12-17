@@ -181,7 +181,7 @@ export type PostingState = {
 export type ShownPosting = FoundPosting & { state: PostingState };
 
 /** What went wrong with a search, in words for the screen (E14-6). */
-export type SearchProblem = { ok: false; problem: "off" | "not-accepted" | "no-country" | "no-key" | "key" | "quota" | "country" | "unavailable" | "changed"; message: string };
+export type SearchProblem = { ok: false; problem: "off" | "not-accepted" | "no-country" | "no-key" | "key" | "quota" | "rate-limited" | "timeout" | "country" | "unavailable" | "changed"; message: string };
 
 /** A search kept with what it found (E14-10), as Find jobs opens it. */
 export type StoredSearch = {

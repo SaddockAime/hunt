@@ -132,6 +132,19 @@ describe("a JSON portal", () => {
     expect(moved.map(({ url }) => url.pathname)).toEqual(["/v2/de/jobs", "/v2/de/jobs/"]);
   });
 
+  it("calls a Location that isn't an address the portal's mistake, not a crash", async () => {
+    stubFetch(() => new Response(null, { status: 302, headers: { location: "http://" } }));
+    expect(await problem(board.search(query, fields, null))).toEqual(["changed", expect.any(String)]);
+  });
+
+  it("tells a short pause from a spent quota, and says a timeout took too long", async () => {
+    stubFetch(() => json({}, { status: 429, headers: { "retry-after": "45" } }));
+    expect(await problem(board.search(query, fields, null))).toEqual(["rate-limited", "Sample Board is limiting searches right now. Try again in about 45 seconds."]);
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    stubFetch((_, signal) => Promise.reject(signal?.reason ?? new Error("aborted")));
+    expect(await problem(board.search(query, fields, null))).toEqual(["timeout", "Sample Board took too long to answer. Try again in a minute."]);
+  });
+
   it("goes to the tests' address instead, over http too", async () => {
     const requests = stubFetch(() => json(answer));
     await board.search(query, fields, null, { baseUrl: "http://localhost:3999/sample" });

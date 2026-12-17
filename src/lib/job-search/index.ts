@@ -35,7 +35,7 @@ async function logged<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof JobSearchError && (error.problem === "changed" || error.problem === "unavailable")) {
+    if (error instanceof JobSearchError && (error.problem === "changed" || error.problem === "unavailable" || error.problem === "timeout")) {
       logServerError("job search", new Error(error.detail ?? error.message));
     }
     throw error;

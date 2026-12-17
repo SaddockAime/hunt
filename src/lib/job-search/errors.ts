@@ -15,6 +15,10 @@ export type JobSearchProblem =
   | "key"
   /** The plan's searches are used up. */
   | "quota"
+  /** The source asked for a short pause: too many requests just now, which isn't the plan running out. */
+  | "rate-limited"
+  /** The source didn't answer in time. */
+  | "timeout"
   /** The source doesn't list jobs in that country. */
   | "country"
   /** The source can't be reached, or failed on its side. */
@@ -30,16 +34,33 @@ export class JobSearchError extends Error {
     message: string,
     /** For the server log: the source, the call and the status, never the search. */
     readonly detail?: string,
+    /** What the source asked to wait before the next request, when it said. */
+    readonly retryAfterMs?: number,
+    /** Whether the same request may pass a moment later (a dropped connection, a gateway error): worth one more try for a read. */
+    readonly transient = false,
   ) {
     super(message);
   }
+}
+
+/** A wait in words: "about 20 seconds", "about a minute", "about 3 minutes". */
+function waitWords(ms: number | undefined): string {
+  if (ms === undefined || ms <= 0) return "a minute";
+  const seconds = Math.ceil(ms / 1000);
+  if (seconds < 50) return `about ${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+  const minutes = Math.round(seconds / 60);
+  return minutes <= 1 ? "about a minute" : `about ${minutes} minutes`;
 }
 
 /** How a portal is named in its errors: its name, when its quota comes back, and what its key is called ("app ID and key"). */
 export type ErrorInfo = { name: string; quotaPeriod: string | null; keyWords: string };
 
 /** The error for `problem` with `source`, worded for the screen; `info` for a portal that isn't listed (a config being tried). */
-export function jobSearchError(problem: JobSearchProblem, source: string, { country = "", detail, info }: { country?: string; detail?: string; info?: ErrorInfo } = {}) {
+export function jobSearchError(
+  problem: JobSearchProblem,
+  source: string,
+  { country = "", detail, info, retryAfterMs, transient }: { country?: string; detail?: string; info?: ErrorInfo; retryAfterMs?: number; transient?: boolean } = {},
+) {
   const { name, quotaPeriod } = info ?? sourceInfo(source);
   const keyWords = info?.keyWords ?? (source === "ADZUNA" ? "app ID and key" : "key");
   const message = {
@@ -50,6 +71,8 @@ export function jobSearchError(problem: JobSearchProblem, source: string, { coun
     quota: quotaPeriod
       ? `You've used up your ${name} searches for ${quotaPeriod}. Try again then, or move to a bigger plan.`
       : `${name} is limiting searches right now. Wait a minute and try again.`,
+    "rate-limited": `${name} is limiting searches right now. Try again in ${waitWords(retryAfterMs)}.`,
+    timeout: `${name} took too long to answer. Try again in a minute.`,
     country: `${name} doesn't list jobs in ${countryName(country)}. Choose another country, or another source in Settings → Job search.`,
     unavailable: `${name} isn't answering right now. Try again in a minute.`,
     changed:
@@ -57,5 +80,5 @@ export function jobSearchError(problem: JobSearchProblem, source: string, { coun
         ? "The Arbeitsagentur's job search has changed or isn't answering. Try another source in Settings → Job search."
         : `${name} answered in a way hunt doesn't understand; its service may have changed. Try again later.`,
   }[problem];
-  return new JobSearchError(problem, message, detail ? `${source}: ${detail}` : undefined);
+  return new JobSearchError(problem, message, detail ? `${source}: ${detail}` : undefined, retryAfterMs, transient);
 }

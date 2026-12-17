@@ -111,6 +111,8 @@ describe("fetchPosting (E7-8)", () => {
           return response.writeHead(200, { "content-type": "text/html", "content-encoding": "gzip" }).end(gzipSync(html));
         case "/moved":
           return response.writeHead(301, { location: "/job" }).end();
+        case "/broken-location":
+          return response.writeHead(302, { location: "http://" }).end();
         case "/loop":
           return response.writeHead(302, { location: "/loop" }).end();
         case "/pdf":
@@ -129,6 +131,10 @@ describe("fetchPosting (E7-8)", () => {
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  it("says the page couldn't be reached when a redirect leads nowhere, instead of crashing", async () => {
+    expect(await fetchPosting(`${base}/broken-location`, { lookup })).toMatchObject({ ok: false });
+  });
 
   it("reads a posting, following redirects and unpacking gzip", async () => {
     for (const path of ["/job", "/gzip", "/moved"]) {

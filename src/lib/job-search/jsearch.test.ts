@@ -191,12 +191,12 @@ describe("JSearch search", () => {
     await expect(jsearch.search(query, ninja, null)).rejects.toMatchObject({ detail: "JSEARCH: /jsearch/search-v2: unexpected answer" });
   });
 
-  it("gives a search 2 minutes, then says it isn't answering (#231, S3)", async () => {
+  it("gives a search 2 minutes, then says it took too long (#231, S3)", async () => {
     const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
     stubFetch((_, signal) => Promise.reject(signal?.reason ?? new Error("aborted")));
     await expect(jsearch.search(query, ninja, null)).rejects.toMatchObject({
-      problem: "unavailable",
-      message: "JSearch isn't answering right now. Try again in a minute.",
+      problem: "timeout",
+      message: "JSearch took too long to answer. Try again in a minute.",
       detail: "JSEARCH: /jsearch/search-v2: timed out",
     });
     expect(timeout).toHaveBeenCalledWith(120_000);

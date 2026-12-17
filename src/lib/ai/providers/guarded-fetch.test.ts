@@ -20,6 +20,11 @@ describe("keyGuardedFetch (E11-5)", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses a Location that isn't an address, instead of crashing on it", async () => {
+    const fetch = vi.fn(async () => redirect(307, "http://"));
+    await expect(keyGuardedFetch(fetch)("https://api.example.com/v1/chat", { method: "POST", body: "{}" })).rejects.toThrow(REDIRECT_REFUSED);
+  });
+
   it("follows a same-origin redirect that keeps the request", async () => {
     const fetch = vi.fn().mockResolvedValueOnce(redirect(308, "/v2/chat")).mockResolvedValueOnce(Response.json({ ok: true }));
     await keyGuardedFetch(fetch)("https://api.example.com/v1/chat", { method: "POST", body: "{}" });

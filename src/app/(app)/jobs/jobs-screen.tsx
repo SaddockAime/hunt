@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { Search, SlidersHorizontal } from "lucide-react";
 
@@ -99,7 +100,7 @@ export function JobsScreen({
   editing: editingAsked = false,
 }: JobsScreenProps) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   // Edit opens the whole form in place (E32-1); it starts open until the first search.
   const [editing, setEditing] = useState(editingAsked || (searches.length === 0 && !foundSearch));
   // A search that didn't work, with what was asked, for Try again.

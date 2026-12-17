@@ -5,7 +5,8 @@ import { Agent, fetch as undiciFetch } from "undici";
 import { closingDay } from "@/lib/closing-date";
 import { cached, remember } from "@/lib/job-search/cache";
 import { jobSearchError, JobSearchError, type ErrorInfo } from "@/lib/job-search/errors";
-import { readLimited } from "@/lib/job-search/http";
+import { logServerWarning } from "@/lib/log";
+import { readLimited, requestFailure, retryRead, statusFailure } from "@/lib/job-search/http";
 import { workableFrom } from "@/lib/job-search/regions";
 import { EMPTY_QUERY, experienceAskedFor, experienceRangeAskedFor, POSTED_WITHIN, safeLink, type FoundPosting, type SearchPage, type SearchQuery } from "@/lib/job-search/search";
 import { fetchPosting, guardedLookup } from "@/lib/posting-fetch";
@@ -169,7 +170,12 @@ async function paced(config: PortalConfig, signal?: AbortSignal): Promise<void> 
  * worded for the screen; the detail for the log names the path and the
  * status, never the search.
  */
-async function answerOf(config: PortalConfig, start: URL, headers: Record<string, string>, { hosts, ownHosts, guarded }: Reach, context: PortalContext): Promise<{ text: string; url: URL }> {
+function answerOf(config: PortalConfig, start: URL, headers: Record<string, string>, reach: Reach, context: PortalContext): Promise<{ text: string; url: URL }> {
+  // Every request is a GET, so one that failed in a way that may pass (a gateway error, a dropped connection) is asked once more.
+  return retryRead(() => answerOnce(config, start, headers, reach, context), context.signal);
+}
+
+async function answerOnce(config: PortalConfig, start: URL, headers: Record<string, string>, { hosts, ownHosts, guarded }: Reach, context: PortalContext): Promise<{ text: string; url: URL }> {
   const info = errorInfo(config);
   const fail = (problem: Parameters<typeof jobSearchError>[0], detail: string) => jobSearchError(problem, config.id, { detail, info });
   // Without a key of the user's, a refusal is the portal's doing, not a wrong key.
@@ -193,18 +199,21 @@ async function answerOf(config: PortalConfig, start: URL, headers: Record<string
     } catch (error) {
       const code = (error as { cause?: { code?: string } }).cause?.code;
       if (code === "EPRIVATE") throw fail("changed", `${url.pathname}: ${url.hostname} is on a private network`);
-      const reason = timeout.aborted ? "timed out" : (code ?? "request failed");
-      throw fail("unavailable", `${url.pathname}: ${reason}`);
+      throw requestFailure(config.id, url.pathname, error, timeout.aborted, info);
     }
     if (response.status >= 300 && response.status < 400 && response.headers.get("location")) {
       if (redirects >= MAX_REDIRECTS) throw fail("changed", `${url.pathname}: too many redirects`);
-      url = new URL(response.headers.get("location")!, url);
+      // A Location that isn't an address is the portal's mistake: said as such, not a crash.
+      const next = URL.parse(response.headers.get("location")!, url);
+      if (!next) throw fail("changed", `${url.pathname}: redirect to an address that doesn't parse`);
+      url = next;
       continue;
     }
     const detail = `${url.pathname}: HTTP ${response.status}`;
     if (response.status === 401 || response.status === 403) throw fail(keyed ? "key" : "changed", detail);
-    if (response.status === 429) throw fail("quota", detail);
-    if (!response.ok) throw fail(response.status >= 500 ? "unavailable" : "changed", detail);
+    const failure = statusFailure(response);
+    if (failure) throw jobSearchError(failure.problem, config.id, { detail, info, retryAfterMs: failure.retryAfterMs, transient: failure.transient });
+    if (!response.ok) throw fail("changed", detail);
     const limit = config.maxMegabytes * 1024 * 1024;
     const text = await readLimited(response, limit);
     if (text === null) throw fail("changed", `${url.pathname}: answer over ${limit} bytes`);
@@ -436,6 +445,8 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
           answers[at] = { ok: true, page: await pageOf({ ...values, [EACH_NAME]: entries[at] }, fields, context) };
         } catch (error) {
           if (!(error instanceof JobSearchError)) throw error;
+          // Which entry isn't logged (the names are the user's); what went wrong is.
+          if (error.problem !== "changed") logServerWarning("job search", `${config.id}: one of ${entries.length} entries failed: ${error.problem}${error.detail ? ` (${error.detail})` : ""}`);
           answers[at] = { ok: false, error };
         }
       }
@@ -474,12 +485,15 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
         if (text) return text;
       } catch (error) {
         if (!(error instanceof JobSearchError)) throw error;
+        // The portal's own snippet stands, but the log says why the full text wasn't there.
+        logServerWarning("job search", `${config.id}: details unavailable: ${error.problem}${error.detail ? ` (${error.detail})` : ""}`);
       }
       if (!how.thenPage) return null;
     }
     // The posting's own page, read like Fetch reads a pasted link: guarded, and with nothing from the fields.
     if (!posting.url) return null;
     const page = await fetchPosting(posting.url);
+    if (!page.ok) logServerWarning("job search", `${config.id}: posting page unavailable`);
     // Menus or links rather than a posting (#232): the portal's own snippet is better.
     return page.ok && !page.doubtful ? page.text : null;
   }
