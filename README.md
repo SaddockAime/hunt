@@ -49,11 +49,13 @@ Optional extras, in Settings: your mailbox (Gmail, Outlook or any provider), Goo
 
 | On | How | What to know |
 |---|---|---|
-| **A computer's browser** (Windows, macOS, Linux) | Run hunt with Docker (`./hunt.sh`, below) and open it in any current browser. | The full app. This is the way to run it on a Mac. |
+| **A computer's browser** (Windows, macOS, Linux) | Run hunt with Docker (`./hunt.sh`, below) and open it in any current browser. Or [without Docker](#run-it-without-docker), from the source with Node and PostgreSQL. | The full app. Docker is the easy way on a Mac. |
 | **A phone or tablet** | Open your hunt in the phone's browser and add it to the home screen ([guide](docs/remote-access.md)). | It needs a hunt running on a computer or server that the phone can reach over HTTPS. Nothing is stored on the phone, and there's no app-store app. |
 | **The desktop app** (Linux, and Windows on Intel or AMD) | Download it from the [latest release](https://github.com/SaddockAime/hunt/releases/latest). No Docker. | No macOS build yet, and none for ARM. It isn't code-signed, so Windows warns the first time. It runs only while it's open, and a phone can't reach it. See [Desktop app](#desktop-app-linux-and-windows). |
 
 ## What you need
+
+To run it with Docker (to run it without, see [Run it without Docker](#run-it-without-docker)):
 
 - [Docker](https://docs.docker.com/get-docker/): Docker Desktop on macOS and Windows, or Docker Engine with the Compose plugin on Linux.
 - `git` and `curl`.
@@ -177,6 +179,52 @@ docker compose --env-file .env.hunt -f compose.production.yml start     # start 
 docker compose --env-file .env.hunt -f compose.production.yml logs -f app
 ```
 
+## Run it without Docker
+
+hunt runs straight from the source, on your own Node and PostgreSQL. This is the same app: nothing is left out. It runs as long as the terminal is open, and it's the way to run it when you can't or don't want to use Docker.
+
+**You need:** `git`, [Node.js 24](https://nodejs.org/) (Yarn comes with it, through `corepack`), and a PostgreSQL server you can reach. About 2 GB of free memory.
+
+**1. Get the code and install it:**
+
+```bash
+git clone https://github.com/SaddockAime/hunt.git
+cd hunt
+cp .env.example .env
+corepack yarn install && corepack yarn generate
+```
+
+**2. Make a database for hunt** in your PostgreSQL, for example `createdb hunt`, or in `psql`: `CREATE DATABASE hunt;`. Use a database made only for hunt.
+
+**3. Fill in `.env`.** Three lines matter, and the rest of the file is optional:
+
+```bash
+DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/hunt"
+DOSSIER_SECRET=            # at least 32 random characters: openssl rand -base64 32
+DOSSIER_DATA_DIR=./data-local   # where your password, backups and exports are kept (git-ignored)
+```
+
+Leave `DOSSIER_PASSWORD` empty: you choose your password in the browser on the first run. `DOSSIER_SECRET` also encrypts your saved AI keys, so keep it, and don't change it later, or the saved keys have to be entered again.
+
+**4. Set up the database and start hunt:**
+
+```bash
+corepack yarn prisma migrate deploy && corepack yarn prisma db seed
+corepack yarn dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). The first time, the terminal prints a link, `First run: choose your password at http://localhost:3000/first-run?token=…`: open it once to choose your password. After that, sign in at `http://localhost:3000`. Stop hunt with Ctrl+C, and start it again with `corepack yarn dev`; your data stays in PostgreSQL and in `data-local`.
+
+**To update:** `git pull`, then `corepack yarn install && corepack yarn generate && corepack yarn prisma migrate deploy`, then start it again.
+
+Good to know:
+
+- **PDFs:** the CV and letter PDFs are printed by Chromium, which isn't installed with the rest. Run `corepack yarn playwright install --only-shell chromium` once (on Linux it may also ask for system libraries: `sudo corepack yarn playwright install-deps chromium`).
+- **Docker made files in the folder?** If you've also run hunt with Docker from this folder, `node_modules` and `.next` may belong to root: `sudo chown -R $USER:$USER node_modules .next` once.
+- **Both ways at once:** the Docker stack also reads `.env.docker` when it exists, and what's there wins over `.env` inside its containers, so the two ways of running hunt can have their own settings. [DEVELOPMENT.md](DEVELOPMENT.md#running-without-docker-or-with-a-different-env) has the details, and how to use an SQLite file instead of PostgreSQL.
+- **A different port:** `corepack yarn dev --port 3001`.
+- **The job agent, inbox checks and the nightly backup** run inside hunt, so they run only while it's running. For those around the clock, keep it running on a computer that stays on.
+
 ## Using a local AI model
 
 To keep everything on your own computer, run a model locally:
@@ -207,7 +255,8 @@ Settings → About tells you when a new version is out. Your data stays, whichev
 - **"Port … is in use":** another program has hunt's port. Set `HUNT_PORT` in `.env.hunt` to a free one, and run `./hunt.sh` again.
 - **"hunt didn't start within 4 minutes":** `./hunt.sh logs` shows why. A first build on a slow connection can take longer; run `./hunt.sh` again.
 - **The page doesn't load:** check that hunt is running (`docker ps` shows `hunt-app-1`) and that you're using the port from `.env.hunt`.
-- **Forgot your password:** `./hunt.sh reset-password`, then choose a new one on the link it opens.
+- **Forgot your password:** `./hunt.sh reset-password`, then choose a new one on the link it opens. Without Docker: stop hunt, delete the files `password-hash` and `two-step.json` in your `DOSSIER_DATA_DIR` (`data-local`), and start it again; it prints a new first-run link. (If `DOSSIER_PASSWORD` is set in `.env`, remove that line first.)
+- **Without Docker, "refuses to start":** the terminal says which variable in `.env` to fix: `DOSSIER_SECRET` shorter than 32 characters, `DATABASE_URL` that can't connect, or a `DOSSIER_PASSWORD` that isn't a password hash. For a database that can't connect, check that PostgreSQL is running and the name, user and password in `DATABASE_URL`.
 - **"Couldn't update":** you changed files in this folder. Commit or stash them (`git stash`), then `./hunt.sh update` again.
 
 ## On a server
