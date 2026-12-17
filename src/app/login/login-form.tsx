@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useRef, useState, useTransition, type FormEvent } from "react";
+import { useActionState, useRef, useState, type FormEvent } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,7 @@ export function LoginForm({
   const [remember, setRemember] = useState(false);
   const [posted, formAction] = useActionState(signInWithForm, null);
   const [error, setError] = useState<string | null>(posted?.error ?? null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   function fail(message: string) {
     setError(message);

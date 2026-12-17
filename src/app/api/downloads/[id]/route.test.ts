@@ -38,6 +38,16 @@ describe("GET /api/downloads/[id] (E10-5)", () => {
     expect((await get("job-1")).status).toBe(410);
   });
 
+  it("keeps the zip when the connection drops before it has been read, so the download can be started again", async () => {
+    const response = await get("job-1");
+    const reader = response.body!.getReader();
+    expect((await reader.read()).done).toBe(false);
+    // The browser gave up here.
+    await reader.cancel();
+    expect(await readdir(path.join(dataDir.path, "downloads"))).toEqual(["abc-123.zip"]);
+    expect((await get("job-1")).status).toBe(200);
+  });
+
   it("serves nothing but finished zip jobs", async () => {
     vi.mocked(getJob).mockResolvedValue({ ...done, type: "refine" });
     expect((await get("job-1")).status).toBe(404);

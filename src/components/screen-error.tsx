@@ -45,7 +45,8 @@ export function ScreenError({
         </>
       }
     >
-      <p>Something went wrong on the server. Nothing you saved is lost, and trying again usually sorts it out.</p>
+      {/* The server's errors carry a digest to find in its log; one that doesn't happened in the browser, while showing the screen. */}
+      <p>{error.digest ? "Something went wrong on the server." : "Something went wrong while showing this screen."} Nothing you saved is lost, and trying again usually sorts it out.</p>
       {children}
       {error.digest && (
         <p className="text-meta">

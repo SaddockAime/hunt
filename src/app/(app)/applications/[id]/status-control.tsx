@@ -1,6 +1,7 @@
 "use client";
 
-import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useOptimistic, useRef, useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { changeStatus } from "@/components/change-status";
 import { Button, type ButtonProps } from "@/components/ui/button";
@@ -46,7 +47,7 @@ export function StatusControl({
   timeZone?: string;
 }) {
   const [shown, show] = useOptimistic(status);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useSafeTransition();
   const [interview, setInterview] = useState<"edit" | "ask" | null>(null);
   const askForDate = useRef(false);
   const { label } = statusInfo(shown);
@@ -164,7 +165,7 @@ export function MarkAsSent({
   /** Once it's recorded as sent, with the way picked. */
   onSent?: (via?: SentVia) => void;
 }) {
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useSafeTransition();
   const trigger = useRef<HTMLButtonElement>(null);
   /** The way chosen, while the warning asks. */
   const [asking, setAsking] = useState<{ value?: SentVia } | null>(null);

@@ -13,6 +13,8 @@ import { Select } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
 import { useTrackSave } from "@/components/save-tracker";
 import { useJob } from "@/hooks/use-job";
+import { apiJson } from "@/lib/api-fetch";
+import { callAction } from "@/lib/call-action";
 import { IMPORT_MAX_BYTES, IMPORT_TOO_BIG } from "@/lib/import-limits";
 import type { JobView } from "@/lib/jobs/runner";
 import { downloadFrom } from "@/lib/save-file";
@@ -49,19 +51,14 @@ function describe({ applications, roles, skills, themes }: Summary): string {
 
 /** An import request's answer: the JSON, or a plain error. */
 async function send(file: File, preview: boolean): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; error: string }> {
-  try {
-    const response = await fetch(`/api/import${preview ? "?preview=1" : ""}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: file,
-    });
-    const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-    if (response.status === 413) return { ok: false, error: typeof body?.error === "string" ? body.error : "That file is too big for this server to accept." };
-    if (!response.ok || !body) return { ok: false, error: typeof body?.error === "string" ? body.error : "The import didn't work. Try again." };
-    return { ok: true, data: body };
-  } catch {
-    return { ok: false, error: "You seem to be offline. Try again when you're connected." };
-  }
+  const result = await apiJson<Record<string, unknown>>(`/api/import${preview ? "?preview=1" : ""}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: file,
+  });
+  if (result.ok) return { ok: true, data: result.data };
+  // Nothing answered: the file is still on this computer, so trying again later loses nothing.
+  return { ok: false, error: result.status === null ? "You seem to be offline. Try again when you're connected." : result.error };
 }
 
 /**
@@ -147,9 +144,8 @@ export function DataSection({
 
   const zipAll = async () => {
     setStarting(true);
-    const result = await startZippingPdfs({});
-    setStarting(false);
-    if (!result.ok) return toast(result.error);
+    const result = await callAction(() => startZippingPdfs({})).finally(() => setStarting(false));
+    if (!result.ok) return toast(result.error, { error: true });
     setZipJob(result.data.jobId);
     toast(`Zipping ${result.data.documents} documents. This takes a moment.`);
   };

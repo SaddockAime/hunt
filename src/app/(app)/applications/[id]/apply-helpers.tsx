@@ -3,7 +3,8 @@
 import { Check, Copy } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,7 @@ export function ApplyBy({ applicationId, deadline }: { applicationId: string; de
   const [editing, setEditing] = useState(false);
   const day = saved === undefined ? deadline.day : saved;
   const [draft, setDraft] = useState(day ?? "");
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   const save = (next: string) =>
     startTransition(async () => {
@@ -158,7 +159,7 @@ export function FormQuestions({ applicationId }: { applicationId: string }) {
   const [questions, setQuestions] = useState("");
   const [answers, setAnswers] = useState<{ question: string; answer: string }[] | null>(null);
   const [copied, setCopied] = useState<number | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   const draft = () =>
     startTransition(async () => {

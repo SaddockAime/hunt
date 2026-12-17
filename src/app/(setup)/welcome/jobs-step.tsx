@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 
 import { ArbeitsagenturNote } from "@/components/arbeitsagentur-note";
 import { toastResult } from "@/components/toast";
+import { callAction } from "@/lib/call-action";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -233,13 +234,14 @@ function KeyForm({ portal, onConnected }: { portal: PortalView; onConnected: () 
       ...missing.map((field) => () => savePortalField({ portal: portal.id, field: field.name, value: texts[field.name] ?? "" })),
       ...(key.trim() ? [() => savePortalKey({ portal: portal.id, field: "key", change: { action: "set", value: key } })] : []),
     ];
+    // A call that throws is an error result, so "Checking…" always ends.
     for (const step of steps) {
-      if (!toastResult(await step()).ok) return setStatus({ state: "idle" });
+      if (!toastResult(await callAction(step)).ok) return setStatus({ state: "idle" });
     }
-    const result = toastResult(await testPortal({ portal: portal.id }));
+    const result = toastResult(await callAction(() => testPortal({ portal: portal.id })));
     if (!result.ok) return setStatus({ state: "idle" });
     if (!result.data.connected) return setStatus({ state: "failed", message: result.data.message });
-    if (!toastResult(await setPortalOn({ portal: portal.id, on: true })).ok) return setStatus({ state: "idle" });
+    if (!toastResult(await callAction(() => setPortalOn({ portal: portal.id, on: true }))).ok) return setStatus({ state: "idle" });
     setKey("");
     setStatus({ state: "connected" });
     onConnected();

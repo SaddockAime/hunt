@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -32,7 +33,7 @@ export function GapForm({
 }) {
   const [role, setRole] = useState(roles[0]?.id ?? "");
   const [did, setDid] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const add = () => startTransition(() => onAdd({ experienceId: role || null, did: role ? did.trim() : "" }));
   return (
     <div

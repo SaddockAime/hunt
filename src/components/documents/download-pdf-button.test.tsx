@@ -97,7 +97,7 @@ describe("DownloadPdfButton", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "You've been signed out." }, { status: 401 })));
     render(<DownloadPdfButton href="/api/pdf?doc=base">Download PDF</DownloadPdfButton>);
     await userEvent.click(screen.getByRole("link", { name: "Download PDF" }));
-    expect(toast).toHaveBeenLastCalledWith("You've been signed out.");
+    expect(toast).toHaveBeenLastCalledWith("You've been signed out.", { error: true });
     expect(click).not.toHaveBeenCalled();
   });
 

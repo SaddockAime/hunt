@@ -95,8 +95,9 @@ describe("route", () => {
     });
     const response = await failing(request("GET"), undefined);
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: messages.unexpected });
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("[GET /api/test] Error: boom"));
+    const body = (await response.json()) as { error: string; errorId: string };
+    expect(body).toEqual({ error: messages.unexpected, errorId: expect.stringMatching(/^[a-z0-9]{6}$/) });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(`[GET /api/test ref ${body.errorId}] Error: boom`));
   });
 
   it("passes the route context through", async () => {

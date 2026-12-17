@@ -8,6 +8,7 @@ import { freezeSentApplications } from "@/lib/frozen-copy";
 import { IMPORT_MAX_BYTES, IMPORT_TOO_BIG } from "@/lib/import-limits";
 import { cancelJob } from "@/lib/jobs/runner";
 import { prisma } from "@/lib/prisma";
+import { logServerError } from "@/lib/log";
 import { route } from "@/lib/route";
 
 /**
@@ -30,12 +31,26 @@ export const POST = route(async (request) => {
     return NextResponse.json({ incoming, current: await currentSummary(prisma), exportedAt: parsed.data.exportedAt });
   }
 
+  // A copy of what's there first: if it can't be made, nothing has been touched yet, and nothing is stopped.
+  let backup: string;
+  try {
+    backup = await writeBackup("before-import");
+  } catch (error) {
+    logServerError("POST /api/import (backup)", error);
+    return NextResponse.json({ error: "The backup of your current data couldn't be made, so nothing was imported or changed. Check that the server has room to write files, then try again." }, { status: 500 });
+  }
+
   // Work in progress would write into data that's about to be replaced.
   const unfinished = await prisma.job.findMany({ where: { status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] } }, select: { id: true } });
   for (const job of unfinished) await cancelJob(job.id);
 
-  const backup = await writeBackup("before-import");
-  await importExport(prisma, parsed.data);
+  try {
+    await importExport(prisma, parsed.data);
+  } catch (error) {
+    // One transaction: a failure changed nothing.
+    logServerError("POST /api/import", error);
+    return NextResponse.json({ error: `The import didn't work, and nothing was changed. Your data was copied to ${backup} first.${unfinished.length > 0 ? " Tasks that were running were stopped." : ""}` }, { status: 500 });
+  }
   // A file from before 1.12 has no copies of what its sent applications were sent with (#299).
   await freezeSentApplications();
   revalidatePath("/", "layout");

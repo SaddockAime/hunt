@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { Button } from "@/components/ui/button";
 
@@ -18,7 +19,7 @@ export type ConsentRequest = {
 /** Allow and Deny: both send the browser back to Claude. */
 export function Consent({ request }: { request: ConsentRequest }) {
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   const answer = (allow: boolean) =>
     startTransition(async () => {

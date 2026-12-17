@@ -5,4 +5,5 @@ export const messages = {
   unexpected: "Something went wrong on the server. Please try again.",
   crossOrigin: "This request didn't come from hunt's own pages, so it was blocked.",
   offline: "Couldn't reach hunt. Check your connection and try again.",
+  updated: "hunt was updated while this page was open. Reload the page, then try again.",
 } as const;

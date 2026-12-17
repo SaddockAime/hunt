@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSession } from "@/lib/auth/session";
 import { writeBackup } from "@/lib/backups";
 import { importExport, parseExport } from "@/lib/data-import";
+import { cancelJob } from "@/lib/jobs/runner";
 
 import { POST } from "./route";
 
@@ -35,6 +36,7 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ persistent: false, issuedAt: new Date(), expiresAt: new Date() });
   vi.mocked(importExport).mockClear();
   vi.mocked(writeBackup).mockClear();
+  vi.mocked(cancelJob).mockClear();
 });
 
 describe("POST /api/import (E10-6)", () => {
@@ -52,6 +54,24 @@ describe("POST /api/import (E10-6)", () => {
     const response = await post();
     expect(await response.json()).toEqual({ incoming: summary, backup: "backup.json" });
     expect(order).toEqual(["backup", "import"]);
+  });
+
+  it("stops, touching nothing, when the backup can't be made", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(writeBackup).mockRejectedValueOnce(new Error("ENOSPC"));
+    const response = await post();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("nothing was imported or changed") });
+    expect(importExport).not.toHaveBeenCalled();
+    expect(cancelJob).not.toHaveBeenCalled();
+  });
+
+  it("says nothing was changed when the import itself fails, and where the copy is", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(importExport).mockRejectedValueOnce(new Error("constraint"));
+    const response = await post();
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ error: expect.stringMatching(/nothing was changed.*dossier-backup-before-import/) });
   });
 
   it("refuses a file that isn't an export", async () => {

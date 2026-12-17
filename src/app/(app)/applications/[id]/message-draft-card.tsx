@@ -1,7 +1,8 @@
 "use client";
 
 import { AlertDialog } from "radix-ui";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toast, toastResult } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
@@ -37,7 +38,7 @@ export function MessageDraftCard({
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
   const [confirming, setConfirming] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const busy = pending || writing;
   const save = () => (subject !== draft.subject || body !== draft.body) && void saveMessageDraft({ id: applicationId, subject, body }).then(toastResult);
   const run = (work: () => Promise<unknown>) => startTransition(async () => void (await work()));
@@ -108,7 +109,12 @@ export function MessageDraftCard({
                 className={buttonClassName("primary", "sm", "hover:text-on-primary")}
                 onClick={() =>
                   run(async () => {
-                    await saveMessageDraft({ id: applicationId, subject, body });
+                    // The text shown above is what goes out: if it couldn't be saved, what's stored is older, so nothing is sent.
+                    const saved = await saveMessageDraft({ id: applicationId, subject, body });
+                    if (!saved.ok) {
+                      toastResult(saved);
+                      return;
+                    }
                     toastResult(await sendMessageWithGmail({ id: applicationId }));
                   })
                 }

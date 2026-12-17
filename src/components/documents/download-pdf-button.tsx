@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { toast } from "@/components/toast";
 import { cn } from "@/lib/cn";
 import { buttonClassName, type ButtonSize, type ButtonVariant } from "@/components/ui/button";
-import { messages } from "@/lib/messages";
+import { apiFetch, apiJson } from "@/lib/api-fetch";
 import { downloadFrom, saveFile } from "@/lib/save-file";
 
 /** The file name a download response asks for, preferring the UTF-8 one (RFC 6266). */
@@ -56,20 +56,15 @@ export function DownloadPdfButton({
     setBusy(true);
     toast(progress);
     try {
-      const response = await fetch(href, held ? { method: "POST" } : undefined);
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        toast(body?.error ?? messages.unexpected);
-        return;
-      }
       if (held) {
-        const { url } = (await response.json()) as { url: string };
-        downloadFrom(url);
+        const result = await apiJson<{ url: string }>(href, { method: "POST" });
+        if (!result.ok) return toast(result.error, { error: true });
+        downloadFrom(result.data.url);
       } else {
-        saveFile(await response.blob(), fileNameFrom(response.headers.get("content-disposition")) ?? "document.pdf");
+        const result = await apiFetch(href);
+        if (!result.ok) return toast(result.error, { error: true });
+        saveFile(await result.response.blob(), fileNameFrom(result.response.headers.get("content-disposition")) ?? "document.pdf");
       }
-    } catch {
-      toast(messages.offline);
     } finally {
       setBusy(false);
     }

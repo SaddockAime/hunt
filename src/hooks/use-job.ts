@@ -2,9 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { messages } from "@/lib/messages";
 import type { JobView } from "@/lib/jobs/runner";
 
 const POLL_MS = 1500;
+/** Polling that keeps failing slows down to this, so a server that's down isn't asked twice a second. */
+const MAX_POLL_MS = 30_000;
 /** What a job that's no longer there ends with. */
 export const JOB_GONE = "This is no longer kept: it was used or deleted.";
 const finished = (job: JobView) => job.status === "DONE" || job.status === "FAILED";
@@ -37,25 +40,41 @@ export function useJob<R = unknown>(
       listener.current?.(job);
     };
 
+    let delay = POLL_MS;
     const poll = async () => {
       try {
         const response = await fetch(`/api/jobs/${id}`);
         // Used, discarded or past "Keep task data for": asking again won't bring it back.
         if (response.status === 404) return update({ id, type: "", status: "FAILED", step: null, error: JOB_GONE, result: null });
+        // The session ended, or the request was refused: asking again will only be refused again.
+        if (response.status === 401 || response.status === 403) {
+          return update({ id, type: "", status: "FAILED", step: null, error: response.status === 401 ? messages.signedOut : messages.crossOrigin, result: null });
+        }
         if (response.ok) {
           const job = (await response.json()) as JobView<R>;
+          delay = POLL_MS;
           update(job);
           if (finished(job)) return;
+        } else {
+          // A server error: try again, a little later each time.
+          delay = Math.min(delay * 2, MAX_POLL_MS);
         }
       } catch {
-        // Offline for a moment: try again.
+        // Offline for a moment, or an answer that wasn't JSON: try again, a little later each time.
+        delay = Math.min(delay * 2, MAX_POLL_MS);
       }
-      if (!stopped) timer = setTimeout(poll, POLL_MS);
+      if (!stopped) timer = setTimeout(poll, delay);
     };
 
     const source = new EventSource(`/api/jobs/${id}/events`);
     source.onmessage = (event: MessageEvent<string>) => {
-      const job = JSON.parse(event.data) as JobView<R>;
+      let job: JobView<R>;
+      try {
+        job = JSON.parse(event.data) as JobView<R>;
+      } catch {
+        // A message cut off by a proxy: the next one, or the polling, will say where the job is.
+        return;
+      }
       update(job);
       if (finished(job)) source.close();
     };

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { action, ActionError, publicAction } from "./action";
+import { AiError } from "./ai/errors";
 import { getSession } from "./auth/session";
 import { messages } from "./messages";
 
@@ -38,6 +39,14 @@ describe("action", () => {
       data: null,
       toast: "Marked as sent. Fingers crossed!",
     });
+  });
+
+  it("shows what a failed AI call says, since it's written for people, instead of \"something went wrong\"", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const write = action(schema, async () => {
+      throw AiError.of("quota", "429 insufficient_quota");
+    });
+    await expect(write({ name: "x" })).resolves.toEqual({ ok: false, error: AiError.of("quota").message });
   });
 
   it("refuses to run without a session", async () => {
@@ -76,12 +85,12 @@ describe("action", () => {
       throw new Error("Invalid invocation:\n  data: { apiKey: 'sk-secret' }");
     });
 
-    await expect(save({ name: "x" })).resolves.toEqual({
-      ok: false,
-      error: messages.unexpected,
-    });
+    const result = await save({ name: "x" });
+    // The person gets a code to find the log line by, and nothing of what failed.
+    expect(result).toEqual({ ok: false, error: messages.unexpected, errorId: expect.stringMatching(/^[a-z0-9]{6}$/) });
     expect(log).toHaveBeenCalledOnce();
     const logged = String(log.mock.calls[0][0]);
+    expect(logged).toContain(`ref ${(result as { errorId: string }).errorId}`);
     expect(logged).toContain("Error: Invalid invocation:");
     expect(logged).not.toContain("sk-secret");
   });

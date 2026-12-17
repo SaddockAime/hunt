@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { useOptimistic, useRef, useState, type ReactNode } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { changeStatus } from "@/components/change-status";
 
@@ -55,7 +56,7 @@ const SEARCH_DELAY_MS = 250;
  */
 export function ApplicationsScreen({ params, rows, tabs, summary, empty, archivedCount, sentCount = 0, laneNotes, calendar = false }: ApplicationsScreenProps) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const [query, setQuery] = useState(params.q);
   // Back and forward change the URL's search; the box follows.
   const [urlQuery, setUrlQuery] = useState(params.q);
@@ -80,7 +81,7 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
             return index < 0 ? row : { ...row, boardSort: index };
           }),
   );
-  const [, startMove] = useTransition();
+  const [, startMove] = useSafeTransition();
   const move = (row: ApplicationRow, to: ApplicationStatus) =>
     startMove(async () => {
       showMove({ kind: "status", id: row.id, to });

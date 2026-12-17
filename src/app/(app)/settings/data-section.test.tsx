@@ -77,7 +77,7 @@ describe("Download all PDFs (E10-5)", () => {
     vi.mocked(startZippingPdfs).mockResolvedValueOnce({ ok: false, error: "There are no tailored documents to download yet." });
     render(<DataSection jobRetentionHours={24} hasApiKey={false} exportName="x.json" backups={backups} />);
     await user.click(screen.getByRole("button", { name: "Download" }));
-    expect(toast).toHaveBeenLastCalledWith("There are no tailored documents to download yet.");
+    expect(toast).toHaveBeenLastCalledWith("There are no tailored documents to download yet.", { error: true });
   });
 });
 

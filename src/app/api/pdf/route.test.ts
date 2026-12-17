@@ -95,7 +95,7 @@ describe("GET /api/pdf", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await get("?doc=base");
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: expect.stringMatching(/^Something went wrong/) });
+    expect(await response.json()).toEqual({ error: expect.stringMatching(/^Something went wrong/), errorId: expect.any(String) });
   });
 
   it("downloads an application's tailored resume and cover letter (APP-12)", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ import { addNote, deleteNote, restoreNote, updateNote } from "./actions";
 export function NotesTab({ applicationId, activity }: { applicationId: string; activity: ActivityEntry[] }) {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const draftId = useId();
 
   // hunt: a reply or follow-up logged by hand comes out again here.

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { createContext, use, useOptimistic, useTransition, type ReactNode } from "react";
+import { createContext, use, useOptimistic, type ReactNode } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
@@ -34,7 +35,7 @@ export function PeriodProvider({
 }) {
   const router = useRouter();
   const params = useSearchParams();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const [shown, show] = useOptimistic(period);
   const choose = (next: DashboardPeriod) => {
     if (remember) void rememberDashboardPeriod({ period: next });

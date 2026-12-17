@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 import { encode } from "uqr";
 
 import { toast, toastResult } from "@/components/toast";
@@ -47,7 +48,7 @@ function TwoStepSetup({ onOn }: { onOn: (codes: string[]) => void }) {
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   const start = () =>
     startTransition(async () => {
@@ -203,7 +204,7 @@ function TwoStepOn({ since, recoveryLeft, onNewCodes, resetCommands }: { since: 
   const [asking, setAsking] = useState<"codes" | "off" | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

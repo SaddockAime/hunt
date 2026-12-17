@@ -2,7 +2,8 @@
 
 import { ChevronRight, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { GapForm, type GapAnswer } from "@/components/gap-form";
 import { toast, toastResult } from "@/components/toast";
@@ -282,7 +283,7 @@ export function askers(ask: Pick<AskedFor, "count" | "companies">): string {
 export function GapPrompt({ role, ask, state }: { role: ExperienceItem; ask: AskedFor; state: AskedForState }) {
   const [writing, setWriting] = useState(false);
   const [line, setLine] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const where = role.company.trim() || role.role.trim() || "this role";
   const add = () =>
     startTransition(async () => {

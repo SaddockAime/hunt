@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -136,7 +137,7 @@ function OfferForm({ applicationId, offer, onDone }: { applicationId: string; of
   const [decideBy, setDecideBy] = useState(offer?.decideBy ?? "");
   const [holidays, setHolidays] = useState(offer?.holidays ?? "");
   const [office, setOffice] = useState(offer?.office ?? "");
-  const [saving, startSaving] = useTransition();
+  const [saving, startSaving] = useSafeTransition();
   const save = () =>
     startSaving(async () => {
       const result = toastResult(await saveOffer({ id: applicationId, salary, startDate: startDate || null, decideBy: decideBy || null, holidays, office }));

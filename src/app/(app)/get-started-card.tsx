@@ -2,7 +2,8 @@
 
 import { Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import { hideGetStarted } from "./actions";
  */
 export function GetStartedCard({ items, done }: { items: readonly GetStartedItem[]; done: number }) {
   const [hidden, setHidden] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   if (hidden) return null;
   const hide = () =>
     startTransition(async () => {

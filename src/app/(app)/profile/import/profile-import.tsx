@@ -12,6 +12,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { AiProvider } from "@/generated/prisma/enums";
 import { useJob } from "@/hooks/use-job";
 import { providerOption } from "@/lib/ai/provider-options";
+import { apiJson } from "@/lib/api-fetch";
+import { callAction } from "@/lib/call-action";
 import { retry } from "@/lib/jobs/actions";
 import type { ImportProfileResult } from "@/lib/jobs/import-profile";
 import { messages } from "@/lib/messages";
@@ -95,16 +97,14 @@ export function ProfileImport({
     if (!file) return toast("Choose your resume file first.");
     setUploading(true);
     try {
-      const response = await fetch("/api/profile/import", {
+      const result = await apiJson<{ jobId?: string }>("/api/profile/import", {
         method: "POST",
         body: file,
         headers: { "content-type": file.type || "application/octet-stream" },
       });
-      const body = (await response.json().catch(() => null)) as { jobId?: string; error?: string } | null;
-      if (!response.ok || !body?.jobId) return toast(body?.error ?? messages.unexpected);
-      follow(body.jobId);
-    } catch {
-      toast(messages.offline);
+      if (!result.ok) return toast(result.error, { error: true });
+      if (!result.data.jobId) return toast(messages.unexpected, { error: true });
+      follow(result.data.jobId);
     } finally {
       setUploading(false);
     }
@@ -115,8 +115,9 @@ export function ProfileImport({
     const range = levelRange(levels.from, levels.to);
     if (needsLevels && !range) return void toast("Choose the levels this profile is for.");
     setApplying(true);
-    const result = toastResult(await applyProfileImport({ profileId, jobId, mode, ...(needsLevels && range ? { levels: range } : {}) }));
-    setApplying(false);
+    const result = toastResult(
+      await callAction(() => applyProfileImport({ profileId, jobId, mode, ...(needsLevels && range ? { levels: range } : {}) })).finally(() => setApplying(false)),
+    );
     if (result.ok) router.push(inGuide ? "/welcome?step=done" : `/profile?profile=${profileId}`);
   }
 

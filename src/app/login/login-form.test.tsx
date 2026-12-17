@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toastResult } from "@/components/toast";
+import { toastCallFailure, toastResult } from "@/components/toast";
 
 import { signIn } from "./actions";
 import { LoginForm } from "./login-form";
@@ -11,7 +11,7 @@ import { loginMessages } from "./messages";
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
 vi.mock("./actions", () => ({ signIn: vi.fn(), signInWithForm: vi.fn() }));
-vi.mock("@/components/toast", () => ({ toastResult: vi.fn() }));
+vi.mock("@/components/toast", () => ({ toastResult: vi.fn(), toastCallFailure: vi.fn() }));
 
 describe("LoginForm", () => {
   beforeEach(() => {
@@ -88,6 +88,16 @@ describe("LoginForm", () => {
     finish(result);
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/profile"));
     expect(toastResult).toHaveBeenCalledWith(result);
+  });
+
+  it("stays on the form, with the button working again, when the connection drops mid sign-in", async () => {
+    const user = userEvent.setup();
+    vi.mocked(signIn).mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<LoginForm />);
+    await user.type(screen.getByLabelText("Password"), "correct horse{Enter}");
+    await waitFor(() => expect(toastCallFailure).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
   });
 
   it("asks for the authenticator's code too when two-step sign-in is on, and goes back to it when it's wrong (hunt)", async () => {

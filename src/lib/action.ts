@@ -3,8 +3,10 @@ import "server-only";
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 
+import { AiError } from "@/lib/ai/errors";
 import { getSession, type Session } from "@/lib/auth/session";
-import { logServerError } from "@/lib/log";
+import { errorReference } from "@/lib/error-reference";
+import { logServerError, logServerWarning } from "@/lib/log";
 import { messages } from "@/lib/messages";
 
 /**
@@ -18,6 +20,8 @@ export type ActionResult<T> =
       error: string;
       /** Messages per input field when validation failed. */
       fieldErrors?: Partial<Record<string, string[]>>;
+      /** For an unexpected failure: the code in the server log's line for it, shown with the message. */
+      errorId?: string;
     };
 
 /** Throw from an action handler to fail with a message the user sees as is. */
@@ -90,7 +94,13 @@ async function run<S extends z.ZodType, T>(
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ActionError) return { ok: false, error: error.message };
-    logServerError("action", error);
-    return { ok: false, error: messages.unexpected };
+    // An AI call that failed has a message written for people ("Check your key", "out of credit"); hiding it behind "Something went wrong" helps nobody.
+    if (error instanceof AiError) {
+      logServerWarning("action", `AI call failed: ${error.kind}${error.detail ? ` (${error.detail})` : ""}`);
+      return { ok: false, error: error.message };
+    }
+    const errorId = errorReference();
+    logServerError("action", error, errorId);
+    return { ok: false, error: messages.unexpected, errorId };
   }
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { Button } from "@/components/ui/button";
 import { controlClassName } from "@/components/ui/field";
@@ -17,7 +18,7 @@ export function FirstRunForm({ token, minLength }: { token: string; minLength: n
   const [confirm, setConfirm] = useState("");
   const [visible, setVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   function submit(event: FormEvent) {
     event.preventDefault();

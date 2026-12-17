@@ -2,7 +2,8 @@
 
 import { Download, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
 import { EmployerCheck } from "@/components/employer-check";
@@ -206,7 +207,7 @@ function PostingLink({ applicationId, initial }: { applicationId: string; initia
   const [url, setUrl] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(initial);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   const save = () =>
     startTransition(async () => {

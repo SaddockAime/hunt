@@ -102,7 +102,7 @@ describe("ProfileImport (E4-10)", () => {
     render(<ProfileImport profileId="p1" keptFor="24 hours" aiReady provider="LOCAL" initialJobId={null} />);
     await user.upload(screen.getByLabelText("Your resume, as PDF, Word (.docx) or Markdown (.md)"), new File(["x"], "resume.pdf"));
     await user.click(screen.getByRole("button", { name: "Read my resume →" }));
-    expect(toast).toHaveBeenCalledWith("Choose a PDF, a Word (.docx) or a Markdown (.md) file.");
+    expect(toast).toHaveBeenCalledWith("Choose a PDF, a Word (.docx) or a Markdown (.md) file.", { error: true });
     expect(router.replace).not.toHaveBeenCalled();
   });
 

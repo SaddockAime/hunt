@@ -1,13 +1,16 @@
 import "server-only";
 
 /**
- * Logs an unexpected server error without the data it was handling.
+ * Logs an unexpected server error without the data it was handling. With a
+ * `reference` (see error-reference.ts), the line carries it.
  *
  * Only the first line of the message is kept: some libraries put the call's
  * arguments on the following lines (Prisma validation errors print the query
  * data, which can include API keys or profile details).
  */
-export function logServerError(where: string, error: unknown): void {
+export function logServerError(where: string, error: unknown, reference?: string): void {
+  // The reference is what the person was shown, to find this line by.
+  where = reference ? `${where} ref ${reference}` : where;
   if (!(error instanceof Error)) {
     console.error(`[${where}] Unexpected error (${typeof error} thrown)`);
     return;

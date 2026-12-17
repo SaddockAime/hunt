@@ -1,7 +1,8 @@
 "use client";
 
 import { Dialog } from "radix-ui";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { changeStatus } from "@/components/change-status";
 import { toast, toastResult } from "@/components/toast";
@@ -46,7 +47,7 @@ export function JourneyStrip({
   aiReady: boolean;
 }) {
   const [replying, setReplying] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const followUp = () =>
     startTransition(async () => {
       toastResult(await logFollowUp({ id }));

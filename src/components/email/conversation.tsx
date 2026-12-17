@@ -3,7 +3,8 @@
 import { AlertDialog } from "radix-ui";
 import { useRouter } from "next/navigation";
 import { Send } from "lucide-react";
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toastWithUndo } from "@/components/change-status";
 import { toast, toastResult } from "@/components/toast";
@@ -117,7 +118,7 @@ function Message({ email, moveTo, aiReady, timeZone, initiallyOpen }: { email: E
 function MoveEmail({ email, moveTo }: { email: EmailView; moveTo: Choice[] }) {
   const router = useRouter();
   const [choice, setChoice] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const link = (applicationId: string | null) =>
     startTransition(async () => {
       if (toastResult(await linkEmail({ emailId: email.id, applicationId })).ok) router.refresh();
@@ -163,7 +164,7 @@ function KindChip({ kind }: { kind: ReplyKind }) {
 /** What the AI read in a reply, its suggested status and interview time, and the answer. */
 function Reading({ email, aiReady, timeZone }: { email: EmailView; aiReady: boolean; timeZone?: string }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const run = (work: () => Promise<void>) => startTransition(work);
 
   if (!email.read) {
@@ -258,7 +259,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 function InterviewConfirm({ email, timeZone }: { email: EmailView; timeZone?: string }) {
   const router = useRouter();
   const [move, setMove] = useState(email.application?.status !== "INTERVIEW");
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const confirm = () =>
     startTransition(async () => {
       const result = await confirmInterview({ emailId: email.id, start: email.confirmedAt!.toISOString(), moveToInterview: move });
@@ -293,7 +294,7 @@ function ReplyDraft({ email, aiReady }: { email: EmailView; aiReady: boolean }) 
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const answer = useRef<HTMLTextAreaElement>(null);
   const wantsSlots = email.kind === "INTERVIEW" && !email.confirmedAt;
 

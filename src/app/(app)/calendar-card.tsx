@@ -3,7 +3,8 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { buttonClassName } from "@/components/ui/button";
 import { addDays, AGENDA_DAYS, agenda, dayLabel, itemsOnDay, monthDays, monthTitle, shortDayLabel, startOfMonth, type CalendarItem, type Day } from "@/lib/calendar-view";
@@ -44,7 +45,7 @@ export function CalendarCard({
   links: { previous: string; next: string; today: string };
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const [picked, pick] = useState(start);
   const grid = useRef<HTMLDivElement>(null);
   const days = monthDays(month);

@@ -1,7 +1,8 @@
 "use client";
 
 import { Popover } from "radix-ui";
-import { useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
+import { useOptimistic, useState, useSyncExternalStore } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ export function InterviewDate({
 }) {
   const zone = useSyncExternalStore(never, () => undefined, () => timeZone);
   const [shown, show] = useOptimistic(at);
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useSafeTransition();
 
   const save = (next: Date | null) => {
     onOpenChange(false);

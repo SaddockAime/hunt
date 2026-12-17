@@ -56,7 +56,7 @@ describe("UpdateNotice", () => {
     vi.mocked(dismissUpdate).mockResolvedValueOnce({ ok: false, error: "You seem to be offline." });
     renderNotice();
     await user.click(screen.getByRole("button", { name: "Not now" }));
-    expect(toast).toHaveBeenCalledWith("You seem to be offline.");
+    expect(toast).toHaveBeenCalledWith("You seem to be offline.", { error: true });
     expect(screen.getByRole("region", { name: "hunt 1.6.0 is out" })).toBeInTheDocument();
   });
 

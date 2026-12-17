@@ -3,7 +3,8 @@
 import { Download, FileCheck, FileText, NotebookPen, Reply, Send, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { plainUnit, type UnitRenderer } from "@/components/documents/document-page";
 import { DocumentPreview } from "@/components/documents/document-preview";
@@ -368,7 +369,7 @@ export function ApplicationView({
   const [themeChoice, showThemeChoice] = useOptimistic<ThemeData | null>(null);
   const resumeTheme = themeChoice ?? resume?.theme;
   const letterTheme = themeChoice ?? letter?.theme;
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useSafeTransition();
   const [editing, setEditing] = useState<string | null>(null);
   // Texts being saved, shown in place until the page has the saved version.
   const [saving, showSaving] = useOptimistic(NOTHING_SAVING, (texts, { key, text }: { key: string; text: string }) => ({
@@ -827,7 +828,7 @@ export function ApplicationView({
       setTab(where);
       setMessageJob({ jobId: result.data, revision: 0 });
     });
-  }, [start, aiReady, application.id, threadReady, router]);
+  }, [start, aiReady, application.id, threadReady, router, startTransition]);
 
   /** Another tone or language on the letter's toolbar (E30-9): the letter is written again in it. */
   const rewriteInLetter = (change: { tone?: Tone; language?: string }) => {

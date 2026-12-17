@@ -4,6 +4,7 @@ import { Dialog } from "radix-ui";
 import { useRef, useState } from "react";
 
 import { toast } from "@/components/toast";
+import { callAction } from "@/lib/call-action";
 import { buttonClassName } from "@/components/ui/button";
 import { REPOSITORY_URL } from "@/lib/releases";
 
@@ -28,9 +29,8 @@ export function UsagePingDialog({ host }: { host: string }) {
   const answer = async (send: boolean) => {
     if (saving) return;
     setSaving(true);
-    const result = await chooseUsagePing({ send });
-    setSaving(false);
-    if (!result.ok) return toast(result.error);
+    const result = await callAction(() => chooseUsagePing({ send })).finally(() => setSaving(false));
+    if (!result.ok) return toast(result.error, { error: true });
     setOpen(false);
   };
 

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toast, toastResult } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import { prepareAgentDraft } from "../agent/actions";
 export function AgentDraft({ agent }: { agent: NonNullable<PostingState["agent"]> }) {
   const router = useRouter();
   const [jobId, setJobId] = useState<string | null>(null);
-  const [starting, startTransition] = useTransition();
+  const [starting, startTransition] = useSafeTransition();
   const job = useJob<{ applicationId: string }>(jobId, 0, (update) => {
     if (update.status === "DONE") {
       setJobId(null);

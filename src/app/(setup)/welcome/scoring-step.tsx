@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { toastResult } from "@/components/toast";
+import { callAction } from "@/lib/call-action";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,14 +40,15 @@ export function ScoringStep({ initial }: { initial: ScoringView }) {
     setScorer(next);
     setKey("");
     setStatus({ state: "idle" });
-    if (toastResult(await saveScorer({ scorer: next })).ok) router.refresh();
+    if (toastResult(await callAction(() => saveScorer({ scorer: next }))).ok) router.refresh();
   };
 
   const check = async () => {
     setStatus({ state: "checking" });
-    if (key.trim() && !toastResult(await saveScoringKey({ scorer, change: { action: "set", value: key } })).ok) return setStatus({ state: "idle" });
-    if (scorer === "OPENROUTER" && !toastResult(await saveOpenRouterScoringModel({ model })).ok) return setStatus({ state: "idle" });
-    const result = toastResult(await testScoringModel({ scorer }));
+    // A call that throws is an error result, so "Checking…" always ends.
+    if (key.trim() && !toastResult(await callAction(() => saveScoringKey({ scorer, change: { action: "set", value: key } }))).ok) return setStatus({ state: "idle" });
+    if (scorer === "OPENROUTER" && !toastResult(await callAction(() => saveOpenRouterScoringModel({ model }))).ok) return setStatus({ state: "idle" });
+    const result = toastResult(await callAction(() => testScoringModel({ scorer })));
     if (!result.ok) return setStatus({ state: "idle" });
     if (!result.data.connected) return setStatus({ state: "failed", message: result.data.message });
     setKey("");

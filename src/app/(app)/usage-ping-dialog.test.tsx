@@ -65,7 +65,7 @@ describe("UsagePingDialog (#172)", () => {
     const user = userEvent.setup();
     open();
     await user.click(screen.getByRole("button", { name: "Send usage ping" }));
-    expect(toast).toHaveBeenCalledWith("You seem to be offline.");
+    expect(toast).toHaveBeenCalledWith("You seem to be offline.", { error: true });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 });

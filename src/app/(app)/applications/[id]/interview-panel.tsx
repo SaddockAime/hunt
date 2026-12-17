@@ -1,6 +1,7 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useOptimistic, useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -61,7 +62,7 @@ export function InterviewPanel({
   const past = rounds.filter((round) => round !== upcoming);
   // Getting ready is for the round to come, or the latest one.
   const current = upcoming ?? rounds.at(-1) ?? null;
-  const [adding, startAdding] = useTransition();
+  const [adding, startAdding] = useSafeTransition();
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -154,7 +155,7 @@ function RoundForm({ applicationId, round, onDone }: { applicationId: string; ro
   const [place, setPlace] = useState(round.place);
   const [people, setPeople] = useState(round.people);
   const [notes, setNotes] = useState(round.notes);
-  const [saving, startSaving] = useTransition();
+  const [saving, startSaving] = useSafeTransition();
   const save = () =>
     startSaving(async () => {
       const length = Number.parseInt(minutes, 10);
@@ -198,7 +199,7 @@ function GettingReady({
   const [items, setItem] = useOptimistic(round?.prep ?? null, (current, { index, done }: { index: number; done: boolean }) =>
     current ? current.map((item, at) => (at === index ? { ...item, done, doneAt: done ? new Date().toISOString() : null } : item)) : current,
   );
-  const [, startTicking] = useTransition();
+  const [, startTicking] = useSafeTransition();
   const tick = (index: number, done: boolean) =>
     startTicking(async () => {
       setItem({ index, done });

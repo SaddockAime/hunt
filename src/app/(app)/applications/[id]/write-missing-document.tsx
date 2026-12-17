@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ export function WriteMissingDocument({
 }) {
   const router = useRouter();
   const [jobId, setJobId] = useState(writing);
-  const [starting, startTransition] = useTransition();
+  const [starting, startTransition] = useSafeTransition();
   const job = useJob(jobId, 0, (update) => {
     if (update.status === "DONE") router.refresh();
     if (update.status === "FAILED") {

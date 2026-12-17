@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { SavedIndicator } from "@/components/saved-indicator";
 import { toast, toastResult } from "@/components/toast";
@@ -86,7 +87,7 @@ export function Gallery({ application }: { application: DemoApplication | null }
   const [status, setStatus] = useState<ApplicationStatus>(ApplicationStatus.INTERVIEW);
   const [newStep, setNewStep] = useState(1);
   const [readingStep, setReadingStep] = useState(1);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const [headline, setHeadline] = useState("Senior product designer");
   const autosave = useAutosave(headline, fakeSave);
 

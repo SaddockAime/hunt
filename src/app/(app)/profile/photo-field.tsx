@@ -5,7 +5,7 @@ import { Dialog } from "radix-ui";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { useTrackSave } from "@/components/save-tracker";
-import { toast } from "@/components/toast";
+import { toast, toastCallFailure } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -199,8 +199,14 @@ function CropDialog({ image, onCancel, onUse }: { image: HTMLImageElement; onCan
 
   async function use() {
     setSaving(true);
-    await onUse(render(image, cropSource(crop, size, FRAME)));
-    setSaving(false);
+    try {
+      await onUse(render(image, cropSource(crop, size, FRAME)));
+    } catch (error) {
+      // The dialog stays open with its crop; "Use this photo" works again.
+      toastCallFailure(error);
+    } finally {
+      setSaving(false);
+    }
   }
 
   const scale = crop.zoom * Math.max(FRAME.width / size.width, FRAME.height / size.height);

@@ -3,7 +3,8 @@
 import { Rocket } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { FilterChip, FilterChips, listingList, listingPreview, ListingRow, listingScreen, listingSplit, ListingTabs, PreviewBody, PreviewCard, PreviewFacts, PreviewHeader, PreviewReasons, RowTag, SourceBar } from "@/components/listing";
 import { PageHeader } from "@/components/page-header";
@@ -59,7 +60,7 @@ export type StartupsScreenProps = {
 export function StartupsScreen({ filter, list, lastRefresh, refreshJobId, city, country, headline, aiReady, today, profileNames = {} }: StartupsScreenProps) {
   const router = useRouter();
   const [jobId, setJobId] = useState(refreshJobId);
-  const [starting, startTransition] = useTransition();
+  const [starting, startTransition] = useSafeTransition();
   const [selectedId, setSelectedId] = useState(list.startups[0]?.id ?? null);
   const selected = list.startups.find((startup) => startup.id === selectedId) ?? list.startups[0] ?? null;
 

@@ -2,7 +2,8 @@
 
 import { AlertDialog } from "radix-ui";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toastWithUndo } from "@/components/change-status";
 import { toast } from "@/components/toast";
@@ -38,7 +39,7 @@ export function SendWithGmail({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [sending, startSending] = useTransition();
+  const [sending, startSending] = useSafeTransition();
 
   if (sender.from === null) {
     // hunt: without a Google client on this server, a mailbox (Settings → Mailbox) is the way to send.

@@ -1,7 +1,8 @@
 "use client";
 
 import { RefreshCw, X } from "lucide-react";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toastResult } from "@/components/toast";
 import { cn } from "@/lib/cn";
@@ -23,7 +24,7 @@ const iconButton =
 export function DailyNote({ initial }: { initial: DailyNoteValue }) {
   const [note, setNote] = useState(initial);
   const [hidden, setHidden] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const asked = useRef(false);
 
   // Today's first note, once, after the page is in.

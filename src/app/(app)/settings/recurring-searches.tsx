@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { useTrackSave } from "@/components/save-tracker";
 import { toastResult } from "@/components/toast";
@@ -36,7 +37,7 @@ export function RecurringSearches({ initial, suggestedQuery, sources, countries,
   const [received, setReceived] = useState(initial);
   const [editing, setEditing] = useState<SavedAgentSearch | "new" | null>(null);
   const [deleting, setDeleting] = useState<SavedAgentSearch | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   // Adopt a new server snapshot once, not on local renders after mutations.
   // The editor's keyed draft remains mounted so refreshes do not erase typing.
@@ -176,7 +177,7 @@ function SearchEditor({ search, suggestedQuery, sort, sources, countries, profil
   const [query, setQuery] = useState<SearchQuery>(search?.query ?? { ...(suggestedQuery ?? EMPTY_QUERY), ...startsWith(profileId) });
   const [enabled, setEnabled] = useState(search?.enabled ?? true);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const patch = (change: Partial<SearchQuery>) => setQuery((current) => ({ ...current, ...change }));
   return <form aria-label={search ? `Edit ${search.name}` : "New recurring search"} className="flex flex-col gap-4 border-t border-line pt-4" onSubmit={(event) => {
     event.preventDefault();

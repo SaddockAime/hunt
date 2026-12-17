@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toastWithUndo } from "@/components/change-status";
 import { toast } from "@/components/toast";
@@ -17,7 +17,7 @@ import { SentWayButton } from "./status-control";
  * records it as their own word, with how it went out; no drops it.
  */
 export function SentSuggestion({ id, status }: { id: string; status: ApplicationStatus }) {
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const answer = (accept: boolean, sentVia?: SentVia) =>
     startTransition(async () => {
       const result = await answerSentSuggestion({ id, accept, ...(sentVia ? { sentVia } : {}) });

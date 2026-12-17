@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { PageHeader } from "@/components/page-header";
 import { SafetyTag } from "@/components/safety-notice";
@@ -25,7 +26,7 @@ const name = (item: { company: string; role: string }) => [item.company, item.ro
 
 export function ApplyScreen({ queue, aiReady = false }: { queue: ApplyQueue; /** With AI, a form's own questions can be pasted in the session for draft answers. */ aiReady?: boolean }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   /** The session's queue, as it was when it started, and where it begins. */
   const [session, setSession] = useState<{ items: readonly ApplyItem[]; start: number } | null>(null);
 

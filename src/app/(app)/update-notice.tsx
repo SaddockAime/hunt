@@ -4,6 +4,7 @@ import { CircleArrowUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { toast } from "@/components/toast";
+import { callAction } from "@/lib/call-action";
 import { UPGRADE_GUIDE_URL, type Release } from "@/lib/releases";
 import { dismissUpdate } from "@/lib/update-actions";
 
@@ -76,10 +77,10 @@ export function UpdateNotice({
     // Focus goes on to what follows the notice, rather than to the page.
     nextControl(notice.current)?.focus();
     setHidden(true);
-    const result = await dismissUpdate({ version: release.version });
+    const result = await callAction(() => dismissUpdate({ version: release.version }));
     if (!result.ok) {
       setHidden(false);
-      toast(result.error);
+      toast(result.error, { error: true });
     }
   };
 

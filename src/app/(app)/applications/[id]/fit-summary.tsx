@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { ScoreRing } from "@/components/score-ring";
 import { toast } from "@/components/toast";
@@ -32,7 +33,7 @@ export function FitSummary({
 }) {
   const router = useRouter();
   const [jobId, setJobId] = useState(checking);
-  const [starting, startTransition] = useTransition();
+  const [starting, startTransition] = useSafeTransition();
   const job = useJob(jobId, 0, (update) => {
     if (update.status === "DONE") {
       setJobId(null);

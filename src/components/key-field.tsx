@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,9 +28,16 @@ export function KeyField({
   onSave: (change: { action: "set"; value: string } | { action: "clear" }) => Promise<boolean>;
 }) {
   const [value, setValue] = useState("");
+  const saving = useRef(false);
   const save = async () => {
-    if (!value.trim()) return;
-    if (await onSave({ action: "set", value })) setValue("");
+    // Enter and then leaving the field both ask to save; the first is enough, and a second request would only repeat it.
+    if (!value.trim() || saving.current) return;
+    saving.current = true;
+    try {
+      if (await onSave({ action: "set", value })) setValue("");
+    } finally {
+      saving.current = false;
+    }
   };
   return (
     <div className="flex flex-col gap-2.5">

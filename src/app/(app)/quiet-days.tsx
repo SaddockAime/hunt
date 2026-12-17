@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useOptimistic, useTransition } from "react";
+import { useOptimistic } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { toastResult } from "@/components/toast";
 import { controlBaseClassName } from "@/components/ui/field";
@@ -17,7 +18,7 @@ import { rememberQuietDays } from "./actions";
  */
 export function QuietDays({ days }: { days: number }) {
   const router = useRouter();
-  const [, startTransition] = useTransition();
+  const [, startTransition] = useSafeTransition();
   const [shown, show] = useOptimistic(days);
   const choices = [...new Set([...QUIET_DAYS_CHOICES, days])].sort((a, b) => a - b);
 

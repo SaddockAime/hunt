@@ -3,7 +3,8 @@
 import { Bot } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { EmployerCheck } from "@/components/employer-check";
 import { FilterChip, FilterChips, listingList, listingPreview, ListingRow, listingScreen, listingSplit, ListingTabs, PreviewBody, PreviewCard, PreviewFacts, PreviewHeader, PreviewReasons, RowTag, SourceBar } from "@/components/listing";
@@ -46,7 +47,7 @@ const SETTINGS: Record<NonNullable<AgentView["setupSection"]>, { href: string; l
  */
 export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: AgentTab }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const [runJobId, setRunJobId] = useState(view.runJobId);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<AgentCandidateView | null>(null);

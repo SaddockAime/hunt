@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { formatWhen, KIND_LABELS } from "@/components/email/conversation";
 import { PageHeader } from "@/components/page-header";
@@ -39,7 +40,7 @@ export function InboxScreen({
   applications: { id: string; label: string }[];
 }) {
   const router = useRouter();
-  const [checking, startChecking] = useTransition();
+  const [checking, startChecking] = useSafeTransition();
   const check = () =>
     startChecking(async () => {
       toastResult(await checkInbox({}));
@@ -154,7 +155,7 @@ function Row({ email, timeZone, quiet }: { email: EmailView; timeZone?: string; 
 function Unmatched({ email, timeZone, applications }: { email: EmailView; timeZone?: string; applications: { id: string; label: string }[] }) {
   const router = useRouter();
   const [choice, setChoice] = useState("");
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
   const run = (work: () => Promise<{ ok: boolean }>) =>
     startTransition(async () => {
       if ((await work()).ok) router.refresh();

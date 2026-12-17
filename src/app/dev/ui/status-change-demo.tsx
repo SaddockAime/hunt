@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { changeStatus } from "@/components/change-status";
 import {
@@ -24,7 +24,7 @@ export type DemoApplication = {
 
 /** Changes a real application's status through the shared action, with the Undo toast. */
 export function StatusChangeDemo({ application }: { application: DemoApplication | null }) {
-  const [pending, startTransition] = useTransition();
+  const [pending, startTransition] = useSafeTransition();
 
   if (!application) {
     return (
