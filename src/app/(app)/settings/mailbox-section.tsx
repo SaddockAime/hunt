@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { useTrackSave } from "@/components/save-tracker";
 import { toast, toastResult } from "@/components/toast";
@@ -42,6 +43,9 @@ const MICROSOFT_MESSAGES: Record<string, string> = {
   connected: "Connected to Microsoft.",
   denied: "Microsoft wasn't given access, so nothing changed.",
   expired: "That took too long or didn't start here. Try connecting again.",
+  rejected: "Microsoft refused the sign-in. Check the application ID and the secret's value below.",
+  redirect: "Microsoft says this server's redirect address isn't registered on the app. Add the address shown below as a Web redirect URI.",
+  unavailable: "Microsoft didn't answer, or had a problem. Try connecting again in a moment.",
   failed: "Connecting to Microsoft didn't work. Check the application ID and secret, and try again.",
   "not-configured": "Enter the Microsoft application ID and secret first. See the steps below.",
 };
@@ -128,7 +132,7 @@ export function MailboxSection({
 
 function Connected({ mailbox, reads, onEdit }: { mailbox: NonNullable<MailboxView>; reads: boolean; onEdit: () => void }) {
   const router = useRouter();
-  const [busy, start] = useTransition();
+  const [busy, start] = useSafeTransition();
   const [confirming, setConfirming] = useState(false);
   const run = (work: () => Promise<Parameters<typeof toastResult>[0]>) =>
     start(async () => {
@@ -207,7 +211,7 @@ function ImapForm({ mailbox, onDone }: { mailbox: MailboxView; onDone: () => voi
     smtpHost: saved?.smtpHost ?? chosen.smtp.host,
     smtpPort: String(saved?.smtpPort ?? chosen.smtp.port),
   });
-  const [connecting, start] = useTransition();
+  const [connecting, start] = useSafeTransition();
   const set = (name: keyof typeof fields) => (event: { target: { value: string } }) => setFields({ ...fields, [name]: event.target.value });
 
   const choose = (id: string) => {

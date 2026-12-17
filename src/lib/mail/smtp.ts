@@ -32,14 +32,38 @@ async function transport(settings: Connection) {
   });
 }
 
-/** What went wrong, for the user. The server's own words go to the server's log only. */
-function problem(error: unknown): MailError {
-  const value = error as { code?: string; responseCode?: number; response?: string; message?: string };
-  if (value.code === "EAUTH" || value.responseCode === 535) return new MailError("The mail server refused the user name or password for sending. Check them, and use an app password if your provider has them.");
-  if (value.code === "EDNS" || value.code === "ENOTFOUND") return new MailError("That SMTP server wasn't found. Check its name.");
-  if (value.code === "ESOCKET" || value.code === "ECONNECTION" || value.code === "ETIMEDOUT") return new MailError("The SMTP server didn't answer on that port. Check the server and port.");
-  if (value.code === "EENVELOPE") return new MailError("The mail server wouldn't take that address. Check who it's to.");
-  return new MailError("Sending didn't work. The mail server refused the message; try again, or check the SMTP server and port.", value.response || value.message);
+/** A TLS failure's words in nodemailer's messages: there's no code of its own to go by. */
+const TLS_FAILURE = /certificate|self[- ]signed|ssl|tls|wrong version number|handshake/i;
+
+/**
+ * What went wrong, for the user. The server's own words go to the server's
+ * log only. While `sending`, a timeout or a dropped connection after the
+ * server was reached may have come after it took the message, so it says so:
+ * a second Send would deliver it twice.
+ */
+export function smtpProblem(error: unknown, sending = false): MailError {
+  const value = error as { code?: string; command?: string; responseCode?: number; response?: string; message?: string };
+  const detail = [value.code, value.responseCode, value.response || value.message].filter(Boolean).join(" ");
+  if (value.code === "EAUTH" || value.responseCode === 535) return new MailError("The mail server refused the user name or password for sending. Check them, and use an app password if your provider has them.", detail);
+  if (value.code === "EDNS" || value.code === "ENOTFOUND") return new MailError("That SMTP server wasn't found. Check its name.", detail);
+  if (value.code === "ESOCKET" && TLS_FAILURE.test(value.message ?? "")) {
+    return new MailError("The secure connection to the SMTP server failed on its certificate or settings. Check the port: 465 is secure from the start, 587 upgrades with STARTTLS.", detail);
+  }
+  if (value.code === "ESOCKET" || value.code === "ECONNECTION" || value.code === "ETIMEDOUT") {
+    // Only a connection that was already made can have carried the message; nodemailer's command says how far it got ("CONN" is still connecting).
+    if (sending && value.command && value.command !== "CONN") {
+      return new MailError("The connection to the SMTP server dropped, so hunt can't tell whether the message went out. Check your Sent folder before sending it again.", detail, { maybeSent: true });
+    }
+    return new MailError("The SMTP server didn't answer on that port. Check the server and port.", detail, { transient: true });
+  }
+  if (value.code === "EENVELOPE") return new MailError("The mail server wouldn't take that address. Check who it's to.", detail);
+  const code = value.responseCode ?? 0;
+  if (code === 552) return new MailError("The mail server says the message is too big. The attached PDFs may be larger than it allows.", detail);
+  if (code >= 400 && code < 500) return new MailError("The mail server is busy or limiting messages right now. Try again in a few minutes.", detail, { transient: true });
+  if (code === 550 || code === 553 || code === 554) {
+    return new MailError("The mail server refused the message: the address may not exist, or the message looks like spam to it. Check who it's to.", detail);
+  }
+  return new MailError("Sending didn't work. The mail server refused the message; try again, or check the SMTP server and port.", detail);
 }
 
 /** Signs in to the SMTP server without sending anything, to test the settings. */
@@ -48,7 +72,7 @@ export async function testSmtp(settings: Connection): Promise<void> {
   try {
     await smtp.verify();
   } catch (error) {
-    throw problem(error);
+    throw smtpProblem(error);
   } finally {
     smtp.close();
   }
@@ -61,7 +85,7 @@ export async function sendSmtp(settings: Connection, mail: OutgoingMail): Promis
   try {
     await smtp.sendMail({ envelope: { from: parseAddress(mail.from).address, to: recipients }, raw: buildMessage(mail) });
   } catch (error) {
-    throw problem(error);
+    throw smtpProblem(error, true);
   } finally {
     smtp.close();
   }

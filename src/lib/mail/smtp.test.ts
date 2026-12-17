@@ -13,7 +13,7 @@ vi.mock("nodemailer", () => ({
 const server = vi.hoisted(() => ({ answer: undefined as { host: string; servername?: string } | undefined }));
 vi.mock("./host-guard", () => ({ mailServer: async (host: string) => server.answer ?? { host } }));
 
-import { sendSmtp, testSmtp } from "./smtp";
+import { sendSmtp, smtpProblem, testSmtp } from "./smtp";
 
 // hunt: sending through the user's own SMTP server, with nodemailer mocked.
 
@@ -61,5 +61,31 @@ describe("sendSmtp", () => {
     await expect(testSmtp(settings)).rejects.toThrow("refused the user name or password for sending");
     smtp.sendMail.mockRejectedValue(Object.assign(new Error("dns"), { code: "EDNS" }));
     await expect(sendSmtp(settings, { from: "jane@example.com", to: "a@b.example", subject: "s", body: "b" })).rejects.toThrow("That SMTP server wasn't found.");
+  });
+});
+
+describe("smtpProblem", () => {
+  const words = (error: object, sending = false) => smtpProblem(Object.assign(new Error("x"), error), sending);
+
+  it("names a certificate problem, apart from a server that doesn't answer", () => {
+    expect(words({ code: "ESOCKET", message: "wrong version number" }).message).toContain("465 is secure from the start");
+    expect(words({ code: "ESOCKET", message: "self-signed certificate" }).message).toContain("certificate or settings");
+    expect(words({ code: "ECONNECTION", message: "connect ECONNREFUSED", command: "CONN" })).toMatchObject({ message: expect.stringContaining("didn't answer on that port"), flags: { transient: true } });
+  });
+
+  it("can't tell whether a message went out when the connection dropped after it was made, so it says to check Sent", () => {
+    const dropped = words({ code: "ESOCKET", command: "DATA", message: "Connection closed" }, true);
+    expect(dropped).toMatchObject({ message: expect.stringContaining("Check your Sent folder"), flags: { maybeSent: true } });
+    // Still connecting: nothing could have gone out.
+    expect(words({ code: "ETIMEDOUT", command: "CONN" }, true).flags.maybeSent).toBeFalsy();
+    // A test doesn't send anything.
+    expect(words({ code: "ESOCKET", command: "DATA" }, false).flags.maybeSent).toBeFalsy();
+  });
+
+  it("tells too big, busy and refused apart by the server's code", () => {
+    expect(words({ responseCode: 552 }).message).toContain("too big");
+    expect(words({ responseCode: 451 })).toMatchObject({ message: expect.stringContaining("busy or limiting"), flags: { transient: true } });
+    expect(words({ responseCode: 550 }).message).toContain("address may not exist");
+    expect(words({ responseCode: 535 }).message).toContain("user name or password");
   });
 });

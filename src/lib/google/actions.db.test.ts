@@ -244,4 +244,10 @@ describe("Settings → Google (E15-1)", () => {
     // Mail already in Dossier stays.
     expect(await prisma().emailMessage.count()).toBe(3);
   });
+
+  it("disconnects even when Google can't be asked, and says where to remove the access by hand", async () => {
+    vi.mocked(fetch).mockImplementationOnce(async () => Promise.reject(new TypeError("fetch failed")));
+    expect(await disconnectGoogleAccount({})).toMatchObject({ ok: true, toast: expect.stringContaining("remove it by hand at myaccount.google.com/permissions") });
+    expect(await googleConnection()).toEqual({ status: "disconnected" });
+  });
 });

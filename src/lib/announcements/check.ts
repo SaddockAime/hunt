@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import { logServerError } from "@/lib/log";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
 import type { SettingsData } from "@/lib/settings";
+import { readLimited } from "@/lib/outbound";
 import { appVersion } from "@/lib/version";
 
 import { parseAnnouncements, type Announcement, type AnnouncementFeed } from "./contract";
@@ -58,9 +59,8 @@ type Answer =
 
 /** The answer as JSON, unless it's too big or isn't JSON. */
 async function readJson(response: Response): Promise<unknown> {
-  if (Number(response.headers.get("content-length") ?? 0) > MAX_BYTES) return null;
-  const text = await response.text();
-  if (text.length > MAX_BYTES) return null;
+  const text = await readLimited(response, MAX_BYTES);
+  if (text === null) return null;
   return JSON.parse(text) as unknown;
 }
 

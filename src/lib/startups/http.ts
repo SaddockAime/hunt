@@ -4,6 +4,7 @@ import { lookup as dnsLookup } from "node:dns";
 
 import { env } from "@/lib/env";
 import { fetchHtml, type FetchedPage } from "@/lib/posting-fetch";
+import { readLimited } from "@/lib/outbound";
 import { REPOSITORY_URL } from "@/lib/releases";
 import { appVersion } from "@/lib/version";
 
@@ -47,10 +48,9 @@ export async function getText(url: string, { signal }: { signal?: AbortSignal } 
     throw new SourceError(timeout.aborted ? "took too long to answer" : "couldn't be reached");
   }
   if (!response.ok) throw new SourceError(`answered with an error (${response.status})`);
-  const length = Number(response.headers.get("content-length") ?? 0);
-  if (length > MAX_BYTES) throw new SourceError("sent too much");
-  const text = await response.text();
-  if (text.length > MAX_BYTES) throw new SourceError("sent too much");
+  // Read as it arrives: a missing or false Content-Length doesn't let a huge answer into memory.
+  const text = await readLimited(response, MAX_BYTES);
+  if (text === null) throw new SourceError("sent too much");
   return text;
 }
 

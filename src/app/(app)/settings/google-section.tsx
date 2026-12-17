@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { useTrackSave } from "@/components/save-tracker";
 import { toast, toastResult } from "@/components/toast";
@@ -66,6 +67,8 @@ export const CALLBACK_MESSAGES: Record<string, string> = {
   denied: "Google wasn't given access, so nothing changed.",
   expired: "That took too long or didn't start here. Try connecting again.",
   rejected: "Google refused the sign-in. Check the client ID and secret below.",
+  redirect: "Google says this server's redirect address isn't registered for the OAuth client. Add the address shown below to its authorized redirect URIs.",
+  unavailable: "Google didn't answer, or had a problem. Try connecting again in a moment.",
   failed: "Connecting to Google didn't work. Try again.",
   "not-configured": "Google isn't set up on this server yet. See the steps below.",
 };
@@ -101,7 +104,7 @@ export function GoogleSection({
   const [timeZone, setTimeZone] = useState(initial.workTimeZone ?? "");
   const [calendarId, setCalendarId] = useState(initial.calendarId);
   const [confirming, setConfirming] = useState(false);
-  const [checking, startChecking] = useTransition();
+  const [checking, startChecking] = useSafeTransition();
 
   const change = (next: Partial<GoogleSettings>) => {
     const previous = settings;
@@ -355,7 +358,7 @@ function Permission({ granted, group, label }: { granted: boolean; group: string
 /** hunt: one harmless read for each permission, to see that it works. Nothing is sent. */
 function TestConnection() {
   const [checks, setChecks] = useState<ConnectionCheck[] | null>(null);
-  const [testing, startTesting] = useTransition();
+  const [testing, startTesting] = useSafeTransition();
   const test = () =>
     startTesting(async () => {
       const result = await testConnection({});

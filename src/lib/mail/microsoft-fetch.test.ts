@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // hunt: Microsoft Graph with a fake fetch: the token, the inbox check and
 // its cursor, sending, and what each refusal says.
@@ -23,7 +23,22 @@ let answers: Record<string, (call: Call) => Response> = {};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const message = (id: string) => ({ id, subject: `Mail ${id}`, internetMessageId: `<${id}@northwind.example>`, from: { emailAddress: { address: "a.keller@northwind.example" } }, receivedDateTime: "2026-12-10T09:00:00Z", body: { contentType: "text", content: "Hello" } });
 
+/** Lets the waits between a read's tries pass without really waiting. */
+async function settled<T>(work: Promise<T>): Promise<T> {
+  const guarded = work.then(
+    (value) => ({ value }),
+    (error: unknown) => ({ error }),
+  );
+  await vi.advanceTimersByTimeAsync(60_000);
+  const outcome = await guarded;
+  if ("error" in outcome) throw outcome.error;
+  return outcome.value;
+}
+
+afterEach(() => vi.useRealTimers());
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
   calls = [];
   answers = { token: () => json({ access_token: "access-1", expires_in: 3600, refresh_token: "refresh-2" }) };
   settings.current = { microsoftClientId: "app", microsoftClientSecretEnc: encryptSecret(MICROSOFT_CLIENT_SECRET, "client-secret") };
@@ -73,7 +88,7 @@ describe("the token", () => {
     answers.token = () => json({ error: "invalid_grant" }, 400);
     await expect(testMicrosoft()).rejects.toThrow("Connect your Microsoft account again.");
     answers.token = () => json({ error: "invalid_client" }, 401);
-    await expect(testMicrosoft()).rejects.toThrow("Check the application (client) ID and secret");
+    await expect(testMicrosoft()).rejects.toThrow("Check the application (client) ID and the secret's value");
     answers.token = () => json({ nothing: true });
     await expect(testMicrosoft()).rejects.toThrow("an answer hunt doesn't understand");
   });
@@ -87,9 +102,59 @@ describe("the token", () => {
     await expect(exchangeMicrosoftCode("c", "r", "v")).rejects.toThrow("first");
   });
 
-  it("says so when Microsoft can't be reached", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("offline"))));
-    await expect(testMicrosoft()).rejects.toThrow("Couldn't reach Microsoft.");
+  it("says so when Microsoft can't be reached, after asking again a few times", async () => {
+    const fetchMock = vi.fn(async () => Promise.reject(new Error("offline")));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(settled(testMicrosoft())).rejects.toThrow("The connection to Microsoft dropped.");
+    // The read is tried four times, the token request each time (a busy moment passes).
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("calls a busy sign-in service busy, and a wrong redirect address a redirect problem, not a wrong secret", async () => {
+    answers.token = () => json({ error: "temporarily_unavailable" }, 503);
+    await expect(settled(testMicrosoft())).rejects.toMatchObject({ message: expect.stringContaining("sign-in service had a problem"), flags: { transient: true } });
+    answers.token = () => json({ error: "invalid_request", error_description: "AADSTS50011: The redirect URI does not match." }, 400);
+    await expect(testMicrosoft()).rejects.toMatchObject({ problem: "redirect", message: expect.stringContaining("redirect address isn't registered") });
+  });
+
+  it("refreshes once when several calls ask at the same moment", async () => {
+    answers["/me/mailFolders/inbox?"] = () => json({ id: "inbox" });
+    await Promise.all([testMicrosoft(), testMicrosoft(), testMicrosoft()]);
+    expect(calls.filter((call) => call.url.endsWith("/token"))).toHaveLength(1);
+  });
+});
+
+describe("when Graph answers badly", () => {
+  it("asks again for a read that hit a busy moment, and carries on when it passes", async () => {
+    let tries = 0;
+    answers["/me/mailFolders/inbox?"] = () => (++tries < 3 ? new Response("", { status: 503 }) : json({ id: "inbox" }));
+    await settled(testMicrosoft());
+    expect(tries).toBe(3);
+  });
+
+  it("waits as long as Microsoft asked with Retry-After, then gives up with the right words", async () => {
+    answers["/me/mailFolders/inbox?"] = () => new Response("", { status: 429, headers: { "retry-after": "2" } });
+    await expect(settled(testMicrosoft())).rejects.toMatchObject({ problem: "quota", message: expect.stringContaining("slow down") });
+    expect(calls.filter((call) => call.url.includes("mailFolders"))).toHaveLength(4);
+  });
+
+  it("gets a fresh token once on a 401 before calling the access revoked", async () => {
+    let tries = 0;
+    answers["/me/mailFolders/inbox?"] = () => (++tries === 1 ? new Response("", { status: 401 }) : json({ id: "inbox" }));
+    await testMicrosoft();
+    expect(calls.filter((call) => call.url.endsWith("/token"))).toHaveLength(2);
+    answers["/me/mailFolders/inbox?"] = () => new Response("", { status: 401 });
+    await expect(testMicrosoft()).rejects.toMatchObject({ problem: "revoked" });
+  });
+
+  it("never sends a second time: a refusal or a timeout is reported once", async () => {
+    answers["/me/sendMail"] = () => new Response("", { status: 503 });
+    await expect(sendMicrosoft({ from: "jane@outlook.com", to: "a@b.example", subject: "S", body: "B", messageId: "<1@x>" })).rejects.toThrow("Microsoft had a problem");
+    expect(calls.filter((call) => call.url.endsWith("/me/sendMail"))).toHaveLength(1);
+
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => (String(url).endsWith("/token") ? json({ access_token: "a", expires_in: 3600 }) : Promise.reject(Object.assign(new Error("reset"), { cause: { code: "ECONNRESET" } })))));
+    forgetMicrosoftToken();
+    await expect(sendMicrosoft({ from: "jane@outlook.com", to: "a@b.example", subject: "S", body: "B", messageId: "<1@x>" })).rejects.toMatchObject({ message: expect.stringContaining("Check Sent Items"), flags: { maybeSent: true } });
   });
 });
 
@@ -132,7 +197,7 @@ describe("fetchMicrosoftMail", () => {
     [500, "Microsoft had a problem with that."],
   ])("says what a %i means", async (status, words) => {
     answers["/messages/delta?"] = () => new Response("", { status });
-    await expect(fetchMicrosoftMail("jane@outlook.com", null)).rejects.toThrow(words);
+    await expect(settled(fetchMicrosoftMail("jane@outlook.com", null))).rejects.toThrow(words);
   });
 });
 

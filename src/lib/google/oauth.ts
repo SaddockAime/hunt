@@ -10,6 +10,7 @@ import { deriveKey } from "@/lib/keys";
 import { decryptSecret, GOOGLE_CLIENT_SECRET, SecretUnreadable } from "@/lib/secrets";
 import type { SettingsData } from "@/lib/settings";
 import { loadSettings } from "@/lib/settings-data";
+import { networkDetail, networkProblem, networkWords, retryAfterMs } from "@/lib/outbound";
 
 import { googleUrl } from "./endpoints";
 import { GoogleError } from "./errors";
@@ -165,27 +166,41 @@ const tokenSchema = z.object({
 });
 export type TokenAnswer = z.infer<typeof tokenSchema>;
 
+/** The redirect address Google has to be told about, for the message that says so. */
+const REDIRECT_MISMATCH = "Google says this server's redirect address isn't one registered for the OAuth client. Add the address shown in Settings → Google to its authorized redirect URIs, then connect again.";
+
 async function postToken(body: Record<string, string>, signal?: AbortSignal): Promise<TokenAnswer> {
+  const timeout = AbortSignal.timeout(15_000);
   let response: Response;
   try {
     response = await fetch(googleUrl("oauth2", "/token"), {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(body),
-      signal: signal ?? AbortSignal.timeout(15_000),
+      signal: signal ?? timeout,
       cache: "no-store",
     });
-  } catch {
-    throw new GoogleError("unavailable", "Couldn't reach Google. Check the server's connection and try again.");
+  } catch (error) {
+    const problem = networkProblem(error, { timedOut: timeout.aborted });
+    throw new GoogleError("unavailable", networkWords(problem, "Google"), `token: ${networkDetail(problem)}`, undefined, undefined, { transient: true });
   }
-  const json = (await response.json().catch(() => null)) as { error?: string } | null;
+  const json = (await response.json().catch(() => null)) as { error?: string; error_description?: string } | null;
   if (!response.ok) {
+    const detail = `token: HTTP ${response.status}${json?.error ? ` ${json.error}` : ""}`;
+    // Google having a bad moment, or asking for a pause, says nothing about the client ID and secret.
+    if (response.status === 429 || response.status >= 500) {
+      throw new GoogleError("unavailable", "Google's sign-in service had a problem. Try again in a moment.", detail, response.status, retryAfterMs(response), { transient: true });
+    }
     // invalid_grant: the refresh token was revoked, expired or the password changed.
-    if (json?.error === "invalid_grant") throw new GoogleError("revoked", "Google no longer accepts hunt's access. Connect your Google account again.");
-    throw new GoogleError("rejected", "Google refused the sign-in. Check the client ID and secret in Settings → Google.");
+    if (json?.error === "invalid_grant") throw new GoogleError("revoked", "Google no longer accepts hunt's access. Connect your Google account again.", detail, response.status);
+    if (json?.error === "redirect_uri_mismatch" || /redirect_uri/i.test(json?.error_description ?? "")) throw new GoogleError("redirect", REDIRECT_MISMATCH, detail, response.status);
+    if (json?.error === "invalid_client" || json?.error === "unauthorized_client") {
+      throw new GoogleError("rejected", "Google refused the sign-in. Check the client ID and secret in Settings → Google.", detail, response.status);
+    }
+    throw new GoogleError("rejected", "Google refused the sign-in. Check the client ID and secret in Settings → Google, and the redirect address.", detail, response.status);
   }
   const parsed = tokenSchema.safeParse(json);
-  if (!parsed.success) throw new GoogleError("unavailable", "Google sent an answer hunt doesn't understand.");
+  if (!parsed.success) throw new GoogleError("unavailable", "Google sent an answer hunt doesn't understand.", "token: unexpected shape");
   return parsed.data;
 }
 
@@ -203,14 +218,20 @@ export async function refreshAccessToken(refreshToken: string, signal?: AbortSig
   return postToken({ refresh_token: refreshToken, client_id: client.id, client_secret: client.secret, grant_type: "refresh_token" }, signal);
 }
 
-/** Tells Google to forget the grant. Best effort: a token that's already gone is fine. */
-export async function revokeToken(token: string): Promise<void> {
-  await fetch(googleUrl("oauth2", "/revoke"), {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ token }),
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => {});
+/** Tells Google to forget the grant. Best effort, since hunt forgets it either way: false when Google couldn't be asked, so the screen can say where to remove it by hand. */
+export async function revokeToken(token: string): Promise<boolean> {
+  try {
+    const response = await fetch(googleUrl("oauth2", "/revoke"), {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    // 400 is a token Google no longer has: as good as revoked.
+    return response.ok || response.status === 400;
+  } catch {
+    return false;
+  }
 }
 
 /**

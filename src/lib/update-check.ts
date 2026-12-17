@@ -2,6 +2,7 @@ import "server-only";
 
 import { env } from "@/lib/env";
 import { logServerError } from "@/lib/log";
+import { readLimited } from "@/lib/outbound";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
 import type { SettingsData } from "@/lib/settings";
 import { appVersion } from "@/lib/version";
@@ -33,7 +34,10 @@ export async function latestRelease(fetchImpl: typeof fetch = fetch, base = env.
       cache: "no-store",
     });
     if (!response.ok) return null;
-    const release = (await response.json()) as { tag_name?: unknown; html_url?: unknown };
+    // A release is a few kilobytes; anything much bigger isn't one.
+    const text = await readLimited(response, 256 * 1024);
+    if (text === null) return null;
+    const release = JSON.parse(text) as { tag_name?: unknown; html_url?: unknown };
     if (typeof release.tag_name !== "string" || typeof release.html_url !== "string" || !isReleasePage(release.html_url)) return null;
     return { version: release.tag_name.replace(/^v/i, ""), url: release.html_url };
   } catch {

@@ -2,10 +2,10 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { getSession } from "@/lib/auth/session";
 import { saveGoogleAccount } from "@/lib/google/account";
-import { GoogleError } from "@/lib/google/errors";
+import { callbackOutcome, GoogleError, logLine } from "@/lib/google/errors";
 import { CALLBACK_PATH, emailFromIdToken, exchangeCode, PKCE_COOKIE, redirectUri, verifyState } from "@/lib/google/oauth";
 import { publicOrigin } from "@/lib/google/origin";
-import { logServerError } from "@/lib/log";
+import { logServerError, logServerWarning } from "@/lib/log";
 
 /**
  * Where Google sends the browser back after consent (E15-1). It comes from
@@ -45,7 +45,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     await saveGoogleAccount({ email, refreshToken: tokens.refresh_token, scopes: tokens.scope });
     return back("connected");
   } catch (error) {
-    if (!(error instanceof GoogleError)) logServerError("google callback", error);
-    return back(error instanceof GoogleError && error.problem === "rejected" ? "rejected" : "failed");
+    if (error instanceof GoogleError) logServerWarning("google callback", logLine(error));
+    else logServerError("google callback", error);
+    return back(error instanceof GoogleError ? callbackOutcome(error) : "failed");
   }
 }

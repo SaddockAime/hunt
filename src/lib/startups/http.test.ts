@@ -36,7 +36,8 @@ describe("Startups' requests (#222)", () => {
     await expect(getText("https://example.com/a")).rejects.toThrow("answered with an error (503)");
     stubFetch(() => refused());
     await expect(getText("https://example.com/a")).rejects.toThrow("couldn't be reached");
-    stubFetch(() => new Response("x", { headers: { "content-length": String(10 * 1024 * 1024) } }));
+    // No Content-Length to trust: the size is counted as it arrives.
+    stubFetch(() => new Response("x".repeat(6 * 1024 * 1024)));
     await expect(getText("https://example.com/a")).rejects.toThrow("sent too much");
     stubFetch(() => new Response("not json"));
     await expect(getJson("https://example.com/a")).rejects.toThrow("didn't answer with JSON");

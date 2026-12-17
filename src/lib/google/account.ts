@@ -3,6 +3,8 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret, GOOGLE_TOKEN, SecretUnreadable } from "@/lib/secrets";
 
+import { networkDetail, networkProblem, networkWords, pause, readJsonLimited, retryAfterMs } from "@/lib/outbound";
+
 import { GoogleError, isPassing } from "./errors";
 import { googleClient, hasScopes, refreshAccessToken, revokeToken, type ScopeGroup } from "./oauth";
 
@@ -94,17 +96,24 @@ export async function saveGoogleAccount({ email, refreshToken, scopes }: { email
   tokens.delete(ACCOUNT_ID);
 }
 
-/** Disconnects: revokes the grant at Google and forgets the account. Mail already fetched stays. */
-export async function disconnectGoogle(): Promise<void> {
+/**
+ * Disconnects: revokes the grant at Google and forgets the account. Mail
+ * already fetched stays. False when Google couldn't be told (offline, or the
+ * saved access can't be read): hunt has forgotten it, but the grant is still
+ * listed at myaccount.google.com/permissions until it's removed there.
+ */
+export async function disconnectGoogle(): Promise<boolean> {
   const account = await loadGoogleAccount();
-  if (!account) return;
+  if (!account) return true;
+  let revoked = false;
   try {
-    await revokeToken(decryptSecret(GOOGLE_TOKEN, account.refreshTokenEnc));
+    revoked = await revokeToken(decryptSecret(GOOGLE_TOKEN, account.refreshTokenEnc));
   } catch (error) {
     if (!(error instanceof SecretUnreadable)) throw error;
   }
   await prisma.googleAccount.deleteMany({ where: { id: ACCOUNT_ID } });
   tokens.delete(ACCOUNT_ID);
+  return revoked;
 }
 
 // On globalThis, so the dev server's hot reloads keep them.
@@ -152,45 +161,48 @@ const SLOW_DOWN = "Google asks hunt to slow down. Try again in a few minutes.";
 /** Before the second, third and fourth try, when the error passes (public issue 68). */
 const RETRY_DELAYS_MS = [1000, 3000, 9000];
 
-/** Google's reason for refusing ("rateLimitExceeded"), from the body of its error, or "" when it gives none. */
+/** Google's reason for refusing ("rateLimitExceeded", "accessNotConfigured"), from the body of its error, or "" when it gives none. */
 async function refusalReason(response: Response): Promise<string> {
   try {
-    const body = (await response.json()) as { error?: { errors?: { reason?: string }[]; status?: string } };
-    return body.error?.errors?.[0]?.reason ?? body.error?.status ?? "";
+    const body = (await response.json()) as { error?: { errors?: { reason?: string }[]; status?: string; details?: { reason?: string }[] } };
+    return body.error?.errors?.[0]?.reason ?? body.error?.details?.find((detail) => detail.reason)?.reason ?? body.error?.status ?? "";
   } catch {
     return "";
   }
 }
 
-/** The Retry-After header, in milliseconds, at most a minute; undefined without one. */
-function retryAfterMs(response: Response): number | undefined {
-  const seconds = Number(response.headers.get("retry-after"));
-  return response.headers.has("retry-after") && Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds, 60) * 1000 : undefined;
-}
-
-const pause = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
-  });
+/** Which Google API a URL is for, as the Cloud console names it. */
+const apiName = (url: URL) => (url.hostname.startsWith("gmail.") ? "Gmail API" : url.pathname.startsWith("/calendar") ? "Google Calendar API" : "Google API");
 
 /**
  * Calls a Google API with the account's token and returns its JSON. Errors
  * become GoogleErrors; tokens never reach a message or the log. With `retry`,
- * for the inbox check, which nobody waits for: when Google asks for a pause
- * or has a problem of its own, it's asked again a few times, after a while.
- * Gmail refuses a share of a long run of requests that way (public issue 68).
+ * for the inbox check, which nobody waits for: when Google asks for a pause,
+ * has a problem of its own or the connection drops, it's asked again a few
+ * times, after a while. Gmail refuses a share of a long run of requests that
+ * way (public issue 68). A 401 is always tried once more with a fresh token
+ * before the access is called revoked: an access token can be refused while
+ * the grant behind it is fine.
  */
 export async function googleFetch<T = unknown>(
   group: ScopeGroup,
   url: string | URL,
   options: { method?: string; body?: unknown; signal?: AbortSignal; retry?: boolean } = {},
 ): Promise<T> {
+  let refreshed = false;
   for (let attempt = 0; ; attempt++) {
     try {
       return await googleFetchOnce<T>(group, url, options);
     } catch (error) {
-      if (!options.retry || !isPassing(error) || attempt >= RETRY_DELAYS_MS.length || options.signal?.aborted) throw error;
+      if (error instanceof GoogleError && error.status === 401 && !refreshed) {
+        // The cached token may be one Google has since dropped: ask for a new one and go again.
+        refreshed = true;
+        tokens.delete(ACCOUNT_ID);
+        attempt--;
+        continue;
+      }
+      // A call that may already have gone through (a send) is never repeated here.
+      if (!options.retry || !isPassing(error) || (error as GoogleError).flags?.maybeSent || attempt >= RETRY_DELAYS_MS.length || options.signal?.aborted) throw error;
       await pause((error as GoogleError).retryAfterMs ?? RETRY_DELAYS_MS[attempt], options.signal);
     }
   }
@@ -203,6 +215,8 @@ async function googleFetchOnce<T>(
 ): Promise<T> {
   const token = await accessToken(group, signal);
   const timeout = AbortSignal.timeout(30_000);
+  const target = new URL(url);
+  const path = target.pathname;
   let response: Response;
   try {
     response = await fetch(url, {
@@ -212,27 +226,46 @@ async function googleFetchOnce<T>(
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       cache: "no-store",
     });
-  } catch {
-    throw new GoogleError("unavailable", "Couldn't reach Google. Try again in a moment.");
+  } catch (error) {
+    const problem = networkProblem(error, { timedOut: timeout.aborted });
+    // A send that timed out or dropped may have gone out: saying "couldn't reach Google" would invite a second one.
+    const maybeSent = method !== "GET" && problem.maybeReceived;
+    const message = maybeSent
+      ? group === "send"
+        ? "Google didn't confirm in time, so hunt can't tell whether the email went out. Check your Sent folder in Gmail before sending it again."
+        : "Google didn't confirm in time, so hunt can't tell whether that went through. Check in Google before trying again."
+      : networkWords(problem, "Google");
+    throw new GoogleError("unavailable", message, `${path}: ${networkDetail(problem)}`, undefined, undefined, { transient: true, maybeSent });
   }
-  const path = new URL(url).pathname;
   if (response.status === 401) {
     tokens.delete(ACCOUNT_ID);
-    throw new GoogleError("revoked", "Google no longer accepts hunt's access. Connect your Google account again.", `${path}: 401`);
+    throw new GoogleError("revoked", "Google no longer accepts hunt's access. Connect your Google account again.", `${path}: 401`, 401);
   }
   if (response.status === 403) {
     // Gmail says 403 for its per-user rate limit too, not only for a missing permission: the reason tells them apart.
     const reason = await refusalReason(response);
     if (/rateLimit|quota|dailyLimit/i.test(reason)) throw new GoogleError("quota", SLOW_DOWN, `${path}: 403 ${reason}`, 403, retryAfterMs(response));
+    // The API itself is off in the user's own Cloud project: a setup step, not a permission to grant.
+    if (/accessNotConfigured|SERVICE_DISABLED/i.test(reason)) {
+      throw new GoogleError(
+        "rejected",
+        `The ${apiName(target)} isn't turned on in your Google Cloud project. Open APIs & Services → Library in the Cloud console, enable it, wait a minute and try again.`,
+        `${path}: 403 ${reason}`,
+        403,
+      );
+    }
     throw new GoogleError("scope", "Google refused that. Check the permissions in Settings → Google.", `${path}: 403${reason ? ` ${reason}` : ""}`, 403);
   }
   if (response.status === 429) throw new GoogleError("quota", SLOW_DOWN, `${path}: 429`, 429, retryAfterMs(response));
   if (response.status === 404 || response.status === 410) {
     throw new GoogleError("unavailable", "Google couldn't find that. It may have been deleted.", `${path}: ${response.status}`, response.status);
   }
-  if (!response.ok) throw new GoogleError("unavailable", "Google had a problem with that. Try again in a moment.", `${path}: HTTP ${response.status}`, response.status);
+  if (!response.ok) throw new GoogleError("unavailable", "Google had a problem with that. Try again in a moment.", `${path}: HTTP ${response.status}`, response.status, retryAfterMs(response));
   if (response.status === 204) return undefined as T;
-  const length = Number(response.headers.get("content-length") ?? 0);
-  if (length > MAX_BYTES) throw new GoogleError("unavailable", "Google's answer was too big.", `${path}: ${length} bytes`);
-  return (await response.json()) as T;
+  // Read as it arrives, so the limit doesn't depend on a Content-Length Google may not send.
+  const read = await readJsonLimited<T>(response, MAX_BYTES);
+  if (!read.ok) {
+    throw new GoogleError("unavailable", read.reason === "too-big" ? "Google's answer was too big." : "Google sent an answer hunt doesn't understand.", `${path}: ${read.reason}`);
+  }
+  return read.data;
 }

@@ -7,6 +7,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { ApplicationStatus } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
 import { isAiConfigured } from "@/lib/ai/config";
+import { logServerWarning } from "@/lib/log";
 import { draftReplyJob, replyJobKey } from "@/lib/jobs/draft-reply";
 import { findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
 import { loadMailAccount } from "@/lib/mail/account";
@@ -20,7 +21,7 @@ import { applyStatusChange } from "@/lib/status-changes";
 
 import { disconnectGoogle, googleConnection } from "./account";
 import { proposeSlots, scheduleInterview } from "./availability";
-import { GoogleError } from "./errors";
+import { GoogleError, logLine } from "./errors";
 import { worthSuggesting } from "./matching";
 import { loadGoogleClientConfig } from "./oauth";
 import { sendApplicationEmail, sendApplicationMessage, sendReply } from "./send";
@@ -38,7 +39,11 @@ async function google<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof GoogleError) throw new ActionError(error.message);
+    if (error instanceof GoogleError) {
+      // What Google (or the mailbox) said stays in the server's log; the person gets the message.
+      logServerWarning("google", logLine(error));
+      throw new ActionError(error.message);
+    }
     throw error;
   }
 }
@@ -118,9 +123,9 @@ export const saveGoogleClient = action(
 
 /** "Disconnect": revokes Dossier's access at Google. Mail already in Dossier stays. */
 export const disconnectGoogleAccount = action(z.object({}), async (_, { toast }) => {
-  await google(disconnectGoogle);
+  const revoked = await google(disconnectGoogle);
   revalidatePath("/settings");
-  toast("Disconnected from Google.");
+  toast(revoked ? "Disconnected from Google." : "Disconnected from Google. Google couldn't be reached to take hunt's access back: remove it by hand at myaccount.google.com/permissions.");
   return null;
 });
 

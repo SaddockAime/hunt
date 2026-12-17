@@ -8,6 +8,9 @@ import { decryptSecret, MICROSOFT_CLIENT_SECRET, SecretUnreadable } from "@/lib/
 import { loadSettings } from "@/lib/settings-data";
 
 import { loadMailAccount, mailSecret, updateMailSecret } from "./account";
+import { isPassing } from "@/lib/google/errors";
+import { networkDetail, networkProblem, networkWords, readJsonLimited, retryAfterMs, withRetry } from "@/lib/outbound";
+
 import { MailError } from "./errors";
 import { imapThread, MICROSOFT_ID, type IncomingMail } from "./incoming";
 
@@ -25,6 +28,9 @@ const MICROSOFT_SCOPES = ["openid", "email", "offline_access", "User.Read", "Mai
 /** Microsoft's sign-in for any account: personal (Outlook.com) or work and school (Microsoft 365). */
 const LOGIN = "https://login.microsoftonline.com/common/oauth2/v2.0";
 const GRAPH = "https://graph.microsoft.com/v1.0";
+
+/** The most of Microsoft's answer that is read: a page of mail with bodies is far below this. */
+const MAX_ANSWER_BYTES = 20 * 1024 * 1024;
 
 /** The first check looks this far back, as Gmail's does. */
 const FIRST_LOOK_DAYS = 21;
@@ -65,26 +71,49 @@ export function microsoftAuthorizeUrl({ clientId, redirect, state, challenge }: 
 const tokenSchema = z.object({ access_token: z.string(), expires_in: z.number(), refresh_token: z.string().optional(), scope: z.string().default(""), id_token: z.string().optional() });
 type TokenAnswer = z.infer<typeof tokenSchema>;
 
+/** Microsoft's error code ("AADSTS50011") from a sign-in answer: the code is safe to log, the description isn't. */
+const aadCode = (description: string | undefined) => /AADSTS\d+/.exec(description ?? "")?.[0];
+
 async function postToken(body: Record<string, string>): Promise<TokenAnswer> {
+  const timeout = AbortSignal.timeout(15_000);
   let response: Response;
   try {
     response = await fetch(`${LOGIN}/token`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(body),
-      signal: AbortSignal.timeout(15_000),
+      signal: timeout,
       cache: "no-store",
     });
-  } catch {
-    throw new MailError("Couldn't reach Microsoft. Check the server's connection and try again.");
+  } catch (error) {
+    const problem = networkProblem(error, { timedOut: timeout.aborted });
+    throw new MailError(networkWords(problem, "Microsoft"), `token: ${networkDetail(problem)}`, { transient: true });
   }
-  const json = (await response.json().catch(() => null)) as { error?: string } | null;
+  const read = await readJsonLimited<{ error?: string; error_description?: string }>(response, MAX_ANSWER_BYTES);
+  const json = read.ok ? read.data : null;
   if (!response.ok) {
-    if (json?.error === "invalid_grant") throw new MailError("Microsoft no longer accepts hunt's access. Connect your Microsoft account again.");
-    throw new MailError("Microsoft refused the sign-in. Check the application (client) ID and secret in Settings → Mailbox.", json?.error);
+    const code = aadCode(json?.error_description);
+    const detail = `token: HTTP ${response.status}${json?.error ? ` ${json.error}` : ""}${code ? ` ${code}` : ""}`;
+    // Microsoft having a bad moment, or asking for a pause, says nothing about the application's ID and secret.
+    if (response.status === 429 || response.status >= 500) {
+      throw new MailError("Microsoft's sign-in service had a problem. Try again in a moment.", detail, { status: response.status, retryAfterMs: retryAfterMs(response), transient: true });
+    }
+    if (json?.error === "invalid_grant") {
+      throw new MailError("Microsoft no longer accepts hunt's access. Connect your Microsoft account again.", detail, { problem: "revoked", status: response.status });
+    }
+    // AADSTS50011: the redirect address isn't one registered on the app.
+    if (code === "AADSTS50011" || code === "AADSTS500112") {
+      throw new MailError(
+        "Microsoft says this server's redirect address isn't registered on the app. Add the address shown in Settings → Mailbox as a Web redirect URI, then connect again.",
+        detail,
+        { problem: "redirect", status: response.status },
+      );
+    }
+    // AADSTS7000215: wrong secret (use the secret's Value, not its ID). AADSTS700016: no such application.
+    throw new MailError("Microsoft refused the sign-in. Check the application (client) ID and the secret's value in Settings → Mailbox.", detail, { problem: "rejected", status: response.status });
   }
   const parsed = tokenSchema.safeParse(json);
-  if (!parsed.success) throw new MailError("Microsoft sent an answer hunt doesn't understand.");
+  if (!parsed.success) throw new MailError("Microsoft sent an answer hunt doesn't understand.", "token: unexpected shape");
   return parsed.data;
 }
 
@@ -95,12 +124,24 @@ export async function exchangeMicrosoftCode(code: string, redirect: string, veri
   return postToken({ client_id: client.id, client_secret: client.secret, code, redirect_uri: redirect, grant_type: "authorization_code", code_verifier: verifier, scope: MICROSOFT_SCOPES.join(" ") });
 }
 
-const globalForTokens = globalThis as unknown as { microsoftToken?: { token: string; expires: number } };
+const globalForTokens = globalThis as unknown as { microsoftToken?: { token: string; expires: number }; microsoftRefresh?: Promise<string> };
 
-/** A valid access token, refreshed when it's about to expire; Microsoft's new refresh token is kept. */
+/**
+ * A valid access token, refreshed when it's about to expire; Microsoft's new
+ * refresh token is kept. One refresh at a time: Microsoft replaces the
+ * refresh token with each use, so two at once would spend the same one twice
+ * and the second would be refused.
+ */
 async function accessToken(): Promise<string> {
   const cached = globalForTokens.microsoftToken;
   if (cached && cached.expires > Date.now() + 60_000) return cached.token;
+  globalForTokens.microsoftRefresh ??= refreshToken().finally(() => {
+    globalForTokens.microsoftRefresh = undefined;
+  });
+  return globalForTokens.microsoftRefresh;
+}
+
+async function refreshToken(): Promise<string> {
   const [account, client] = await Promise.all([loadMailAccount(), microsoftClient()]);
   if (!account || account.kind !== "MICROSOFT") throw new MailError("Connect your Microsoft account in Settings → Mailbox first.");
   if (!client) throw new MailError("Enter the Microsoft application (client) ID and secret in Settings → Mailbox again.");
@@ -122,30 +163,63 @@ class DeltaExpired extends MailError {
   }
 }
 
+/** Before the second, third and fourth try of a read, when Microsoft is busy or the connection drops. */
+const RETRY_DELAYS_MS = [1000, 3000, 9000];
+
 async function graph<T>(url: string, init: { method?: string; body?: string; headers?: Record<string, string>; token?: string } = {}): Promise<T> {
+  const method = init.method ?? "GET";
+  let refreshed = false;
+  // A read is asked again when it passes; a send never is, since it may have gone out.
+  return withRetry(
+    async () => {
+      for (;;) {
+        try {
+          return await graphOnce<T>(url, { ...init, method });
+        } catch (error) {
+          // The access token may be one Microsoft has dropped: a fresh one, once, before the access is called revoked.
+          if (error instanceof MailError && error.status === 401 && !init.token && !refreshed) {
+            refreshed = true;
+            forgetMicrosoftToken();
+            continue;
+          }
+          throw error;
+        }
+      }
+    },
+    { delays: method === "GET" ? RETRY_DELAYS_MS : [], again: (error) => error instanceof MailError && !error.flags.maybeSent && isPassing(error) },
+  );
+}
+
+async function graphOnce<T>(url: string, init: { method: string; body?: string; headers?: Record<string, string>; token?: string }): Promise<T> {
   const token = init.token ?? (await accessToken());
+  const timeout = AbortSignal.timeout(30_000);
+  const target = url.startsWith("https://") ? url : `${GRAPH}${url}`;
+  const path = new URL(target).pathname;
   let response: Response;
   try {
-    response = await fetch(url.startsWith("https://") ? url : `${GRAPH}${url}`, {
-      method: init.method ?? "GET",
-      headers: { authorization: `Bearer ${token}`, ...init.headers },
-      body: init.body,
-      signal: AbortSignal.timeout(30_000),
-      cache: "no-store",
-    });
-  } catch {
-    throw new MailError("Couldn't reach Microsoft. Try again in a moment.");
+    response = await fetch(target, { method: init.method, headers: { authorization: `Bearer ${token}`, ...init.headers }, body: init.body, signal: timeout, cache: "no-store" });
+  } catch (error) {
+    const problem = networkProblem(error, { timedOut: timeout.aborted });
+    // A send that timed out or dropped may have gone out: saying "couldn't reach Microsoft" would invite a second one.
+    const maybeSent = init.method !== "GET" && problem.maybeReceived;
+    const message = maybeSent
+      ? "Microsoft didn't confirm in time, so hunt can't tell whether the email went out. Check Sent Items in Outlook before sending it again."
+      : networkWords(problem, "Microsoft");
+    throw new MailError(message, `${path}: ${networkDetail(problem)}`, { transient: true, maybeSent });
   }
   if (response.status === 401) {
     forgetMicrosoftToken();
-    throw new MailError("Microsoft no longer accepts hunt's access. Connect your Microsoft account again.");
+    throw new MailError("Microsoft no longer accepts hunt's access. Connect your Microsoft account again.", `${path}: 401`, { problem: "revoked", status: 401 });
   }
   if (response.status === 410) throw new DeltaExpired();
-  if (response.status === 403) throw new MailError("Microsoft refused that. Connect again and allow reading and sending mail.");
-  if (response.status === 429) throw new MailError("Microsoft asked hunt to slow down. It tries again later.");
-  if (!response.ok) throw new MailError("Microsoft had a problem with that. Try again in a moment.", `${new URL(response.url || GRAPH).pathname}: HTTP ${response.status}`);
+  if (response.status === 403) throw new MailError("Microsoft refused that. Connect again and allow reading and sending mail.", `${path}: 403`, { problem: "scope", status: 403 });
+  if (response.status === 429) throw new MailError("Microsoft asked hunt to slow down. It tries again later.", `${path}: 429`, { problem: "quota", status: 429, retryAfterMs: retryAfterMs(response) });
+  if (!response.ok) throw new MailError("Microsoft had a problem with that. Try again in a moment.", `${path}: HTTP ${response.status}`, { status: response.status, retryAfterMs: retryAfterMs(response) });
   if (response.status === 202 || response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  // Read as it arrives, so the limit doesn't depend on a Content-Length Microsoft may not send.
+  const read = await readJsonLimited<T>(response, MAX_ANSWER_BYTES);
+  if (!read.ok) throw new MailError(read.reason === "too-big" ? "Microsoft's answer was too big." : "Microsoft sent an answer hunt doesn't understand.", `${path}: ${read.reason}`);
+  return read.data;
 }
 
 /** The signed-in account's address, right after the sign-in. */

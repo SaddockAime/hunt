@@ -1,4 +1,4 @@
-import { GoogleError } from "@/lib/google/errors";
+import { GoogleError, type GoogleProblem } from "@/lib/google/errors";
 
 /**
  * hunt: a failure with a mailbox other than the Gmail API, its message
@@ -7,7 +7,11 @@ import { GoogleError } from "@/lib/google/errors";
  */
 export class MailError extends GoogleError {
   override name = "MailError";
-  constructor(message: string, detail?: string) {
-    super("unavailable", message, detail);
+  constructor(
+    message: string,
+    detail?: string,
+    options: { problem?: GoogleProblem; status?: number; retryAfterMs?: number; transient?: boolean; maybeSent?: boolean } = {},
+  ) {
+    super(options.problem ?? "unavailable", message, detail, options.status, options.retryAfterMs, { transient: options.transient, maybeSent: options.maybeSent });
   }
 }

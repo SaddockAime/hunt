@@ -14,6 +14,8 @@ import { applyStatusChange } from "@/lib/status-changes";
 
 import { deliver, requireSendingRoute } from "@/lib/mail/route";
 
+import { logServerError } from "@/lib/log";
+
 import { GoogleError } from "./errors";
 import { fromLine, type Attachment } from "./mime";
 
@@ -30,6 +32,21 @@ const PRINTED = [
 /** "Jane Doe <jane@gmail.com>", from the profile's name and the account. */
 async function sender(address: string): Promise<string> {
   return fromLine(await loadProfileName(), address);
+}
+
+/**
+ * What happens after a message has gone out: keeping it in hunt's records. If
+ * that fails the message is still sent, so the failure must not read as "it
+ * didn't go": the person would press Send again and the employer would get it
+ * twice. The log has the real error; the message says what to check.
+ */
+async function recordSent<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    logServerError("sent, but not recorded", error);
+    throw new GoogleError("unavailable", "The email was sent, but hunt couldn't save it in its records. Don't send it again: check your Sent folder, and mark the application as sent yourself if it needs it.", "recording after delivery failed");
+  }
 }
 
 export type SentApplication = { threadId: string; eventId: string | null; attachments: string[] };
@@ -63,33 +80,35 @@ export async function sendApplicationEmail(applicationId: string): Promise<SentA
 
   const from = await sender(route.address);
   const sent = await deliver(route, { from, to, subject, body, attachments });
-  await prisma.$transaction([
-    prisma.application.update({ where: { id: applicationId }, data: { emailThreadId: sent.threadId } }),
-    prisma.emailMessage.upsert({
-      where: { gmailId: sent.id },
-      create: {
-        gmailId: sent.id,
-        threadId: sent.threadId,
-        applicationId,
-        direction: EmailDirection.OUTGOING,
-        fromName: name.trim(),
-        fromAddress: route.address.toLowerCase(),
-        toAddress: to,
-        subject,
-        body,
-        sentAt: new Date(),
-        handledAt: new Date(),
-      },
-      update: {},
-    }),
-  ]);
+  return recordSent(async () => {
+    await prisma.$transaction([
+      prisma.application.update({ where: { id: applicationId }, data: { emailThreadId: sent.threadId } }),
+      prisma.emailMessage.upsert({
+        where: { gmailId: sent.id },
+        create: {
+          gmailId: sent.id,
+          threadId: sent.threadId,
+          applicationId,
+          direction: EmailDirection.OUTGOING,
+          fromName: name.trim(),
+          fromAddress: route.address.toLowerCase(),
+          toAddress: to,
+          subject,
+          body,
+          sentAt: new Date(),
+          handledAt: new Date(),
+        },
+        update: {},
+      }),
+    ]);
 
-  let eventId: string | null = null;
-  if (application.status === ApplicationStatus.DRAFT) {
-    const change = await applyStatusChange(prisma, applicationId, ApplicationStatus.SENT, new Date(), { sentVia: route.kind === "gmail" ? SentVia.GMAIL : SentVia.EMAIL });
-    if (change.outcome === "changed") eventId = change.event.id;
-  }
-  return { threadId: sent.threadId, eventId, attachments: attachments.map((file) => file.fileName) };
+    let eventId: string | null = null;
+    if (application.status === ApplicationStatus.DRAFT) {
+      const change = await applyStatusChange(prisma, applicationId, ApplicationStatus.SENT, new Date(), { sentVia: route.kind === "gmail" ? SentVia.GMAIL : SentVia.EMAIL });
+      if (change.outcome === "changed") eventId = change.event.id;
+    }
+    return { threadId: sent.threadId, eventId, attachments: attachments.map((file) => file.fileName) };
+  });
 }
 
 /** "Re: …", unless it already is. */
@@ -106,7 +125,7 @@ export async function sendReply(emailId: string, body: string): Promise<{ applic
   const to = email.fromName ? `${email.fromName.replace(/[<>"]/g, "")} <${email.fromAddress}>` : email.fromAddress;
   const subject = replySubject(email.subject);
   const sent = await deliver(route, { from: await sender(route.address), to, subject, body, inReplyTo: email.messageId || undefined }, { threadId: email.threadId });
-  await prisma.$transaction([
+  await recordSent(async () => prisma.$transaction([
     prisma.emailMessage.update({ where: { id: emailId }, data: { handledAt: new Date(), replyDraft: "", replyGaps: [] } }),
     prisma.emailMessage.upsert({
       where: { gmailId: sent.id },
@@ -125,7 +144,7 @@ export async function sendReply(emailId: string, body: string): Promise<{ applic
       },
       update: {},
     }),
-  ]);
+  ]));
   return { applicationId: email.applicationId };
 }
 
@@ -150,9 +169,10 @@ export async function sendApplicationMessage(applicationId: string): Promise<voi
   if (!latest) throw new GoogleError("unavailable", "The thread isn't in hunt yet. Check for mail in the inbox first.");
   const to = latest.direction === EmailDirection.INCOMING ? (latest.fromName ? `${latest.fromName.replace(/[<>"]/g, "")} <${latest.fromAddress}>` : latest.fromAddress) : latest.toAddress;
   const subject = replySubject(latest.subject);
-  const sent = await deliver(route, { from: await sender(route.address), to, subject, body, inReplyTo: latest.messageId || undefined }, { threadId: application.emailThreadId });
-  await prisma.$transaction([
-    prisma.emailMessage.updateMany({ where: { threadId: application.emailThreadId, direction: EmailDirection.INCOMING, handledAt: null }, data: { handledAt: new Date() } }),
+  const threadId = application.emailThreadId;
+  const sent = await deliver(route, { from: await sender(route.address), to, subject, body, inReplyTo: latest.messageId || undefined }, { threadId });
+  await recordSent(async () => prisma.$transaction([
+    prisma.emailMessage.updateMany({ where: { threadId, direction: EmailDirection.INCOMING, handledAt: null }, data: { handledAt: new Date() } }),
     prisma.emailMessage.upsert({
       where: { gmailId: sent.id },
       create: {
@@ -171,5 +191,5 @@ export async function sendApplicationMessage(applicationId: string): Promise<voi
       update: {},
     }),
     prisma.application.update({ where: { id: applicationId }, data: { messageDraft: Prisma.DbNull } }),
-  ]);
+  ]));
 }
