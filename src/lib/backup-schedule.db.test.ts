@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -120,5 +120,18 @@ describe("nightly backups (E10-7)", () => {
     await rm(path.join(dataDir.path, "backups"));
     await runNightlyBackup();
     expect((await loadSettings()).backupProblem).toBeNull();
+  });
+
+  it("never leaves half a file that looks like a backup, and keeps the older ones when a write fails", async () => {
+    const dir = path.join(dataDir.path, "backups");
+    await runNightlyBackup(new Date(2026, 8, 27, 3));
+    const good = await backups();
+    expect(good).toHaveLength(1);
+    // The target is a folder, so the file can't be put in its place.
+    await mkdir(path.join(dir, "dossier-backup-nightly-2026-09-28-030000.json"));
+    await expect(runNightlyBackup(new Date(2026, 8, 28, 3))).rejects.toThrow();
+    // The half-written file was taken away, and the good one from the night before is untouched.
+    expect((await readdir(dir)).filter((name) => name.endsWith(".partial"))).toEqual([]);
+    expect(await backups()).toContain(good[0]);
   });
 });

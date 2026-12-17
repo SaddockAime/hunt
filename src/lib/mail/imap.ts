@@ -3,6 +3,7 @@ import "server-only";
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from "imapflow";
 
 import { htmlToText } from "@/lib/google/mime";
+import { logServerWarning } from "@/lib/log";
 
 import type { ImapSettings } from "./account";
 import { MailError } from "./errors";
@@ -41,12 +42,19 @@ function client(settings: Connection, server: { host: string; servername?: strin
   });
 }
 
+/** A certificate or protocol failure on the secure connection (Node's and OpenSSL's words for it). */
+const TLS_FAILURE = /certificate|self[- ]signed|ssl|tls|wrong version number|ERR_SSL|CERT_|DEPTH_ZERO/i;
+
 /** What went wrong, for the user. The server's own words go to the server's log only: they're whatever the other end chose to say. */
 function problem(error: unknown): MailError {
   const value = error as { authenticationFailed?: boolean; code?: string; responseText?: string; message?: string };
-  if (value.authenticationFailed) return new MailError("The mail server refused the user name or password. Check them, and use an app password if your provider has them.");
+  // "revoked": the sign-in is refused, so the scheduled checks stop until the password changes (mail/sync.ts).
+  if (value.authenticationFailed) return new MailError("The mail server refused the user name or password. Check them, and use an app password if your provider has them.", undefined, { problem: "revoked" });
   if (value.code === "ENOTFOUND" || value.code === "EAI_AGAIN") return new MailError("That IMAP server wasn't found. Check its name.");
-  if (value.code === "ECONNREFUSED" || value.code === "ETIMEDOUT" || value.code === "ECONNRESET") return new MailError("The IMAP server didn't answer on that port. Check the server and port.");
+  if (TLS_FAILURE.test(`${value.code ?? ""} ${value.message ?? ""}`)) {
+    return new MailError("The secure connection to the IMAP server failed on its certificate or settings. Check the port: 993 is secure from the start, 143 upgrades with STARTTLS.", value.code || value.message);
+  }
+  if (value.code === "ECONNREFUSED" || value.code === "ETIMEDOUT" || value.code === "ECONNRESET") return new MailError("The IMAP server didn't answer on that port. Check the server and port.", value.code, { transient: true });
   return new MailError("Reading mail didn't work. Check the IMAP server and port, then try again.", value.responseText || value.message);
 }
 
@@ -155,21 +163,31 @@ export async function fetchNewMail(settings: Connection & { email: string }, cur
       // Everything about the messages first: no other command may run while a fetch is read.
       const messages = await imap.fetchAll(uids.join(","), { uid: true, envelope: true, bodyStructure: true, flags: true, internalDate: true, headers: ["references"] }, { uid: true });
       const mails: IncomingMail[] = [];
+      let unreadable = 0;
       for (const message of messages) {
         const part = textPart(message.bodyStructure);
         let text = "";
         if (part) {
-          const download = await imap.download(String(message.uid), part.part, { uid: true, maxBytes: MAX_TEXT_BYTES });
-          if (download.content) {
-            const chunks: Buffer[] = [];
-            for await (const chunk of download.content) chunks.push(Buffer.from(chunk as Uint8Array));
-            text = Buffer.concat(chunks).toString("utf8");
-            if (part.html) text = htmlToText(text);
+          try {
+            const download = await imap.download(String(message.uid), part.part, { uid: true, maxBytes: MAX_TEXT_BYTES });
+            if (download.content) {
+              const chunks: Buffer[] = [];
+              for await (const chunk of download.content) chunks.push(Buffer.from(chunk as Uint8Array));
+              text = Buffer.concat(chunks).toString("utf8");
+              if (part.html) text = htmlToText(text);
+            }
+          } catch (error) {
+            // A connection that's gone fails the whole check, to be asked again from the same place. A single mail the
+            // server can't give (a broken part) is kept without its text, so it doesn't stall every check after it.
+            if (!imap.usable) throw error;
+            unreadable++;
+            text = "";
           }
         }
         const mail = toIncoming(message, text, settings.email);
         if (mail) mails.push(mail);
       }
+      if (unreadable > 0) logServerWarning("mailbox check", `${unreadable} ${unreadable === 1 ? "mail's text" : "mails' texts"} couldn't be read from the server and ${unreadable === 1 ? "was" : "were"} kept without it`);
       return { mails, cursor: `${validity}:${last}` };
     } finally {
       lock.release();

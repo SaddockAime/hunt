@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { Prisma } from "@/generated/prisma/client";
 import { AgentCandidateStatus } from "@/generated/prisma/enums";
-import { AiError } from "@/lib/ai/errors";
+import { AiError, failsEveryCall, FAILURES_IN_A_ROW } from "@/lib/ai/errors";
 import { dayOf } from "@/lib/calendar-view";
 import { companyKey } from "@/lib/dedupe";
 import { credentialsFor, enabledPortals, loadJobSearchConfig, type JobSearchConfig } from "@/lib/job-search/config";
@@ -16,7 +16,7 @@ import { isStale, postingKey, type FoundPosting, type JobSource, type SearchPort
 import { sourceCovers, sourceInfo } from "@/lib/job-search/sources";
 import { startJob, type JobContext } from "@/lib/jobs/runner";
 import { portalsOf, postingsOfSearch } from "@/lib/library";
-import { logServerError } from "@/lib/log";
+import { logServerError, logServerWarning } from "@/lib/log";
 import type { EventData } from "@/lib/notifications/events";
 import { emit } from "@/lib/notifications/notify";
 import { runPortals } from "@/lib/posting-searches";
@@ -64,6 +64,8 @@ export const agentScanResultSchema = z.object({
   skipped: z.number().int().min(0),
   /** What to tell the user. */
   message: z.string(),
+  /** Why scoring didn't work out (a refused key, no credit), when it didn't: a scheduled run sends it in its message. */
+  problem: z.string().optional(),
 });
 export type AgentScanResult = z.infer<typeof agentScanResultSchema>;
 
@@ -263,10 +265,15 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
     if (failures.length) result.message += ` ${failures.map((search) => `${search.searchName}: ${search.error}`).join(" ")}`;
     await recordRunEnd(run, result.message, results);
     // One message per scheduled run (E26-4); Run now and Positions' searches never send one.
-    if (!manual && !context.signal.aborted) await emit("agent.run.finished", await runSummary(results, freshPages));
+    if (!manual && !context.signal.aborted) await emit("agent.run.finished", { ...(await runSummary(results, freshPages)), ...(result.problem ? { problem: result.problem } : {}) });
     return result;
   } catch (error) {
     await recordRunEnd(run, "The agent scan was interrupted. Try again.", results);
+    // A scheduled run that fails says so, with the cause in words; nobody is watching it (Run now shows the error itself).
+    if (!manual && !context.signal.aborted) {
+      const why = error instanceof AiError ? error.message : "It stopped unexpectedly. The server's log has the details.";
+      await emit("agent.run.finished", { newCount: 0, searches: [], failed: [], postings: [], path: "/agent", problem: why }).catch((emitted: unknown) => logServerError("job agent notification", emitted));
+    }
     throw error;
   }
 }
@@ -440,6 +447,9 @@ async function evaluateAgentPostings(
   const profileData = async (id: string) => loaded.get(id) ?? loaded.set(id, await loadScoringProfile(id)).get(id)!;
   let scored = 0;
   let queued = 0;
+  let failed = 0;
+  let inARow = 0;
+  let stoppedBy: AiError | null = null;
   const kept: string[] = [];
   // A profile whose postings wait for its levels: the first asked for and left out.
   const blockedId = fresh.flatMap((posting) => (targetsOf(posting).length === 0 ? asked.get(profileOf(posting))! : [])).find((id) => levelsWait.get(id));
@@ -467,13 +477,24 @@ async function evaluateAgentPostings(
       const candidate = await keepCandidate(posting, data);
       kept.push(candidate.id);
       scored += 1;
+      inARow = 0;
       if (passes(coverageOf(data), covers)) queued += 1;
     } catch (error) {
       // Another run kept it first: it's seen either way.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") continue;
-      // One posting that fails doesn't stop the rest.
-      if (error instanceof AiError) problem = error.message;
-      else if (!context.signal.aborted) logServerError("job agent scoring", error);
+      // One posting that fails doesn't stop the rest, unless the same thing would happen to each of them:
+      // a refused key, no credit or no model, or several in a row. Then the run says why and stops asking.
+      if (error instanceof AiError) {
+        if (error.kind === "cancelled") continue;
+        problem = error.message;
+        failed += 1;
+        inARow += 1;
+        if (failsEveryCall(error) || inARow >= FAILURES_IN_A_ROW) {
+          stoppedBy = error;
+          logServerWarning("job agent scoring", `stopped after ${failed} failed, ${scored} scored: ${error.kind}${error.detail ? ` ${error.detail}` : ""}`);
+          break;
+        }
+      } else if (!context.signal.aborted) logServerError("job agent scoring", error);
     }
   }
 
@@ -513,8 +534,10 @@ async function evaluateAgentPostings(
           ? `${waiting} Preparing ${drafted === 1 ? "a draft for the best one" : `drafts for the best ${drafted}`}.`
           : waiting;
   // Some were scored, but a profile's postings wait for its levels (E24-6).
+  // With nothing scored the message is already the reason.
+  const stopped = scored === 0 ? "" : stoppedBy ? ` Scoring stopped after ${failed} ${failed === 1 ? "posting" : "postings"} failed: ${stoppedBy.message}` : failed > 0 && scored > 0 ? ` ${failed} ${failed === 1 ? "posting" : "postings"} couldn't be scored: ${problem}` : "";
   const waitingFor = scored > 0 && blocked ? ` Postings found for “${blocked.name}” wait until its levels are chosen in Profile → Jobs it's for.` : "";
-  return { ...counts, scored, drafted, message: message + waitingFor };
+  return { ...counts, scored, drafted, message: message + stopped + waitingFor, ...(stoppedBy ? { problem: stoppedBy.message } : scored === 0 && failed > 0 && problem ? { problem } : {}) };
 }
 
 /**

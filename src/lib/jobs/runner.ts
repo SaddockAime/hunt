@@ -5,8 +5,10 @@ import type { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { JobStatus } from "@/generated/prisma/enums";
 import { loadAiConfig } from "@/lib/ai/config";
+import { ActionError } from "@/lib/action";
 import { AiError } from "@/lib/ai/errors";
 import { providerOption } from "@/lib/ai/provider-options";
+import { JobSearchError } from "@/lib/job-search/errors";
 import { logServerError, logServerWarning } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
 import { withoutNul } from "@/lib/without-nul";
@@ -267,29 +269,46 @@ async function execute(id: string, controller: AbortController): Promise<void> {
     // A NUL character can't be saved; the schema checks the result without them, as it will be saved.
     await finish(id, { status: JobStatus.DONE, result: definition.result.parse(withoutNul(result)) as Prisma.InputJsonValue });
   } catch (error) {
-    // AI failures already say what to do; anything else is logged and kept vague.
-    const message = controller.signal.aborted
-      ? JOB_MESSAGES.cancelled
-      : error instanceof AiError
-        ? error.message
-        : JOB_MESSAGES.failed;
-    if (!(error instanceof AiError) && !controller.signal.aborted) logServerError(`job ${id}`, error);
+    // These errors are written for the person to read (what to do, or why it can't be done); anything else is logged and kept vague.
+    const known = error instanceof AiError || error instanceof ActionError || error instanceof JobSearchError;
+    const message = controller.signal.aborted ? JOB_MESSAGES.cancelled : known ? error.message : JOB_MESSAGES.failed;
+    if (!known && !controller.signal.aborted) logServerError(`job ${id}`, error);
     // What kind of AI failure, and the server's status and error type, never its message (public issue 128).
     if (error instanceof AiError && !controller.signal.aborted) {
       logServerWarning(`job ${id}`, `${type ?? "job"} failed: AI ${error.kind}${error.detail ? ` (${error.detail})` : ""}`);
+    } else if (!controller.signal.aborted && (error instanceof ActionError || error instanceof JobSearchError)) {
+      logServerWarning(`job ${id}`, `${type ?? "job"} failed: ${error.name}${error instanceof JobSearchError && error.detail ? ` (${error.detail})` : ""}`);
     }
     await finish(id, { status: JobStatus.FAILED, error: message }).catch((cause: unknown) => logServerError(`job ${id}`, cause));
   }
 }
 
 /**
- * Called once at startup: jobs a previous process left queued or running
- * can't finish, so they're marked failed and the page offers Retry.
+ * Called once at startup. A job a previous process left running can't finish:
+ * it's marked failed and the page offers Retry. One it left queued never
+ * started, so nothing is lost by running it now: it goes back in the queue.
+ * Returns how many jobs it dealt with.
  */
 export async function recoverInterruptedJobs(): Promise<number> {
-  const { count } = await prisma.job.updateMany({
-    where: { status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] } },
+  let { count: failed } = await prisma.job.updateMany({
+    where: { status: JobStatus.RUNNING },
     data: { status: JobStatus.FAILED, error: JOB_MESSAGES.interrupted, finishedAt: new Date() },
   });
-  return count;
+  const waiting = await prisma.job.findMany({ where: { status: JobStatus.QUEUED }, orderBy: { createdAt: "asc" }, select: { id: true, type: true } });
+  if (waiting.length === 0) return failed;
+  await import("./definitions");
+  let requeued = 0;
+  for (const job of waiting) {
+    const definition = state.definitions.get(job.type);
+    if (!definition) {
+      // A job type this version doesn't know: it can't run, so it fails like an interrupted one.
+      await finish(job.id, { status: JobStatus.FAILED, error: JOB_MESSAGES.interrupted });
+      failed++;
+      continue;
+    }
+    if (definition.beside) besideJobs().add(job.id);
+    enqueue(job.id);
+    requeued++;
+  }
+  return failed + requeued;
 }

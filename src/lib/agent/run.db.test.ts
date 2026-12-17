@@ -69,6 +69,8 @@ const fake = vi.hoisted(() => ({
   extra: [] as ("JSEARCH" | "ADZUNA" | "FREEHIRE" | "ARBEITSAGENTUR")[],
   ai: true,
   failOn: null as string | null,
+  /** Thrown by the model for every posting, as a provider's refusal would be. */
+  throws: null as Error | null,
   onScore: (() => {}) as (title: string) => void,
 }));
 vi.mock("@/lib/job-search", () => ({
@@ -98,6 +100,7 @@ vi.mock("@/lib/ai", async (importOriginal) => ({
         const { factorsAnswer, scoredPosting } = await import("@/test/scoring");
         const { title } = scoredPosting(call);
         fake.onScore(title);
+        if (fake.throws) throw fake.throws;
         if (title === fake.failOn) return "not json at all";
         // 100, 71 or 8 (E25).
         return factorsAnswer(call, /senior/i.test(title) ? "high" : /designer/i.test(title) ? "mid" : "low");
@@ -139,7 +142,7 @@ const context = (abort?: AbortController): JobContext & { steps: string[] } => {
 
 beforeEach(async () => {
   await resetDatabase(prisma());
-  Object.assign(fake, { postings: page, searches: 0, source: "JSEARCH", extra: [], ai: true, failOn: null, onScore: () => {} });
+  Object.assign(fake, { postings: page, searches: 0, source: "JSEARCH", extra: [], ai: true, failOn: null, throws: null, onScore: () => {} });
   Object.assign(employers, { checked: [], known: [] });
   await saveSettings({ agentEnabled: true });
   await prisma().agentSearch.create({ data: { name: "My search", query } });
@@ -632,6 +635,44 @@ describe("runAgentScan (E16-3)", () => {
     fake.postings = [page[1]];
     const failed = await runAgentScan({ manual: true }, context(), new Date(now.getTime() + 2 * hour));
     expect(failed).toMatchObject({ scored: 0, message: "The model's answer didn't come back in the expected shape. Try again." });
+  });
+
+  it("stops asking the model at the first answer that would fail for every posting, and says why", async () => {
+    const { AiError } = await import("@/lib/ai/errors");
+    fake.throws = AiError.of("auth", "401");
+    let asked = 0;
+    fake.onScore = () => void (asked += 1);
+    const result = await runAgentScan({ manual: true }, context(), now);
+    expect(asked).toBe(1);
+    expect(result).toMatchObject({ scored: 0, problem: expect.stringContaining("didn't accept the API key"), message: expect.stringContaining("didn't accept the API key") });
+    // The postings it didn't get to wait for a later run.
+    expect(await prisma().agentCandidate.count()).toBe(0);
+  });
+
+  it("stops after three failures in a row, and keeps what was scored before them", async () => {
+    const { AiError } = await import("@/lib/ai/errors");
+    fake.postings = [
+      posting("s1", "Senior Product Designer", "2026-10-19T00:00:00Z"),
+      ...["f1", "f2", "f3", "f4", "f5"].map((id, index) => posting(id, "Office Manager", `2026-10-1${8 - index}T00:00:00Z`)),
+    ];
+    let asked = 0;
+    fake.onScore = (title) => {
+      asked += 1;
+      fake.throws = title === "Senior Product Designer" ? null : AiError.of("busy", "529");
+    };
+    const result = await runAgentScan({ manual: true }, context(), now);
+    // One good, then three that failed: the last two were never asked.
+    expect(asked).toBe(4);
+    expect(result).toMatchObject({ scored: 1, problem: expect.stringContaining("overloaded"), message: expect.stringContaining("Scoring stopped after 3 postings failed") });
+  });
+
+  it("tells the person when a scheduled run's scoring couldn't work, since nobody is watching it", async () => {
+    const { AiError } = await import("@/lib/ai/errors");
+    const { emit } = await import("@/lib/notifications/notify");
+    vi.mocked(emit).mockClear();
+    fake.throws = AiError.of("quota", "429 insufficient_quota");
+    await runAgentScan({ manual: false }, context(), now);
+    expect(emit).toHaveBeenCalledWith("agent.run.finished", expect.objectContaining({ problem: expect.stringContaining("out of credit") }));
   });
 
   it("stops between postings when it's cancelled", async () => {

@@ -20,6 +20,8 @@ export type EventData = {
     searches: { name: string; newCount: number; best: PostingLine | null }[];
     /** The portals that failed, with why. */
     failed: { portal: string; why: string }[];
+    /** What stopped the run or its scoring (a refused key, no credit), in words. */
+    problem?: string;
     /** Every new posting, for webhooks only. */
     postings: { title: string; company: string; place: string; url: string; portals: string[]; scores: { profile: string; score: number }[] }[];
     /** Positions, filtered to the run. */
@@ -66,13 +68,14 @@ const postingLine = (posting: PostingLine) =>
 export const EVENTS: { [N in EventName]: EventDefinition<N> } = {
   "agent.run.finished": {
     label: "Agent run finished",
-    hint: "After each scheduled run: what's new for each search, and the portals that failed.",
+    hint: "After each scheduled run: what's new for each search, the portals that failed, and what went wrong when it couldn't finish.",
     on: true,
-    hasNews: (data) => data.newCount > 0 || data.failed.length > 0,
+    hasNews: (data) => data.newCount > 0 || data.failed.length > 0 || Boolean(data.problem),
     message: (data) => ({
-      title: `Agent run finished · ${plural(data.newCount, "new posting", "new postings")}`,
+      title: data.problem && data.searches.length === 0 ? "Agent run didn't finish" : `Agent run finished · ${plural(data.newCount, "new posting", "new postings")}`,
       text: [
         ...data.searches.map((search) => `${search.name}: ${search.newCount} new${search.best ? ` · best ${postingLine(search.best)}` : ""}`),
+        ...(data.problem ? [data.problem] : []),
         ...(data.failed.length > 0 ? [`${plural(data.failed.length, "portal", "portals")} failed: ${data.failed.map((entry) => `${entry.portal} (${entry.why})`).join(", ")}`] : []),
       ].join("\n"),
       path: data.path,

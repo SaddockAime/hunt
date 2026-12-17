@@ -9,6 +9,9 @@ const server = vi.hoisted(() => ({
   validity: BigInt(7),
   options: undefined as unknown,
   connect: undefined as Error | undefined,
+  /** UIDs whose text can't be downloaded; `dropped` also takes the connection down with it. */
+  brokenText: [] as number[],
+  dropped: false,
   searches: [] as unknown[],
   fetched: [] as string[],
   loggedOut: 0,
@@ -28,6 +31,9 @@ vi.mock("imapflow", () => ({
       server.loggedOut++;
     }
     close() {}
+    get usable() {
+      return !server.dropped;
+    }
     async getMailboxLock() {
       this.mailbox = { uidValidity: server.validity, uidNext: Math.max(0, ...server.uids) + 1 };
       return { release() {} };
@@ -57,6 +63,7 @@ vi.mock("imapflow", () => ({
       }));
     }
     async download(uid: string, part: string) {
+      if (server.brokenText.includes(Number(uid))) throw new Error("BAD part");
       const text = part === "1" && Number(uid) % 2 === 0 ? `<p>Hello <b>${uid}</b></p>` : `Hello ${uid}`;
       return { content: (async function* () {
         yield Buffer.from(text);
@@ -75,6 +82,8 @@ beforeEach(() => {
   server.uids = [];
   server.validity = BigInt(7);
   server.connect = undefined;
+  server.brokenText = [];
+  server.dropped = false;
   server.searches = [];
   server.fetched = [];
   server.loggedOut = 0;
@@ -149,5 +158,32 @@ describe("fetchNewMail", () => {
     const error = (await testImap(settings).catch((caught: unknown) => caught)) as { message: string; detail?: string };
     expect(error.message).toBe("Reading mail didn't work. Check the IMAP server and port, then try again.");
     expect(error.detail).toBe("NO [internal-host-4] go away");
+  });
+
+  it("keeps a mail whose text the server can't give, without its text, instead of stalling every check after it", async () => {
+    server.uids = [1, 2, 3];
+    server.brokenText = [2];
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { mails, cursor } = await fetchNewMail(settings, null);
+    expect(mails.map((mail) => [mail.subject, mail.text])).toEqual([["Mail 1", "Hello 1"], ["Mail 2", ""], ["Mail 3", "Hello 3"]]);
+    expect(cursor).toBe("7:3");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("1 mail's text couldn't be read"));
+    warn.mockRestore();
+  });
+
+  it("fails the whole check when the connection itself is gone, to be asked again from the same place", async () => {
+    server.uids = [1, 2];
+    server.brokenText = [1];
+    server.dropped = true;
+    await expect(fetchNewMail(settings, null)).rejects.toThrow();
+  });
+
+  it("calls a refused password a revoked sign-in, so scheduled checks wait, and a certificate problem a certificate problem", async () => {
+    server.connect = Object.assign(new Error("no"), { authenticationFailed: true });
+    await expect(testImap(settings)).rejects.toMatchObject({ problem: "revoked" });
+    server.connect = Object.assign(new Error("self-signed certificate"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" });
+    await expect(testImap(settings)).rejects.toThrow("failed on its certificate or settings");
+    server.connect = Object.assign(new Error("reset"), { code: "ECONNRESET" });
+    await expect(testImap(settings)).rejects.toMatchObject({ flags: { transient: true } });
   });
 });

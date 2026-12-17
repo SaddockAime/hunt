@@ -35,6 +35,15 @@ describe("the events (E26-1)", () => {
     expect(EVENTS["agent.run.finished"].hasNews!({ ...data, newCount: 0, failed: [] })).toBe(false);
   });
 
+  it("say what stopped a run, when it couldn't finish or couldn't score, as something to report", () => {
+    const stopped = { newCount: 0, searches: [], failed: [], postings: [], path: "/agent", problem: "The AI provider says this account is out of credit." };
+    expect(EVENTS["agent.run.finished"].hasNews!(stopped)).toBe(true);
+    expect(EVENTS["agent.run.finished"].message(stopped)).toEqual({ title: "Agent run didn't finish", text: "The AI provider says this account is out of credit.", path: "/agent" });
+    // Scoring failed after postings were found: the run still finished, with the problem on the end.
+    const partly = { ...stopped, newCount: 4, searches: [{ name: "Berlin", newCount: 4, best: null }] };
+    expect(EVENTS["agent.run.finished"].message(partly)).toMatchObject({ title: "Agent run finished · 4 new postings", text: "Berlin: 4 new\nThe AI provider says this account is out of credit." });
+  });
+
   it("say which drafts close soon and when, with the way to send them (hunt)", () => {
     expect(
       EVENTS["deadline.soon"].message({

@@ -6,6 +6,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { checkRuns, waitSeconds } from "@/lib/announcements/check";
 import { env } from "@/lib/env";
 import { logServerError } from "@/lib/log";
+import { readLimited } from "@/lib/outbound";
 import { prisma } from "@/lib/prisma";
 
 import { parsePortalConfig, type PortalConfig } from "./format";
@@ -25,6 +26,8 @@ const TIMEOUT_MS = 10_000;
 /** Far more than a full catalog, so a wrong answer can't use up the server's memory. */
 const MAX_BYTES = 5 * 1024 * 1024;
 const DAY_SECONDS = 24 * 60 * 60;
+/** After a read that failed, the next one is two hours away rather than a day: a bad moment doesn't leave the catalog a day behind. */
+const RETRY_SECONDS = 2 * 60 * 60;
 /** Browse portals asks again at most this often, however often it's opened. */
 const BROWSE_GAP_MS = 60_000;
 
@@ -85,9 +88,8 @@ async function askBackend(etag: string | null, fetchImpl: typeof fetch, base: st
     const wait = response.headers.get("cache-control") ? waitSeconds(response.headers.get("cache-control")) : DAY_SECONDS;
     if (response.status === 304) return { status: "same", wait };
     if (!response.ok) return { status: "failed" };
-    if (Number(response.headers.get("content-length") ?? 0) > MAX_BYTES) return { status: "failed" };
-    const text = await response.text();
-    if (text.length > MAX_BYTES) return { status: "failed" };
+    const text = await readLimited(response, MAX_BYTES);
+    if (text === null) return { status: "failed" };
     const catalog = parseCatalog(JSON.parse(text));
     if (!catalog) return { status: "failed" };
     return { status: "new", portals: catalog.portals.map(({ config, ...entry }) => ({ ...entry, config })), withdrawn: catalog.withdrawn, commit: catalog.commit, etag: response.headers.get("etag"), wait };
@@ -119,7 +121,10 @@ export async function readCatalog({ now = new Date(), fetchImpl = fetch, base = 
     if (force ? recent : !due) return "skipped" as const;
     await db.portalCatalog.upsert({ where: { id: 1 }, create: { id: 1, nextReadAt: secondsAfter(now, DAY_SECONDS) }, update: { nextReadAt: secondsAfter(now, DAY_SECONDS) } });
     const answer = await askBackend(row?.etag ?? null, fetchImpl, base);
-    if (answer.status === "failed") return "failed" as const;
+    if (answer.status === "failed") {
+      await db.portalCatalog.update({ where: { id: 1 }, data: { nextReadAt: secondsAfter(now, RETRY_SECONDS) } });
+      return "failed" as const;
+    }
     const nextReadAt = secondsAfter(now, answer.wait);
     if (answer.status === "same") {
       await db.portalCatalog.update({ where: { id: 1 }, data: { nextReadAt, readAt: now } });

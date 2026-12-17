@@ -30,6 +30,16 @@ describe("Startups' daily refresh (#222)", () => {
     expect(startupsRefreshDue({ startupsViewedAt: hoursAgo(15 * 24), startupsLastRefresh: refresh(hoursAgo(30)) }, now)).toBe(false);
   });
 
+  it("tries again after two hours when every source failed, rather than waiting out the day", () => {
+    const failed = (at: string) => ({ at, added: 0, emailsFound: 0, sources: [{ source: "YC", found: 0, error: "Y Combinator couldn't be reached" }, { source: "HN", found: 0, error: "Hacker News took too long to answer" }] });
+    const viewed = hoursAgo(1);
+    expect(startupsRefreshDue({ startupsViewedAt: viewed, startupsLastRefresh: failed(hoursAgo(1)) as never }, now)).toBe(false);
+    expect(startupsRefreshDue({ startupsViewedAt: viewed, startupsLastRefresh: failed(hoursAgo(2)) as never }, now)).toBe(true);
+    // One source that answered is a refresh: the day's wait stands.
+    const partly = { ...failed(hoursAgo(3)), sources: [{ source: "YC", found: 9, error: null }, { source: "HN", found: 0, error: "Hacker News took too long to answer" }] };
+    expect(startupsRefreshDue({ startupsViewedAt: viewed, startupsLastRefresh: partly as never }, now)).toBe(false);
+  });
+
   it("starts the refresh when due, unless one is under way", async () => {
     state.settings = { startupsViewedAt: hoursAgo(1), startupsLastRefresh: refresh(hoursAgo(23)) };
     expect(await startDueStartupsRefresh(now)).toBe("job-1");

@@ -1,10 +1,10 @@
 import "server-only";
 
-import { logServerError } from "@/lib/log";
+import { logServerError, logServerWarning } from "@/lib/log";
 import { keepMails } from "@/lib/mail/keep";
 import { loadMailAccount } from "@/lib/mail/account";
 import { emitReplies, readReply } from "@/lib/mail/read-reply";
-import { checkMailboxNow } from "@/lib/mail/sync";
+import { checkMailboxNow, mailboxRefusesSignIn } from "@/lib/mail/sync";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
 
@@ -22,6 +22,10 @@ import { parseAddress } from "./mime";
 const FIRST_LOOK = "newer_than:21d";
 /** Gmail's tabs for mail that's never about an application, and drafts, which weren't sent. */
 const NOISE_LABELS = ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_FORUMS", "SPAM", "TRASH", "CHAT", "DRAFT"];
+
+/** How many checks in a row a message Gmail won't give is asked for, before the history moves past it. In this process only. */
+const MAX_UNREAD_CHECKS = 12;
+const unreadAttempts = new Map<string, number>();
 
 export type SyncResult = {
   fetched: number;
@@ -43,7 +47,12 @@ export async function syncInbox({ signal, notify = false }: { signal?: AbortSign
     // The scheduled check says who replied, about which application, never what they wrote (E26-6).
     if (notify) await emitReplies(result.replies);
     const { unread } = result.counts;
-    const problem = unread ? `${unread} ${unread === 1 ? "message" : "messages"} couldn't be read from Gmail. The next check tries again.` : null;
+    const problem = [
+      unread ? `${unread} ${unread === 1 ? "message" : "messages"} couldn't be read from Gmail. The next check tries again.` : "",
+      result.readProblem ? `Replies couldn't be read by the AI: ${result.readProblem}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ") || null;
     await prisma.googleAccount.update({ where: { id: account.id }, data: { lastSyncAt: new Date(), syncProblem: problem, historyId: result.historyId } });
     return result.counts;
   } catch (error) {
@@ -70,19 +79,33 @@ async function runSync(historyId: string | null, ownAddress: string, scope: "kno
   const seen = new Set((await prisma.emailMessage.findMany({ where: { gmailId: { in: ids } }, select: { gmailId: true } })).map((entry) => entry.gmailId));
   const fresh = ids.filter((id) => !seen.has(id));
   const counts: SyncResult = { fetched: fresh.length, kept: 0, read: 0, unread: 0 };
-  if (fresh.length === 0) return { historyId: next, counts, replies: [] as string[] };
+  if (fresh.length === 0) return { historyId: next, counts, replies: [] as string[], readProblem: null as string | null };
 
   // Oldest first, so a thread's first mail links it for the ones after.
   const mails: ReadMail[] = [];
+  const refused: string[] = [];
   for (const id of fresh) {
     try {
       const mail = await getMessage(id, signal);
+      unreadAttempts.delete(id);
       if (mail) mails.push(mail);
     } catch (error) {
       // A message Google won't give right now, even asked again, doesn't stop
       // the check: the rest is read, and the history stays where it was, so
       // the message is listed again next time (public issue 68).
       if (!isPassing(error)) throw error;
+      refused.push(id);
+    }
+  }
+  // But not for ever: one that's refused check after check, while Google answers the question of what's new,
+  // is let go after a few tries, or the history would never move past it.
+  for (const id of refused) {
+    const tries = (unreadAttempts.get(id) ?? 0) + 1;
+    if (tries >= MAX_UNREAD_CHECKS) {
+      unreadAttempts.delete(id);
+      logServerWarning("inbox check", `gave up on a message Gmail wouldn't give after ${tries} checks`);
+    } else {
+      unreadAttempts.set(id, tries);
       counts.unread++;
     }
   }
@@ -107,7 +130,7 @@ async function runSync(historyId: string | null, ownAddress: string, scope: "kno
   counts.kept = result.kept;
   counts.read = result.read;
   // Replies about an application, for "A reply arrived" (E26-6).
-  return { historyId: counts.unread ? historyId : next, counts, replies: result.replies };
+  return { historyId: counts.unread ? historyId : next, counts, replies: result.replies, readProblem: result.readProblem };
 }
 
 const globalForSync = globalThis as unknown as { inboxTimer?: ReturnType<typeof setTimeout>; inboxRunning?: boolean };
@@ -116,7 +139,7 @@ const globalForSync = globalThis as unknown as { inboxTimer?: ReturnType<typeof 
 async function scheduledCheck(): Promise<void> {
   const [connection, settings, mailbox] = await Promise.all([googleConnection(), loadSettings(), loadMailAccount()]);
   // hunt: the mailbox in Settings → Mailbox, with or without Google (mail/sync.ts), while Read replies is on. Its failure is kept on it.
-  if (mailbox && settings.gmailRead) await checkMailboxNow({ notify: true }).catch(() => {});
+  if (mailbox && settings.gmailRead && !(await mailboxRefusesSignIn())) await checkMailboxNow({ notify: true }).catch(() => {});
   if (globalForSync.inboxRunning) return;
   // Not while Google refuses the saved access: each check would only fail again (#136).
   if (connection.status !== "connected" || connection.signInProblem) return;

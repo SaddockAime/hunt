@@ -8,6 +8,8 @@ import { loadTaskOptions } from "@/lib/ai/task-options";
 import { draftReply } from "@/lib/ai/tasks";
 import { extractedOf } from "@/lib/application-data";
 import { proposeSlots, workingHours } from "@/lib/google/availability";
+import { GoogleError, logLine } from "@/lib/google/errors";
+import { logServerWarning } from "@/lib/log";
 import { formatSlot } from "@/lib/google/slots";
 import { prisma } from "@/lib/prisma";
 import { loadAnswerFacts } from "@/lib/answers-data";
@@ -42,7 +44,11 @@ export const draftReplyJob = defineJob({
     let offered: string[] = [];
     let starts: string[] = [];
     if (email.kind === "INTERVIEW" && !email.confirmedAt) {
-      const proposal = await proposeSlots().catch(() => ({ slots: [], timeZone, fromCalendar: false }));
+      const proposal = await proposeSlots().catch((error: unknown) => {
+        // The draft goes on without times to offer; the log says the calendar didn't answer, and why.
+        logServerWarning("reply draft", `no calendar times to offer: ${error instanceof GoogleError ? logLine(error) : "the calendar didn't answer"}`);
+        return { slots: [], timeZone, fromCalendar: false };
+      });
       const minutes = proposal.slots[0] ? proposal.slots[0].end.getTime() - proposal.slots[0].start.getTime() : 45 * 60_000;
       const picked = chosen
         ? chosen.map((start) => ({ start: new Date(start), end: new Date(new Date(start).getTime() + minutes) }))

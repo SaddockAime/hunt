@@ -84,11 +84,18 @@ export async function emit<N extends EventName>(name: N, data: EventData[N], now
     );
     if (channels.length === 0) return 0;
     const message = outgoing(name, definition.message(data), data, await linkBase(), now);
+    // Each channel on its own: one that can't be queued (a database hiccup) doesn't take the others' messages with it.
+    let queued = 0;
     for (const channel of channels) {
-      const delivery = await prisma.notificationDelivery.create({ data: { channelId: channel.id, event: name, message: message as Prisma.InputJsonValue, nextAt: now }, select: { id: true } });
-      await queue(delivery.id);
+      try {
+        const delivery = await prisma.notificationDelivery.create({ data: { channelId: channel.id, event: name, message: message as Prisma.InputJsonValue, nextAt: now }, select: { id: true } });
+        await queue(delivery.id);
+        queued++;
+      } catch (error) {
+        logServerError("notifications", error);
+      }
     }
-    return channels.length;
+    return queued;
   } catch (error) {
     logServerError("notifications", error);
     return 0;
@@ -169,7 +176,7 @@ export async function sendDueDeliveries(now = new Date()): Promise<number> {
     data: { status: NotificationDeliveryStatus.PENDING, nextAt: now },
   });
   const due = await prisma.notificationDelivery.findMany({ where: { status: NotificationDeliveryStatus.PENDING, nextAt: { lte: now } }, select: { id: true }, take: 100 });
-  for (const { id } of due) await queue(id);
+  for (const { id } of due) await queue(id).catch((error: unknown) => logServerError("notifications", error));
   const old = await prisma.notificationDelivery.findMany({ orderBy: { createdAt: "desc" }, skip: KEEP_DELIVERIES, select: { id: true } });
   if (old.length > 0) await prisma.notificationDelivery.deleteMany({ where: { id: { in: old.map((row) => row.id) }, status: { in: [NotificationDeliveryStatus.SENT, NotificationDeliveryStatus.FAILED] } } });
   return due.length;

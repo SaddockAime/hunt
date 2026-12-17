@@ -2,11 +2,12 @@ import "server-only";
 
 import { DocumentKind, EmailDirection } from "@/generated/prisma/enums";
 import { isAiConfigured } from "@/lib/ai/config";
+import { AiError, failsEveryCall, FAILURES_IN_A_ROW } from "@/lib/ai/errors";
 import { unitsSchema } from "@/lib/application-data";
 import { emailParts } from "@/lib/application-email";
 import { matchMail, type MatchableApplication } from "@/lib/google/matching";
 import { parseAddress, stripQuoted } from "@/lib/google/mime";
-import { logServerError } from "@/lib/log";
+import { logServerError, logServerWarning } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
 
 import type { IncomingMail } from "./incoming";
@@ -61,8 +62,8 @@ export type ReadReply = (emailId: string, signal: AbortSignal | undefined, optio
 export async function keepMails(
   input: readonly IncomingMail[],
   { scope, signal, read }: { scope: "known" | "all"; signal?: AbortSignal; read: ReadReply },
-): Promise<{ kept: number; read: number; replies: string[] }> {
-  const result = { kept: 0, read: 0, replies: [] as string[] };
+): Promise<{ kept: number; read: number; replies: string[]; readProblem: string | null }> {
+  const result = { kept: 0, read: 0, replies: [] as string[], readProblem: null as string | null };
   if (input.length === 0) return result;
   const [applications, threads, aiReady] = await Promise.all([matchables(), knownThreads(), isAiConfigured()]);
   // Oldest first, so a thread's first mail links it for the ones after.
@@ -106,14 +107,29 @@ export async function keepMails(
   }
 
   if (aiReady) {
+    let failed = 0;
+    let inARow = 0;
     for (const { id, tentative: unsure } of kept) {
       if (signal?.aborted) break;
       try {
         await read(id, signal, { tentative: unsure });
         result.read++;
+        inARow = 0;
       } catch (error) {
         // Left unread; "Read again" in the inbox tries once more.
-        logServerError("reading a reply", error);
+        failed++;
+        inARow++;
+        if (error instanceof AiError) {
+          result.readProblem = error.message;
+          logServerWarning("reading a reply", `${error.kind}${error.detail ? ` ${error.detail}` : ""}`);
+        } else {
+          logServerError("reading a reply", error);
+        }
+        // A refused key or no credit fails every one of them the same way; so do several in a row. The rest wait for "Read again".
+        if (failsEveryCall(error) || inARow >= FAILURES_IN_A_ROW) {
+          logServerWarning("reading a reply", `stopped after ${failed} failed; ${kept.length - result.read - failed} left unread`);
+          break;
+        }
       }
     }
   }

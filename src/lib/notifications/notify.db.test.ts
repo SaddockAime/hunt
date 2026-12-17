@@ -109,6 +109,19 @@ describe("emit (E26-1)", () => {
     void quiet;
   });
 
+  it("queues the others when one channel can't be queued", async () => {
+    const first = await webhook("First");
+    const second = await webhook("Second");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(startJob).mockRejectedValueOnce(new Error("queue full"));
+    // The first channel's delivery was written but couldn't be queued; the second still is, and sendDueDeliveries picks the first up.
+    expect(await emit("agent.run.finished", { ...run, newCount: 1 }, now)).toBe(1);
+    expect(await prisma().notificationDelivery.count()).toBe(2);
+    expect(startJob).toHaveBeenCalledTimes(2);
+    void first;
+    void second;
+  });
+
   it("links to DOSSIER_PUBLIC_URL first, and to nothing on the desktop app's own computer", async () => {
     await saveSettings({ lastOrigin: "http://localhost:3000" });
     runtime.env.DOSSIER_PUBLIC_URL = "https://jobs.example.org/";

@@ -19,11 +19,15 @@ const IN_USE_MS = 14 * DAY_MS;
 /** A little under a day, so the hourly check doesn't drift later each day. */
 const AGE_MS = 22 * 60 * 60 * 1000;
 
-/** Whether the daily refresh is due: it ran before, the screen is in use, and the last one is old. */
+/** After a refresh where every source failed, a retry is due sooner: the day isn't lost to a bad hour. */
+const RETRY_AFTER_FAILURE_MS = 2 * 60 * 60 * 1000;
+
+/** Whether the daily refresh is due: it ran before, the screen is in use, and the last one is old (or got nothing from any source). */
 export function startupsRefreshDue(settings: Pick<SettingsData, "startupsViewedAt" | "startupsLastRefresh">, now: Date): boolean {
   const { startupsViewedAt: viewed, startupsLastRefresh: last } = settings;
   if (!viewed || !last) return false;
-  return now.getTime() - Date.parse(viewed) < IN_USE_MS && now.getTime() - Date.parse(last.at) >= AGE_MS;
+  const nothingCameBack = last.sources.length > 0 && last.sources.every((source) => source.error);
+  return now.getTime() - Date.parse(viewed) < IN_USE_MS && now.getTime() - Date.parse(last.at) >= (nothingCameBack ? RETRY_AFTER_FAILURE_MS : AGE_MS);
 }
 
 /** Starts the day's refresh when it's due and none is under way. */

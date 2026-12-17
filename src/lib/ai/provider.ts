@@ -3,6 +3,7 @@ import { prettifyError, toJSONSchema, type z } from "zod";
 import type { AiProvider as AiProviderKind, Creativity } from "@/generated/prisma/enums";
 
 import { logServerWarning } from "@/lib/log";
+import { withRetry } from "@/lib/outbound";
 import type { TokenCount, UsageSink, UsageTask } from "@/lib/usage";
 import { withoutNul } from "@/lib/without-nul";
 
@@ -81,6 +82,19 @@ const TEMPERATURES: Record<Creativity, number> = {
 };
 
 const DEFAULT_MAX_TOKENS = 4096;
+/** An answer cut off at its limit is asked for again with this many times the room, once, up to the cap. */
+const CUT_OFF_ROOM = 2;
+const MAX_TOKENS_CAP = 32_768;
+
+/**
+ * Before the second and third try of a call the provider was too busy for
+ * (rate limit, overload, a 5xx): the SDKs' own single retry is quick, so a
+ * busy moment that lasts a few seconds still failed the whole task. Exported
+ * so tests needn't wait. Never used for a timeout (each would cost the whole
+ * timeout again), nor for credit and key problems, which a wait can't fix.
+ */
+export const busyRetry = { delaysMs: [2_000, 8_000] as readonly number[] };
+const passesWithWaiting = (error: unknown) => error instanceof AiError && (error.kind === "busy" || error.kind === "rate-limited" || error.kind === "provider");
 
 /**
  * Shared behaviour: timeouts, cancellation, error mapping, JSON validation.
@@ -114,7 +128,7 @@ export abstract class BaseProvider implements AIProvider {
     const schema = "schema" in request ? request.schema : undefined;
     const schemaName = ("schemaName" in request && request.schemaName) || "result";
     const used = (tokens: TokenCount) => this.onUsage?.({ task: request.task, provider: this.kind, model, ...tokens });
-    const call = (messages: ChatMessage[]) =>
+    const once = (messages: ChatMessage[], maxTokens: number) =>
       this.guard(model, request.signal, (signal) =>
         this.chat({
           model,
@@ -123,23 +137,36 @@ export abstract class BaseProvider implements AIProvider {
           temperature: request.creativity && this.acceptsTemperature() ? TEMPERATURES[request.creativity] : undefined,
           effort: request.effort,
           json: schema ? { schema, name: schemaName } : undefined,
-          maxTokens: request.maxTokens ?? DEFAULT_MAX_TOKENS,
+          maxTokens,
           signal,
           used,
         }),
       );
+    const call = (messages: ChatMessage[], maxTokens = request.maxTokens ?? DEFAULT_MAX_TOKENS) =>
+      withRetry(() => once(messages, maxTokens), { delays: busyRetry.delaysMs, again: passesWithWaiting, signal: request.signal });
+    // Half a JSON answer can't be valid, and asking again with the same room only gets cut off again: that's an error at once.
+    // Prose that hit its limit gets one more try with more room, and is an error if it's still cut off: half a letter
+    // must not be taken for a finished one. Each answer's tokens are counted either way.
+    const complete = async (messages: ChatMessage[]) => {
+      const room = request.maxTokens ?? DEFAULT_MAX_TOKENS;
+      const answer = await call(messages, room);
+      if (!answer.cutOff) return answer;
+      const bigger = Math.min(room * CUT_OFF_ROOM, MAX_TOKENS_CAP);
+      if (schema || bigger <= room) throw AiError.of("cut-off");
+      const again = await call(messages, bigger);
+      if (again.cutOff) throw AiError.of("cut-off");
+      return again;
+    };
 
-    const answer = await call(request.messages);
+    const answer = await complete(request.messages);
     // A NUL character in an answer can't be saved (public issue 127), wherever the answer goes.
     if (!schema) return withoutNul(answer.text);
-    // Half a JSON answer can't be valid, and asking again only gets cut off again.
-    if (answer.cutOff) throw AiError.of("cut-off");
 
     // E6-4: an answer that doesn't fit gets one more try, told what was wrong
     // and shown the schema, which a server that ignores it never passed on (#276).
     const first = validateJson(answer.text, schema);
     if (first.ok) return first.data;
-    const retry = await call([
+    const retry = await complete([
       ...request.messages,
       { role: "assistant", content: answer.text },
       {
@@ -147,7 +174,6 @@ export abstract class BaseProvider implements AIProvider {
         content: `That answer didn't match the required JSON format:\n${first.problem}\nReply again with only the corrected JSON, nothing else, matching this JSON schema:\n${JSON.stringify(toJSONSchema(schema))}`,
       },
     ]);
-    if (retry.cutOff) throw AiError.of("cut-off");
     const second = validateJson(retry.text, schema);
     if (second.ok) return second.data;
     // What didn't fit, for the server log: the schema's paths, never the answer (#276).
@@ -162,13 +188,18 @@ export abstract class BaseProvider implements AIProvider {
   async test(signal?: AbortSignal): Promise<{ model: string; latencyMs: number }> {
     const model = this.requireModel();
     const started = performance.now();
-    await this.complete({
-      task: "connection-check",
-      system: "You are a connection check. Answer with the single word OK.",
-      messages: [{ role: "user", content: "Are you there?" }],
-      maxTokens: 16,
-      signal,
-    });
+    try {
+      await this.complete({
+        task: "connection-check",
+        system: "You are a connection check. Answer with the single word OK.",
+        messages: [{ role: "user", content: "Are you there?" }],
+        maxTokens: 16,
+        signal,
+      });
+    } catch (error) {
+      // A model that thinks out loud runs out of 16 tokens: it answered, which is all this checks.
+      if (!(error instanceof AiError && error.kind === "cut-off")) throw error;
+    }
     return { model, latencyMs: Math.round(performance.now() - started) };
   }
 

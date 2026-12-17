@@ -216,6 +216,21 @@ describe("the inbox check (E15-3)", () => {
     expect(await prisma().googleAccount.findUniqueOrThrow({ where: { id: "google" } })).toMatchObject({ historyId: "300", syncProblem: null });
   });
 
+  it("lets go of a message Gmail refuses check after check while it answers for the others, so the history isn't stuck on it for ever", async () => {
+    await sendApplicationEmail("nw");
+    await syncInbox();
+    mailbox = [
+      { id: "m7", threadId: "thread-new", from: "Anna Keller <a.keller@northwind.example>", subject: "Re: Application", text: "Thursday?", history: 250 },
+      { id: "m8", threadId: "thread-new", from: "Anna Keller <a.keller@northwind.example>", subject: "Re: Application", text: "Or Friday?", history: 260, refuse: Infinity },
+    ];
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (let check = 1; check < 12; check++) expect((await syncInbox()).unread).toBe(1);
+    expect(await prisma().googleAccount.findUniqueOrThrow({ where: { id: "google" } })).toMatchObject({ historyId: "200" });
+    // The twelfth: given up on, the history moves on and Settings stops reporting it.
+    expect((await syncInbox()).unread).toBe(0);
+    expect(await prisma().googleAccount.findUniqueOrThrow({ where: { id: "google" } })).toMatchObject({ historyId: "300", syncProblem: null });
+  });
+
   it("asks again when Gmail refuses a message for its rate limit, and leaves one it keeps refusing for the next check (public issue 68)", async () => {
     await sendApplicationEmail("nw");
     await syncInbox();
@@ -368,5 +383,21 @@ describe("the inbox check (E15-3)", () => {
     expect(raw).toContain("Subject: Re: Application");
     expect(raw).toContain("In-Reply-To: <m1@mail.example>");
     expect(await prisma().emailMessage.findUniqueOrThrow({ where: { id: reply.id } })).toMatchObject({ handledAt: expect.any(Date) });
+  });
+
+  it("says the email was sent, and not to send it again, when saving it afterwards fails", async () => {
+    await sendApplicationEmail("nw");
+    mailbox = [{ id: "m1", threadId: "thread-new", from: "Anna Keller <a.keller@northwind.example>", subject: "Re: Application", text: "Notice period?" }];
+    await syncInbox();
+    const reply = await prisma().emailMessage.findFirstOrThrow({ where: { gmailId: "m1" } });
+    const before = sent.length;
+    const failing = vi.spyOn(prisma().emailMessage, "update").mockRejectedValueOnce(new Error("database is locked"));
+    try {
+      await expect(sendReply(reply.id, "Hi Anna,\n\nThree months.\n\nJane")).rejects.toMatchObject({ message: expect.stringContaining("The email was sent, but hunt couldn't save it"), problem: "unavailable" });
+    } finally {
+      failing.mockRestore();
+    }
+    // The email did go out, once; the database's own words stay out of the message.
+    expect(sent.length).toBe(before + 1);
   });
 });

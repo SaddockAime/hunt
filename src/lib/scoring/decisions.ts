@@ -3,7 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { MAX_POSTING_CHARACTERS } from "@/lib/ai/tasks/prompt-parts";
-import { AiError } from "@/lib/ai/errors";
+import { AiError, OUT_OF_CREDIT } from "@/lib/ai/errors";
 import type { UsageSink } from "@/lib/usage";
 
 import type { FactorAnswers } from "./factors";
@@ -24,6 +24,7 @@ export const SCORE_POSTING_DECISIONS_VERSION = "score-posting-decisions@1";
 const MESSAGES = {
   auth: "OpenAI didn't accept the key. Check it, and that its project can use the Decisions API, in Settings → Scoring.",
   "rate-limited": "OpenAI is limiting Decisions requests right now. Wait a minute and try again.",
+  quota: "OpenAI says this account is out of credit or over its spending limit. Add credit or raise the limit with OpenAI, then try again.",
   busy: "OpenAI Decisions is overloaded right now. Try again in a moment.",
   "too-long": "The posting and the profile are more than OpenAI Decisions can read at once. Try a shorter posting.",
   unreachable: "Couldn't reach OpenAI Decisions. Check that the server can reach the internet.",
@@ -162,6 +163,11 @@ export async function askDecisions(
     }
     if (response.ok) return decisionsAnswers(await response.json().catch(() => null), request.questions);
     const detail = `Decisions ${response.status}`;
+    // OpenAI answers 429 for a spent budget too (insufficient_quota): waiting and asking again can't help with that.
+    if (response.status === 429 && OUT_OF_CREDIT.test(await response.clone().text().catch(() => ""))) {
+      await response.body?.cancel();
+      throw decisionsError("quota", detail);
+    }
     if (RETRYABLE.has(response.status) && attempt < retryDelaysMs.length) {
       const seconds = Number(response.headers.get("retry-after"));
       await response.body?.cancel();

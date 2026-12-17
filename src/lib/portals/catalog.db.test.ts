@@ -95,6 +95,17 @@ describe("the portal catalog (E23-2)", () => {
     expect((await loadCatalog()).portals).toHaveLength(1);
   });
 
+  it("asks again two hours after a read that failed, not a day later", async () => {
+    const down = backend(null, { status: 503 });
+    expect(await readCatalog({ now, fetchImpl: down.fetchImpl, base: "https://api.example/v1", force: true })).toBe("failed");
+    expect((await prisma().portalCatalog.findUniqueOrThrow({ where: { id: 1 } })).nextReadAt?.getTime()).toBe(now.getTime() + 2 * 3_600_000);
+    // A read that works puts the next one a day (or the answer's wait) away again.
+    const ok = backend({ portals: [entry(sample)], withdrawn: [], commit: "abc" });
+    const later = new Date(now.getTime() + 3 * 3_600_000);
+    expect(await readCatalog({ now: later, fetchImpl: ok.fetchImpl, base: "https://api.example/v1", force: true })).toBe("read");
+    expect((await prisma().portalCatalog.findUniqueOrThrow({ where: { id: 1 } })).nextReadAt?.getTime()).toBeGreaterThan(later.getTime() + 3_600_000 * 12);
+  });
+
   it("marks a config exactly as reviewed as reviewed, and says where each entry stands here", async () => {
     await readCatalog({ now, fetchImpl: backend({ portals: [entry(sample), entry(jsearch, { builtIn: true })], withdrawn: [] }).fetchImpl, base: "https://x/v1", force: true });
     const config = portalConfigSchema.parse(sample);

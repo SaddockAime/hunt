@@ -1,7 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { ActionError } from "@/lib/action";
 import { AiError } from "@/lib/ai/errors";
+import { JobSearchError } from "@/lib/job-search/errors";
 import { createTestClient, resetDatabase } from "@/test/db";
 
 import { cancelApplicationJobs, cancelJob, defineJob, getJob, recoverInterruptedJobs, retryJob, startJob, subscribeJob } from "./runner";
@@ -37,7 +39,7 @@ const status = async (id: string) => expect((await getJob(id))?.status);
 const gates = new Map<string, () => void>();
 const gated = defineJob({
   type: "test-gated",
-  input: z.object({ name: z.string(), fail: z.enum(["no", "error", "ai"]).default("no") }),
+  input: z.object({ name: z.string(), fail: z.enum(["no", "error", "ai", "action", "search"]).default("no") }),
   result: z.object({ greeting: z.string() }),
   async run({ name, fail }, { step, signal }) {
     await step("Waiting");
@@ -50,6 +52,8 @@ const gated = defineJob({
     await step("Greeting");
     if (fail === "error") throw new Error("database exploded: secret details");
     if (fail === "ai") throw AiError.of("unreachable", "ECONNREFUSED");
+    if (fail === "action") throw new ActionError("That posting is no longer in the agent's queue.");
+    if (fail === "search") throw new JobSearchError("unavailable", "The portal didn't answer. Try again later.", "adzuna: 503");
     return { greeting: `Hello, ${name}` };
   },
 });
@@ -207,15 +211,34 @@ describe("the job runner", () => {
     });
   });
 
-  it("marks jobs a previous process left unfinished as failed, so they can be retried", async () => {
+  it("marks a job a previous process left running as failed, so it can be retried, and a type it doesn't know too", async () => {
     await prisma().job.createMany({
       data: [
         { type: "test-gated", status: "RUNNING", input: {} },
-        { type: "test-gated", status: "QUEUED", input: {} },
+        { type: "no-such-type", status: "QUEUED", input: {} },
         { type: "test-gated", status: "DONE", input: {} },
       ],
     });
     expect(await recoverInterruptedJobs()).toBe(2);
     expect(await prisma().job.count({ where: { status: "FAILED", error: "hunt restarted before this finished. Try again." } })).toBe(2);
+  });
+
+  it("runs a job a previous process left queued, since it never started", async () => {
+    const queued = await prisma().job.create({ data: { type: "test-gated", status: "QUEUED", input: { name: "Left queued", fail: "no" } } });
+    expect(await recoverInterruptedJobs()).toBe(1);
+    await eventually(async () => (await status(queued.id)).toBe("RUNNING"));
+    await release("Left queued");
+    await eventually(async () => (await status(queued.id)).toBe("DONE"));
+  });
+
+  it("tells the person what an action or a search said, not just that something went wrong", async () => {
+    const action = await startJob(gated, { name: "Action", fail: "action" });
+    const search = await startJob(gated, { name: "Search", fail: "search" });
+    await release("Action");
+    await release("Search");
+    await eventually(async () => {
+      expect(await getJob(action)).toMatchObject({ status: "FAILED", error: "That posting is no longer in the agent's queue." });
+      expect(await getJob(search)).toMatchObject({ status: "FAILED", error: "The portal didn't answer. Try again later." });
+    });
   });
 });

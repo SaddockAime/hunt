@@ -8,7 +8,7 @@ import { employerBrief } from "@/lib/ai/tasks";
 import { loadTaskOptions } from "@/lib/ai/task-options";
 import { companyKey } from "@/lib/dedupe";
 import { baseDomain } from "@/lib/google/matching";
-import { logServerError } from "@/lib/log";
+import { logServerError, logServerWarning } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
 import { getSitePage } from "@/lib/startups/http";
 import { robotsAllowed, robotsAnswered } from "@/lib/startups/robots";
@@ -186,8 +186,9 @@ export async function checkEmployer({ company, url, description }: EmployerInput
       const [provider, options] = await Promise.all([getAiProvider(), loadTaskOptions()]);
       brief = (await employerBrief(provider, { company, posting: description, siteText: text }, options)).data;
     } catch (error) {
-      // The rest stands without the brief.
-      if (!(error instanceof AiError)) logServerError("employer brief", error);
+      // The rest stands without the brief; the log says why it's missing.
+      if (error instanceof AiError) logServerWarning("employer brief", `left out: ${error.kind}${error.detail ? ` ${error.detail}` : ""}`);
+      else logServerError("employer brief", error);
     }
   }
 

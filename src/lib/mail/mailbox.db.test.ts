@@ -39,7 +39,7 @@ import { emit } from "@/lib/notifications/notify";
 import { sendApplicationEmail, sendReply } from "@/lib/google/send";
 
 import { loadMailAccount, saveImapAccount } from "./account";
-import { syncMailbox } from "./sync";
+import { checkMailboxNow, mailboxRefusesSignIn, syncMailbox } from "./sync";
 
 const prisma = () => db.client!;
 
@@ -135,5 +135,39 @@ describe("a mailbox in Settings → Mailbox (hunt)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(syncMailbox()).rejects.toThrow("refused");
     expect(await loadMailAccount()).toMatchObject({ syncProblem: "The mail server refused the user name or password." });
+  });
+
+  it("waits to check again after the server refused the password, until it's changed or a check is asked for", async () => {
+    const { fetchNewMail } = await import("./imap");
+    const { MailError } = await import("./errors");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await mailboxRefusesSignIn()).toBe(false);
+    vi.mocked(fetchNewMail).mockRejectedValueOnce(new MailError("The mail server refused the user name or password.", undefined, { problem: "revoked" }));
+    await expect(syncMailbox()).rejects.toThrow("refused");
+    expect(await mailboxRefusesSignIn()).toBe(true);
+    // Only a different password lifts it: a new one saved, or a check that works.
+    await saveImapAccount({ email: "Jane@Example.com", imapHost: "imap.example.com", imapPort: 993, smtpHost: "smtp.example.com", smtpPort: 465, username: "jane@example.com", password: "new-password" });
+    expect(await mailboxRefusesSignIn()).toBe(false);
+  });
+
+  it("doesn't wait after a server that was only slow", async () => {
+    const { fetchNewMail } = await import("./imap");
+    const { MailError } = await import("./errors");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(fetchNewMail).mockRejectedValueOnce(new MailError("The IMAP server didn't answer on that port.", undefined, { transient: true }));
+    await expect(syncMailbox()).rejects.toThrow("didn't answer");
+    expect(await mailboxRefusesSignIn()).toBe(false);
+    expect(await checkMailboxNow()).toMatchObject({ fetched: 0 });
+  });
+
+  it("stops having replies read when the AI refuses every one, says so on the mailbox, and keeps the mail", async () => {
+    const { AiError } = await import("@/lib/ai/errors");
+    await sendApplicationEmail("nw");
+    servers.inbox = [reply(servers.sent[0]), { ...reply(servers.sent[0]), id: "imap:<reply-2@northwind.example>", messageId: "<reply-2@northwind.example>" }];
+    provider.current = new MockProvider({ reply: () => { throw AiError.of("auth", "401"); } });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await syncMailbox()).toEqual({ fetched: 2, kept: 2, read: 0 });
+    expect(await prisma().emailMessage.count({ where: { direction: "INCOMING" } })).toBe(2);
+    expect(await loadMailAccount()).toMatchObject({ syncProblem: expect.stringContaining("replies couldn't be read by the AI: The server didn't accept the API key") });
   });
 });

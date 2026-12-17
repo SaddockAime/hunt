@@ -1,6 +1,6 @@
 import "server-only";
 
-import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { buildExport } from "@/lib/data-export";
@@ -28,8 +28,18 @@ export async function writeBackup(reason: BackupReason, now = new Date()): Promi
   const data = await buildExport(prisma, { now });
   await mkdir(backupsDir(), { recursive: true });
   const name = backupFileName(reason, now);
-  // hunt: everything about the user is in it, so only the server's own user can read the file.
-  await writeFile(path.join(backupsDir(), name), JSON.stringify(data, null, 2), { mode: 0o600 });
+  const target = path.join(backupsDir(), name);
+  // Written under another name and renamed when it's whole: a disk that fills up or a process that stops half-way
+  // leaves no file that looks like a backup, so it isn't mistaken for one (and older, good ones aren't pruned for it).
+  const partial = `${target}.partial`;
+  try {
+    // hunt: everything about the user is in it, so only the server's own user can read the file.
+    await writeFile(partial, JSON.stringify(data, null, 2), { mode: 0o600 });
+    await rename(partial, target);
+  } catch (error) {
+    await rm(partial, { force: true }).catch(() => {});
+    throw error;
+  }
   return name;
 }
 

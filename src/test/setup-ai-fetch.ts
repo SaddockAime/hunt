@@ -6,3 +6,7 @@ import { vi } from "vitest";
 vi.mock("@/lib/ai/providers/timed-fetch", () => ({
   timedFetch: () => (input: string | URL | Request, init?: RequestInit) => globalThis.fetch(input, init),
 }));
+
+// A busy provider is asked again after a pause of seconds (provider.ts); tests don't wait, and set their own delays when they test it.
+const { busyRetry } = await import("@/lib/ai/provider");
+busyRetry.delaysMs = [];
