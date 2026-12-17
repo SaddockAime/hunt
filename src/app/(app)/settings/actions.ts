@@ -10,6 +10,7 @@ import { MAX_WRITING_VOICE } from "@/lib/writing/voice";
 import { action, ActionError } from "@/lib/action";
 import { lockAgentSearches } from "@/lib/agent/searches";
 import { AiError, createProvider } from "@/lib/ai";
+import type { AiErrorKind } from "@/lib/ai/errors";
 import { applyApiKeyChange } from "@/lib/ai/api-key";
 import { keyEnding, keyStateOf, loadAiConfig, loadAiSettingsView, resolveAiConfig, sameServer } from "@/lib/ai/config";
 import { AI_TIMEOUT_LIMITS, type KeyState } from "@/lib/ai/provider-options";
@@ -60,31 +61,81 @@ async function currentKeyEnding(): Promise<string | null> {
  * Saves the provider, server address and model (SET-1). A key belongs to
  * its provider and server: another provider, or an address on another host
  * (public PR 107), removes it, so it's never sent to a server it wasn't
- * made for. Another path or model keeps it. `keyRemoved` says when a new
- * address took it, which the screen explains.
+ * made for. Another path or model keeps it. A change that would remove the
+ * key saves nothing and answers `confirmKeyRemoval` until it's sent again
+ * with `removeKey`, so a half-typed address or a stray click can't lose it.
+ * `keyRemoved` says the key went, which the screen explains.
  */
 export const saveAiProvider = action(
   z.object({
     provider: z.enum(AiProvider),
-    // Saved as typed: the connection test explains a wrong address. A half-typed one on another host removes the key too.
+    // Saved as typed: the connection test explains a wrong address.
     baseUrl: z.string().trim().max(500),
     model: z.string().trim().max(200),
+    /** The user agreed to remove the saved key, if the change needs it. */
+    removeKey: z.boolean().optional(),
   }),
-  async ({ provider, baseUrl, model }) => {
+  async ({ provider, baseUrl, model, removeKey }) => {
     const current = await loadSettings();
     const keepsKey = current.provider === provider && sameServer(provider, current.baseUrl, baseUrl);
+    const removesKey = !keepsKey && current.apiKeyEnc !== null;
+    if (removesKey && !removeKey) {
+      return { confirmKeyRemoval: true as const, keyState: await currentKeyState(), keyEnding: await currentKeyEnding() };
+    }
     await saveSettings({
       provider,
       baseUrl: baseUrl || null,
       model: model || null,
       ...(keepsKey ? {} : { apiKeyEnc: null }),
     });
-    const keyRemoved = current.provider === provider && !keepsKey && current.apiKeyEnc !== null;
-    return { keyState: await currentKeyState(), keyEnding: await currentKeyEnding(), ...(keyRemoved ? { keyRemoved } : {}) };
+    // The overview, Get started and the AI buttons all read this on the server.
+    revalidatePath("/", "layout");
+    return { keyState: await currentKeyState(), keyEnding: await currentKeyEnding(), ...(removesKey ? { keyRemoved: true as const } : {}) };
   },
 );
 
-/** Saves a new API key, encrypted (E6-2), or removes it. The key never comes back to the browser. */
+/** A connection test on a stop-watch has no business waiting minutes. */
+const TEST_TIMEOUT_MS = 60_000;
+/** Right after a key is saved, the answer is wanted while the person is still looking. */
+const KEY_CHECK_TIMEOUT_MS = 30_000;
+
+/** What a connection test found, for the screen. `kind` is the AiError kind when it failed. */
+export type ConnectionCheck =
+  | { ok: true; model: string; seconds: number; at: string }
+  | { ok: false; kind: AiErrorKind; message: string; at: string };
+
+/**
+ * One short prompt to the saved provider, timed, and the result kept
+ * (E34-1) with what it tested, for the section and the overview; a change to
+ * the provider, address or model makes it old.
+ */
+async function checkConnection(timeoutMs: number): Promise<ConnectionCheck> {
+  // What it tests, read without the key, so a key that can't be read is a result too.
+  const { provider: chosen, baseUrl, model: chosenModel } = await loadAiSettingsView();
+  const tested = { at: new Date().toISOString(), provider: chosen, baseUrl, model: chosenModel };
+  try {
+    const config = await loadAiConfig();
+    const provider = createProvider({ ...config, timeoutMs: Math.min(config.timeoutMs, timeoutMs) });
+    const { model, latencyMs } = await provider.test();
+    const seconds = Math.round(latencyMs / 100) / 10;
+    await saveSettings({ aiTest: { ...tested, ok: true, seconds, error: null, kind: null } });
+    return { ok: true, model, seconds, at: tested.at };
+  } catch (error) {
+    if (!(error instanceof AiError)) throw error;
+    await saveSettings({ aiTest: { ...tested, ok: false, seconds: null, error: error.message, kind: error.kind } });
+    return { ok: false, kind: error.kind, message: error.message, at: tested.at };
+  } finally {
+    revalidatePath("/", "layout");
+  }
+}
+
+/**
+ * Saves a new API key, encrypted (E6-2), or removes it, and for a new one
+ * sends the provider one short request to see that it works: a key that's
+ * wrong, out of credit or for another account shows up now, not at the first
+ * cover letter. A key the provider refused is kept, so a typo can be fixed,
+ * but counts as not ready (aiReadiness). The key never comes back to the browser.
+ */
 export const saveApiKey = action(
   z.object({
     provider: z.enum(AiProvider),
@@ -99,8 +150,14 @@ export const saveApiKey = action(
       apiKeyEnc: applyApiKeyChange(current.apiKeyEnc, change),
       // Until now the provider came from DOSSIER_AI_*; the key makes it a saved choice.
       ...(current.provider ? {} : { provider }),
+      // The last test was of the old key.
+      aiTest: null,
     });
-    return { keyState: await currentKeyState(), keyEnding: await currentKeyEnding() };
+    let check: ConnectionCheck | null = null;
+    // Without a model there's nothing to ask yet; the model's own prompt says so.
+    if (change.action === "set" && (await loadAiConfig()).model) check = await checkConnection(KEY_CHECK_TIMEOUT_MS);
+    revalidatePath("/", "layout");
+    return { keyState: await currentKeyState(), keyEnding: await currentKeyEnding(), check };
   },
 );
 
@@ -113,6 +170,7 @@ export const saveAiTimeout = action(
   z.object({ seconds: z.number().int().min(AI_TIMEOUT_LIMITS.min).max(AI_TIMEOUT_LIMITS.max).nullable() }),
   async ({ seconds }) => {
     await saveSettings({ aiTimeoutSeconds: seconds });
+    revalidatePath("/", "layout");
     return { seconds };
   },
 );
@@ -128,30 +186,12 @@ export const listAiModels = action(z.object({}), async () => {
   }
 });
 
-/** A test connection on a stop-watch has no business waiting minutes. */
-const TEST_TIMEOUT_MS = 60_000;
-
-/**
- * "Test connection" (SET-2): a short prompt to the saved provider, timed.
- * The result is kept (E34-1), with what it tested, for the section and the
- * overview; a change to the provider, address or model makes it old.
- */
+/** "Test connection" (SET-2): see checkConnection. */
 export const testAiConnection = action(z.object({}), async () => {
-  // What it tests, read without the key, so a key that can't be read is a result too.
-  const { provider: chosen, baseUrl, model: chosenModel } = await loadAiSettingsView();
-  const tested = { at: new Date().toISOString(), provider: chosen, baseUrl, model: chosenModel };
-  try {
-    const config = await loadAiConfig();
-    const provider = createProvider({ ...config, timeoutMs: Math.min(config.timeoutMs, TEST_TIMEOUT_MS) });
-    const { model, latencyMs } = await provider.test();
-    const seconds = Math.round(latencyMs / 100) / 10;
-    await saveSettings({ aiTest: { ...tested, ok: true, seconds, error: null } });
-    return { connected: true as const, model, seconds, at: tested.at };
-  } catch (error) {
-    if (!(error instanceof AiError)) throw error;
-    await saveSettings({ aiTest: { ...tested, ok: false, seconds: null, error: error.message } });
-    return { connected: false as const, message: error.message, at: tested.at };
-  }
+  const check = await checkConnection(TEST_TIMEOUT_MS);
+  return check.ok
+    ? { connected: true as const, model: check.model, seconds: check.seconds, at: check.at }
+    : { connected: false as const, message: check.message, kind: check.kind, at: check.at };
 });
 
 // Settings → Job search (E14-4, E22-3). Every field saves on its own; each

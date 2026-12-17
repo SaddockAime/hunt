@@ -1,7 +1,7 @@
 import "server-only";
 
 import { AiProvider } from "@/generated/prisma/enums";
-import { isAiConfigured, loadAiSettingsView } from "@/lib/ai/config";
+import { isAiConfigured, loadAiSettingsView, needsApiKey } from "@/lib/ai/config";
 import { providerOption } from "@/lib/ai/provider-options";
 import { agentSetupProblem } from "@/lib/agent/run";
 import { interruptedRunMessage } from "@/lib/agent/runs";
@@ -63,7 +63,7 @@ async function aiInputs(settings: SettingsData): Promise<StatusInputs["ai"]> {
   const option = providerOption(view.provider);
   const local = aiRunsLocally(view.provider, view.baseUrl);
   // A hosted provider can't write without its key; a local server, or LM Studio, may not want one.
-  const needsKey = view.provider === AiProvider.ANTHROPIC || view.provider === AiProvider.MISTRAL || (view.provider === AiProvider.OPENAI && !local);
+  const needsKey = needsApiKey(view.provider, view.baseUrl);
   return {
     configured,
     name: option.name,

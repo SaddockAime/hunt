@@ -23,7 +23,7 @@ vi.mock("./scan-lock", async (original) => {
 // Settings → Scoring reads DOSSIER_SCORER (#274).
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
 vi.mock("@/lib/time-zone", () => ({ lastKnownTimeZone: async () => "Europe/Berlin" }));
-vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => true }));
+vi.mock("@/lib/ai/config", () => ({ aiReadiness: async () => ((true) ? { state: "ready" } : { state: "no-provider", message: "Choose an AI provider in Settings → AI provider." }), isAiConfigured: async () => true }));
 vi.mock("@/lib/job-search/config", () => ({
   loadJobSearchConfig: async () => ({ saved: true, freehire: { url: "https://freehire.me" }, portals: [{ id: "JSEARCH", on: true, offered: true, fields: {}, keys: {}, acceptedAt: null }] }),
   enabledPortals: (config: { portals: { id: string; on: boolean }[] }) => config.portals.filter((portal) => portal.on).map((portal) => portal.id),

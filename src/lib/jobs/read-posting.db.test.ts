@@ -16,7 +16,7 @@ vi.mock("@/lib/prisma", async () => {
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
 const provider = vi.hoisted(() => ({ current: undefined as unknown, calls: [] as string[] }));
 vi.mock("@/lib/ai", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/ai")>()), getAiProvider: async () => provider.current }));
-vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => true }));
+vi.mock("@/lib/ai/config", () => ({ aiReadiness: async () => ((true) ? { state: "ready" } : { state: "no-provider", message: "Choose an AI provider in Settings → AI provider." }), isAiConfigured: async () => true }));
 vi.mock("@/lib/ai/task-options", () => ({ loadTaskOptions: async () => ({ creativity: "BALANCED", strict: true, language: null }) }));
 vi.mock("@/lib/profile-data", async () => {
   const { demoProfile } = await import("@/lib/demo-profile");

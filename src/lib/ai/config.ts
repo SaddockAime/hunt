@@ -2,10 +2,11 @@ import "server-only";
 
 import { AiProvider } from "@/generated/prisma/enums";
 import { env, type Env } from "@/lib/env";
+import { isPrivateAddress } from "@/lib/private-host";
 import { loadSettings } from "@/lib/settings-data";
 
 import { API_KEY_UNREADABLE, ApiKeyUnreadable, apiKeyState, decryptApiKey } from "./api-key";
-import { DEFAULT_TIMEOUT_SECONDS, type AiSettingsView, type KeyState } from "./provider-options";
+import { DEFAULT_ADDRESS, DEFAULT_TIMEOUT_SECONDS, providerOption, sameServer, type AiSettingsView, type KeyState } from "./provider-options";
 
 // Which provider to use and how to reach it (E6-1): what's saved in Settings,
 // or else the DOSSIER_AI_* variables, or else the defaults below.
@@ -21,11 +22,11 @@ export type AiConfig = {
 };
 
 const PROVIDER_DEFAULTS: Record<AiProvider, { baseUrl: string; model: string | null; timeoutSeconds: number }> = {
-  [AiProvider.LOCAL]: { baseUrl: "http://localhost:11434", model: null, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.local },
-  [AiProvider.OPENAI]: { baseUrl: "https://api.openai.com/v1", model: null, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.hosted },
-  [AiProvider.ANTHROPIC]: { baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5", timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.hosted },
-  [AiProvider.MISTRAL]: { baseUrl: "https://api.mistral.ai/v1", model: "mistral-small-2603", timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.hosted },
-  [AiProvider.LMSTUDIO]: { baseUrl: "http://host.docker.internal:1234", model: null, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.local },
+  [AiProvider.LOCAL]: { baseUrl: DEFAULT_ADDRESS[AiProvider.LOCAL], model: null, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.local },
+  [AiProvider.OPENAI]: { baseUrl: DEFAULT_ADDRESS[AiProvider.OPENAI], model: null, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.hosted },
+  [AiProvider.ANTHROPIC]: { baseUrl: DEFAULT_ADDRESS[AiProvider.ANTHROPIC], model: "claude-sonnet-5-5", timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.hosted },
+  [AiProvider.MISTRAL]: { baseUrl: DEFAULT_ADDRESS[AiProvider.MISTRAL], model: "mistral-small-2603", timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.hosted },
+  [AiProvider.LMSTUDIO]: { baseUrl: DEFAULT_ADDRESS[AiProvider.LMSTUDIO], model: null, timeoutSeconds: DEFAULT_TIMEOUT_SECONDS.local },
 };
 
 const FROM_ENV: Record<NonNullable<Env["DOSSIER_AI_PROVIDER"]>, AiProvider> = {
@@ -43,6 +44,8 @@ type SavedSettings = {
   apiKeyEnc: string | null;
   /** Missing in tests that predate it. */
   aiTimeoutSeconds?: number | null;
+  /** The last connection test; missing in tests that predate it. */
+  aiTest?: { provider: string; baseUrl: string; model: string; ok: boolean; kind?: string | null } | null;
 };
 
 type AiEnv = Pick<
@@ -87,19 +90,7 @@ export function resolveAiConfig(saved: SavedSettings | null, source: AiEnv, secr
   };
 }
 
-/**
- * Whether two addresses of a provider are the same server (scheme, host and
- * port), so a key for one may go to the other: another path is the same
- * server, another host isn't. Empty means the provider's default address.
- */
-export function sameServer(provider: AiProvider, a: string | null | undefined, b: string | null | undefined): boolean {
-  const origin = (address: string | null | undefined) => {
-    const url = address?.trim() || PROVIDER_DEFAULTS[provider].baseUrl;
-    return URL.canParse(url) ? new URL(url).origin : null;
-  };
-  const left = origin(a);
-  return left !== null && left === origin(b);
-}
+export { sameServer };
 
 /** The AI configuration in effect right now. */
 export async function loadAiConfig(): Promise<AiConfig> {
@@ -122,7 +113,7 @@ export async function loadAiSettingsView(): Promise<AiSettingsView> {
     keyState: keyStateOf(saved, config),
     keyEnding: keyEnding(saved),
     // The last connection test, if it tested what's chosen now (E34-1).
-    test: test && test.provider === config.provider && test.baseUrl === config.baseUrl && test.model === model ? { at: test.at, ok: test.ok, seconds: test.seconds, error: test.error } : null,
+    test: test && test.provider === config.provider && test.baseUrl === config.baseUrl && test.model === model ? { at: test.at, ok: test.ok, seconds: test.seconds, error: test.error, kind: test.kind ?? null } : null,
     timeoutSeconds: saved.aiTimeoutSeconds,
     envTimeoutSeconds: env.DOSSIER_AI_TIMEOUT_SECONDS ?? null,
   };
@@ -149,6 +140,48 @@ export function keyStateOf(saved: { provider: AiProvider | null; apiKeyEnc: stri
   return config.apiKey ? "env" : "none";
 }
 
+/**
+ * Whether a provider can't be used without a key: Anthropic and Mistral
+ * always, an OpenAI-compatible server unless its address is this computer or
+ * the local network. Ollama and LM Studio may or may not want one.
+ */
+export function needsApiKey(provider: AiProvider, baseUrl: string): boolean {
+  if (provider === AiProvider.ANTHROPIC || provider === AiProvider.MISTRAL) return true;
+  return provider === AiProvider.OPENAI && !isPrivateAddress(baseUrl);
+}
+
+/** Whether AI can be called, and if not, why, in words that say what to do. */
+export type AiReadiness =
+  | { state: "ready" }
+  | { state: "no-provider" | "no-model" | "no-key" | "key-unreadable" | "key-rejected"; message: string };
+
+/**
+ * The one answer to "is AI ready?" (hunt): a provider is chosen, it has its
+ * model, a key where it needs one, and the key was not refused when last
+ * tried. The settings overview, Scoring, the welcome page and the buttons
+ * that hand work to Claude chat all ask this, so no screen says "ready" while
+ * another says the key is missing.
+ */
+export function aiReadinessOf(saved: SavedSettings | null, config: AiConfig, source: AiEnv): AiReadiness {
+  if (!saved?.provider && !source.DOSSIER_AI_PROVIDER) {
+    return { state: "no-provider", message: "Choose an AI provider in Settings → AI provider." };
+  }
+  const name = providerOption(config.provider).name;
+  const needsKey = needsApiKey(config.provider, config.baseUrl);
+  if (config.apiKeyProblem && providerOption(config.provider).apiKey) return { state: "key-unreadable", message: API_KEY_UNREADABLE };
+  if (!config.model) return { state: "no-model", message: "Pick a model in Settings → AI provider." };
+  if (needsKey && !config.apiKey) return { state: "no-key", message: `Add your ${name} API key in Settings → AI provider.` };
+  const test = saved?.aiTest;
+  const refused = test && !test.ok && test.kind === "auth" && test.provider === config.provider && test.baseUrl === config.baseUrl && test.model === config.model;
+  if (refused) return { state: "key-rejected", message: `${name} didn't accept the API key the last time it was tried. Replace it in Settings → AI provider.` };
+  return { state: "ready" };
+}
+
+export async function aiReadiness(): Promise<AiReadiness> {
+  const saved = await loadSettings();
+  return aiReadinessOf(saved, resolveAiConfig(saved, env), env);
+}
+
 /** Whether an AI provider has been chosen, in Settings or with DOSSIER_AI_PROVIDER. */
 export async function isAiConfigured(): Promise<boolean> {
   if (env.DOSSIER_AI_PROVIDER) return true;
@@ -156,15 +189,10 @@ export async function isAiConfigured(): Promise<boolean> {
 }
 
 /**
- * Whether Dossier's own AI model can be called: a provider with its model,
- * and a key for the hosted ones that always need one. Without it, and with
- * the Claude connector on, the AI buttons hand the work to Claude chat
- * (src/lib/connector/handoff.ts, #221).
+ * Whether Dossier's own AI model can be called: see aiReadiness(). Without
+ * it, and with the Claude connector on, the AI buttons hand the work to
+ * Claude chat (src/lib/connector/handoff.ts, #221).
  */
 export async function isAiUsable(): Promise<boolean> {
-  if (!(await isAiConfigured())) return false;
-  const config = await loadAiConfig();
-  if (!config.model || config.apiKeyProblem) return false;
-  const needsKey = config.provider === AiProvider.ANTHROPIC || config.provider === AiProvider.MISTRAL;
-  return !needsKey || Boolean(config.apiKey);
+  return (await aiReadiness()).state === "ready";
 }

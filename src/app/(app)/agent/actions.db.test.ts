@@ -31,7 +31,7 @@ vi.mock("@/lib/jobs/runner", async (importOriginal) => ({
   startJob: vi.fn(async () => "new-run"),
 }));
 const setup = vi.hoisted(() => ({ ai: true, source: "JSEARCH" as "JSEARCH" | null }));
-vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => setup.ai }));
+vi.mock("@/lib/ai/config", () => ({ aiReadiness: async () => ((setup.ai) ? { state: "ready" } : { state: "no-provider", message: "Choose an AI provider in Settings → AI provider." }), isAiConfigured: async () => setup.ai }));
 vi.mock("@/lib/job-search/config", () => ({
   loadJobSearchConfig: async () => ({ saved: true, freehire: { url: "https://freehire.me" }, portals: setup.source ? [{ id: setup.source, on: true, offered: true, fields: {}, keys: {}, acceptedAt: null }] : [] }),
   enabledPortals: (config: { portals: { id: string; on: boolean }[] }) => config.portals.filter((portal) => portal.on).map((portal) => portal.id),

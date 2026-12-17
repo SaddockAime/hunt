@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { toastResult } from "@/components/toast";
+import { toast, toastResult } from "@/components/toast";
 import type { AiErrorKind } from "@/lib/ai/errors";
 import { AI_CHOICES, AI_PRIORITIES, aiChoice, choiceForKey, type AiChoice, type AiChoiceId, type AiPriority } from "@/lib/setup/ai-choices";
 
@@ -36,6 +36,8 @@ function hint(kind: AiErrorKind, choice: AiChoice): ReactNode {
       return `Check that you copied the whole key, with nothing before or after it. If it still fails, make a new key and paste that.${choice.id === "anthropic" ? " Claude's key needs a workspace: the default one is fine." : ""}`;
     case "rate-limited":
       return "This usually means there's no credit on the account yet. Add some, wait a minute, and check again.";
+    case "quota":
+      return "The key is saved, so once there's credit on the account, check again; there's no need to paste it a second time.";
     case "unreachable":
       return `hunt couldn't reach ${choice.name}. Check that this server is online, then try again.`;
     case "model":
@@ -204,21 +206,27 @@ function ChoicePanel({ choice, initialKey = "", onConnected }: { choice: AiChoic
   const check = async () => {
     if (blocked) return;
     setStatus({ state: "checking" });
-    if (local) {
-      const result = toastResult(await findLocalAi({ choice: choice.id as "lmstudio" | "ollama" }));
+    try {
+      if (local) {
+        const result = toastResult(await findLocalAi({ choice: choice.id as "lmstudio" | "ollama" }));
+        if (!result.ok) return setStatus({ state: "idle" });
+        setStatus(result.data.found ? { state: "found", ...result.data } : { state: "missing" });
+        if (result.data.found && result.data.model) onConnected();
+        return;
+      }
+      const result = toastResult(await connectAi({ choice: choice.id, key: key.trim() || undefined }));
       if (!result.ok) return setStatus({ state: "idle" });
-      setStatus(result.data.found ? { state: "found", ...result.data } : { state: "missing" });
-      if (result.data.found && result.data.model) onConnected();
-      return;
-    }
-    const result = toastResult(await connectAi({ choice: choice.id, key: key.trim() || undefined }));
-    if (!result.ok) return setStatus({ state: "idle" });
-    if (result.data.connected) {
-      setKey("");
-      setStatus({ state: "connected", model: result.data.model, seconds: result.data.seconds });
-      onConnected();
-    } else {
-      setStatus({ state: "failed", kind: result.data.kind, message: result.data.message });
+      if (result.data.connected) {
+        setKey("");
+        setStatus({ state: "connected", model: result.data.model, seconds: result.data.seconds });
+        onConnected();
+      } else {
+        setStatus({ state: "failed", kind: result.data.kind, message: result.data.message });
+      }
+    } catch {
+      // A dropped connection: "Checking…" must not stay on the button for good.
+      setStatus({ state: "idle" });
+      toast("Couldn't reach hunt to check it. Check your connection and try again.");
     }
   };
 

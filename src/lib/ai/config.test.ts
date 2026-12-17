@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { encryptApiKey } from "./api-key";
-import { isAiUsable, resolveAiConfig, sameServer } from "./config";
+import { aiReadiness, isAiUsable, resolveAiConfig, sameServer } from "./config";
 import { AiError } from "./errors";
 import { createProvider } from "./index";
 
@@ -90,7 +90,7 @@ describe("resolveAiConfig", () => {
   it("reports a saved key it can't read instead of failing", () => {
     const saved = { provider: "ANTHROPIC" as const, baseUrl: null, model: null, apiKeyEnc: encryptApiKey("sk", "b".repeat(32)) };
     const config = resolveAiConfig(saved, noEnv);
-    expect(config).toMatchObject({ apiKey: null, apiKeyProblem: "Your saved API key can't be read. Please enter it again." });
+    expect(config).toMatchObject({ apiKey: null, apiKeyProblem: expect.stringContaining("DOSSIER_SECRET") });
     expect(() => createProvider(config)).toThrow(AiError);
   });
 });
@@ -124,6 +124,39 @@ describe("isAiUsable (#221)", () => {
     expect(await usable({ provider: "ANTHROPIC" })).toBe(false);
     expect(await usable({ provider: "ANTHROPIC", apiKeyEnc: encryptApiKey("sk-saved") })).toBe(true);
     expect(await usable({ provider: "MISTRAL", apiKeyEnc: encryptApiKey("sk", "b".repeat(32)) })).toBe(false);
+  });
+});
+
+describe("aiReadiness: the one answer to \"is AI ready?\"", () => {
+  const readiness = async (settings: Record<string, unknown>) => {
+    saved.settings = { provider: null, baseUrl: null, model: null, apiKeyEnc: null, ...settings };
+    return aiReadiness();
+  };
+  const refused = (over: Record<string, unknown> = {}) => ({ at: "2026-11-17T10:00:00.000Z", provider: "ANTHROPIC", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5", ok: false, seconds: null, error: "no", kind: "auth", ...over });
+
+  it("says what's missing, in the order it's fixed in", async () => {
+    expect(await readiness({})).toMatchObject({ state: "no-provider", message: expect.stringContaining("Choose an AI provider") });
+    expect(await readiness({ provider: "LOCAL" })).toMatchObject({ state: "no-model", message: expect.stringContaining("Pick a model") });
+    expect(await readiness({ provider: "ANTHROPIC" })).toMatchObject({ state: "no-key", message: expect.stringContaining("Anthropic API key") });
+    expect(await readiness({ provider: "ANTHROPIC", apiKeyEnc: encryptApiKey("sk", "b".repeat(32)) })).toMatchObject({ state: "key-unreadable", message: expect.stringContaining("DOSSIER_SECRET") });
+    expect(await readiness({ provider: "ANTHROPIC", apiKeyEnc: encryptApiKey("sk-saved") })).toEqual({ state: "ready" });
+  });
+
+  it("asks for a key where the status overview does: a hosted OpenAI-compatible server, not one on the network", async () => {
+    expect(await readiness({ provider: "OPENAI", model: "gpt-x" })).toMatchObject({ state: "no-key" });
+    expect(await readiness({ provider: "OPENAI", baseUrl: "https://openrouter.ai/api/v1", model: "gpt-x" })).toMatchObject({ state: "no-key" });
+    expect(await readiness({ provider: "OPENAI", baseUrl: "http://192.168.1.20:8080/v1", model: "gpt-x" })).toEqual({ state: "ready" });
+    expect(await readiness({ provider: "LMSTUDIO", model: "qwen" })).toEqual({ state: "ready" });
+  });
+
+  it("counts a key the provider refused as not ready, until a new key or a new test says otherwise", async () => {
+    const key = encryptApiKey("sk-saved");
+    expect(await readiness({ provider: "ANTHROPIC", apiKeyEnc: key, aiTest: refused() })).toMatchObject({ state: "key-rejected" });
+    // A test of something else, or one that failed for another reason, doesn't say the key is wrong.
+    expect(await readiness({ provider: "ANTHROPIC", apiKeyEnc: key, aiTest: refused({ model: "other" }) })).toEqual({ state: "ready" });
+    expect(await readiness({ provider: "ANTHROPIC", apiKeyEnc: key, aiTest: refused({ kind: "unreachable" }) })).toEqual({ state: "ready" });
+    expect(await readiness({ provider: "ANTHROPIC", apiKeyEnc: key, aiTest: refused({ kind: "quota" }) })).toEqual({ state: "ready" });
+    expect(await readiness({ provider: "ANTHROPIC", apiKeyEnc: key, aiTest: refused({ ok: true, kind: null }) })).toEqual({ state: "ready" });
   });
 });
 

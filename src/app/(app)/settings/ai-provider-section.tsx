@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { RadioGroup } from "radix-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -7,10 +8,11 @@ import { useTrackSave } from "@/components/save-tracker";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { AiProvider } from "@/generated/prisma/enums";
-import { AI_TIMEOUT_LIMITS, API_KEY_UNREADABLE, defaultTimeoutSeconds, PROVIDER_OPTIONS, providerOption, type AiSettingsView } from "@/lib/ai/provider-options";
+import { AI_TIMEOUT_LIMITS, API_KEY_UNREADABLE, defaultTimeoutSeconds, PROVIDER_OPTIONS, providerOption, sameServer, type AiSettingsView } from "@/lib/ai/provider-options";
 import { cn } from "@/lib/cn";
 import { useAutosave } from "@/hooks/use-autosave";
 
@@ -25,6 +27,8 @@ type Connection =
   | { status: "testing" }
   | { status: "connected"; model: string; seconds: number; at: string }
   | { status: "failed"; message: string; at: string };
+
+type Fields = { provider: AiProvider; baseUrl: string; model: string };
 
 type ModelList = { loading: true } | { loading: false; models: string[]; problem: string | null };
 
@@ -60,6 +64,7 @@ const savedConnection = (initial: AiSettingsView): Connection =>
  */
 export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
   const track = useTrackSave();
+  const router = useRouter();
   const [provider, setProvider] = useState(initial.provider);
   const [baseUrl, setBaseUrl] = useState(initial.baseUrl);
   const [model, setModel] = useState(initial.model);
@@ -74,6 +79,12 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
   const [timeoutInput, setTimeoutInput] = useState(initial.timeoutSeconds === null ? "" : String(initial.timeoutSeconds));
   const [timeoutProblem, setTimeoutProblem] = useState(false);
   const savedTimeout = useRef(initial.timeoutSeconds);
+  // What's saved on the server, to tell a change that would remove the key from one that wouldn't.
+  const savedFields = useRef({ provider: initial.provider, baseUrl: initial.baseUrl });
+  // The change waiting for "remove the key?", and whether it was agreed to.
+  const [removal, setRemoval] = useState<{ fields: Fields; revert: () => void; from: { provider: AiProvider; baseUrl: string } } | null>(null);
+  const removalAgreed = useRef(false);
+  const keyBusy = useRef(false);
   const option = providerOption(provider);
   // What an empty Timeout means: the environment's, or the card's own.
   const fallbackTimeout = initial.envTimeoutSeconds ?? defaultTimeoutSeconds(provider);
@@ -100,22 +111,45 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
   // The column beside the section follows the provider chosen here.
   useEffect(() => publishAiChoice({ provider, baseUrl }), [provider, baseUrl]);
 
-  const fields = useMemo(() => ({ provider, baseUrl, model }), [provider, baseUrl, model]);
+  const fields = useMemo<Fields>(() => ({ provider, baseUrl, model }), [provider, baseUrl, model]);
   const savedServer = useRef(`${initial.provider} ${initial.baseUrl}`);
-  const { flush } = useAutosave(fields, async (value) => {
-    const result = await track(saveAiProvider(value));
-    if (result.ok) {
-      setKeyState(result.data.keyState);
-      setKeyEnding(result.data.keyEnding);
-      if (result.data.keyRemoved) toast("The saved key was for another server, so it's removed. Enter the key for this one.");
-      // A different server may offer different models.
-      const server = `${value.provider} ${value.baseUrl}`;
-      if (server !== savedServer.current) {
-        savedServer.current = server;
-        reloadModels();
-      }
+  // A key belongs to its provider and server: another one removes it, and that's asked about first.
+  const keyHeld = keyState === "set" || keyState === "unreadable";
+  const removesKey = (next: Pick<Fields, "provider" | "baseUrl">) =>
+    keyHeld && (next.provider !== savedFields.current.provider || !sameServer(next.provider, savedFields.current.baseUrl, next.baseUrl));
+
+  const askRemoval = (next: Fields, revert: () => void) => setRemoval({ fields: next, revert, from: savedFields.current });
+
+  const persist = async (value: Fields, removeKey: boolean) => {
+    const result = await track(saveAiProvider({ ...value, ...(removeKey ? { removeKey } : {}) }));
+    if (!result.ok) {
+      removalAgreed.current = false;
+      return result;
     }
+    setKeyState(result.data.keyState);
+    setKeyEnding(result.data.keyEnding);
+    if ("confirmKeyRemoval" in result.data) {
+      // The server saved nothing: it wants the question answered first.
+      askRemoval(value, () => setBaseUrl(savedFields.current.baseUrl));
+      return result;
+    }
+    removalAgreed.current = false;
+    savedFields.current = { provider: value.provider, baseUrl: value.baseUrl };
+    if (result.data.keyRemoved) toast("The saved key was removed. Enter the key for this server.");
+    // A different server may offer different models.
+    const server = `${value.provider} ${value.baseUrl}`;
+    if (server !== savedServer.current) {
+      savedServer.current = server;
+      reloadModels();
+    }
+    router.refresh();
     return result;
+  };
+
+  const { flush } = useAutosave(fields, (value) => {
+    // Waiting for the answer to "remove the key?": nothing is sent for a change that needs it.
+    if (removesKey(value) && !removalAgreed.current) return Promise.resolve({ ok: true as const });
+    return persist(value, removalAgreed.current);
   });
 
   // Cards and the model select save at once, not after a pause.
@@ -124,11 +158,10 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
     if (saveNow > 0) flush();
   }, [saveNow, flush]);
 
-  const chooseProvider = (next: AiProvider) => {
-    const nextOption = providerOption(next);
+  const applyChoice = ({ provider: next, baseUrl: nextUrl, model: nextModel }: Fields) => {
     setProvider(next);
-    setBaseUrl(nextOption.defaultUrl);
-    setModel(nextOption.defaultModel);
+    setBaseUrl(nextUrl);
+    setModel(nextModel);
     setOtherModel(false);
     setUrlLeft(false);
     setKeyInput("");
@@ -137,15 +170,62 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
     setSaveNow((count) => count + 1);
   };
 
-  const saveKey = async (change: { action: "set"; value: string } | { action: "clear" }) => {
-    const result = toastResult(await track(saveApiKey({ provider, change })));
-    if (!result.ok) return;
-    setKeyState(result.data.keyState);
-    setKeyEnding(result.data.keyEnding);
-    setKeyInput("");
-    setReplacingKey(false);
-    changed();
-    reloadModels();
+  const chooseProvider = (next: AiProvider) => {
+    const nextOption = providerOption(next);
+    const chosen = { provider: next, baseUrl: nextOption.defaultUrl, model: nextOption.defaultModel };
+    // Nothing changes until the question about the key is answered.
+    if (removesKey(chosen)) askRemoval(chosen, () => {});
+    else applyChoice(chosen);
+  };
+
+  const answerRemoval = (agreed: boolean) => {
+    const pending = removal;
+    setRemoval(null);
+    if (!pending) return;
+    if (!agreed) {
+      pending.revert();
+      return;
+    }
+    removalAgreed.current = true;
+    if (pending.fields.provider !== provider) applyChoice(pending.fields);
+    else void persist(pending.fields, true);
+  };
+
+  /** Saves the key, and the check the server runs right after shows as the connection result. True when the key was saved. */
+  const saveKey = async (change: { action: "set"; value: string } | { action: "clear" }): Promise<boolean> => {
+    // Enter and leaving the field both save; one is enough.
+    if (keyBusy.current) return false;
+    keyBusy.current = true;
+    if (change.action === "set") setConnection({ status: "testing" });
+    try {
+      const result = toastResult(await track(saveApiKey({ provider, change })));
+      if (!result.ok) {
+        if (change.action === "set") setConnection(savedConnection(initial));
+        return false;
+      }
+      setKeyState(result.data.keyState);
+      setKeyEnding(result.data.keyEnding);
+      setKeyInput("");
+      setReplacingKey(false);
+      const { check } = result.data;
+      if (check?.ok) setConnection({ status: "connected", model: check.model, seconds: check.seconds, at: check.at });
+      else if (check) setConnection({ status: "failed", message: check.message, at: check.at });
+      else {
+        changed();
+        if (change.action === "set") toast("Saved. Choose a model, then test the connection.");
+      }
+      reloadModels();
+      // The overview, Get started and the AI buttons read the key on the server.
+      router.refresh();
+      return true;
+    } catch {
+      // A dropped connection: the key is as it was, and the screen says so instead of waiting.
+      setConnection(savedConnection(initial));
+      toast("Couldn't reach hunt to save the key. Check your connection and try again.");
+      return false;
+    } finally {
+      keyBusy.current = false;
+    }
   };
 
   // Public issue 118: empty goes back to the default; anything else is whole seconds within the limits.
@@ -164,14 +244,23 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
 
   const test = async () => {
     if (connection.status === "testing") return;
-    if (keyInput.trim()) await saveKey({ action: "set", value: keyInput });
+    // Saving a typed key checks it, which is the test; if it couldn't be saved there's nothing new to test.
+    if (keyInput.trim()) {
+      await saveKey({ action: "set", value: keyInput });
+      return;
+    }
     // Actions run one after another, so pending saves land before the test.
     flush();
     setConnection({ status: "testing" });
-    const result = await testAiConnection({});
-    if (!result.ok) setConnection({ status: "failed", message: result.error, at: new Date().toISOString() });
-    else if (result.data.connected) setConnection({ status: "connected", model: result.data.model, seconds: result.data.seconds, at: result.data.at });
-    else setConnection({ status: "failed", message: result.data.message, at: result.data.at });
+    try {
+      const result = await testAiConnection({});
+      if (!result.ok) setConnection({ status: "failed", message: result.error, at: new Date().toISOString() });
+      else if (result.data.connected) setConnection({ status: "connected", model: result.data.model, seconds: result.data.seconds, at: result.data.at });
+      else setConnection({ status: "failed", message: result.data.message, at: result.data.at });
+      router.refresh();
+    } catch {
+      setConnection({ status: "failed", message: "Couldn't reach hunt to run the test. Check your connection and try again.", at: new Date().toISOString() });
+    }
   };
 
   const models = [...new Set([...(modelList.loading ? [] : modelList.models), model].filter(Boolean))];
@@ -229,7 +318,9 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
           }}
           onBlur={() => {
             setUrlLeft(true);
-            flush();
+            // Leaving the field is when a changed host asks about the key, not while it's being typed.
+            if (removesKey({ provider, baseUrl }) && !removalAgreed.current) askRemoval(fields, () => setBaseUrl(savedFields.current.baseUrl));
+            else flush();
           }}
           hint={
             urlLeft && baseUrl.trim() && !looksLikeUrl(baseUrl)
@@ -382,6 +473,18 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
           <ConnectionStatus connection={connection} onTest={() => void test()} />
         </div>
       </Card>
+
+      <ConfirmDialog
+        open={removal !== null}
+        onOpenChange={(open) => {
+          // Closing without the button is "no"; the button's own close comes after it has said "yes".
+          if (!open && removal && !removalAgreed.current) answerRemoval(false);
+        }}
+        title="Remove the saved key?"
+        description={`The saved key was made for ${providerOption(removal?.from.provider ?? provider).name}${removal?.from.baseUrl ? ` at ${removal.from.baseUrl}` : ""}. Another provider or server address removes it, so it's never sent to a server it wasn't made for. You'll enter the key for the new one.`}
+        confirmLabel="Remove key and change"
+        onConfirm={() => answerRemoval(true)}
+      />
     </>
   );
 }

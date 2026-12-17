@@ -104,8 +104,32 @@ export const AI_TIMEOUT_LIMITS = { min: 5, max: 3_600 } as const;
 export const defaultTimeoutSeconds = (provider: AiProvider): number =>
   providerOption(provider).local ? DEFAULT_TIMEOUT_SECONDS.local : DEFAULT_TIMEOUT_SECONDS.hosted;
 
+/** Where each provider is reached unless the address says otherwise; an empty address means this. */
+export const DEFAULT_ADDRESS: Record<AiProvider, string> = {
+  [AiProvider.LOCAL]: "http://localhost:11434",
+  [AiProvider.OPENAI]: "https://api.openai.com/v1",
+  [AiProvider.ANTHROPIC]: "https://api.anthropic.com",
+  [AiProvider.MISTRAL]: "https://api.mistral.ai/v1",
+  [AiProvider.LMSTUDIO]: "http://host.docker.internal:1234",
+};
+
+/**
+ * Whether two addresses of a provider are the same server (scheme, host and
+ * port), so a key for one may go to the other: another path is the same
+ * server, another host isn't. Empty means the provider's default address.
+ * The settings screen asks this too, to warn before a change removes the key.
+ */
+export function sameServer(provider: AiProvider, a: string | null | undefined, b: string | null | undefined): boolean {
+  const origin = (address: string | null | undefined) => {
+    const url = address?.trim() || DEFAULT_ADDRESS[provider];
+    return URL.canParse(url) ? new URL(url).origin : null;
+  };
+  const left = origin(a);
+  return left !== null && left === origin(b);
+}
+
 /** What people see when a saved key can't be decrypted, e.g. after DOSSIER_SECRET changed. */
-export const API_KEY_UNREADABLE = "Your saved API key can't be read. Please enter it again.";
+export const API_KEY_UNREADABLE = "Your saved API key can't be read, probably since DOSSIER_SECRET changed. Please enter it again.";
 
 /** What Settings may know about the API key: never the key itself. */
 export type KeyState = "none" | "set" | "unreadable" | "env";
@@ -119,7 +143,7 @@ export type AiSettingsView = {
   /** The saved key's last four characters (ST4), or null. */
   keyEnding: string | null;
   /** The last connection test of what's chosen (E34-1), or null. */
-  test: { at: string; ok: boolean; seconds: number | null; error: string | null } | null;
+  test: { at: string; ok: boolean; seconds: number | null; error: string | null; kind: string | null } | null;
   /** Saved in Settings; null for DOSSIER_AI_TIMEOUT_SECONDS's, or the provider's own. */
   timeoutSeconds: number | null;
   /** DOSSIER_AI_TIMEOUT_SECONDS, if it's set. */

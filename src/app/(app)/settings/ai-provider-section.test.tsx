@@ -16,12 +16,16 @@ vi.mock("./actions", () => ({
   testAiConnection: vi.fn(),
 }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unknown) => result }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const local: AiSettingsView = { provider: "LOCAL", baseUrl: "http://ollama:11434", model: "qwen2.5:3b", keyState: "none", keyEnding: null, test: null, timeoutSeconds: null, envTimeoutSeconds: null };
+const CHECKED = "2026-11-17T10:00:00.000Z";
 
 beforeEach(() => {
   vi.mocked(saveAiProvider).mockReset().mockResolvedValue({ ok: true, data: { keyState: "none", keyEnding: null } });
-  vi.mocked(saveApiKey).mockReset().mockResolvedValue({ ok: true, data: { keyState: "set", keyEnding: "3f9a" } });
+  refresh.mockReset();
+  vi.mocked(saveApiKey).mockReset().mockResolvedValue({ ok: true, data: { keyState: "set", keyEnding: "3f9a", check: { ok: true, model: "claude-sonnet-5-5", seconds: 0.8, at: CHECKED } } });
   vi.mocked(saveAiTimeout).mockReset().mockImplementation(async ({ seconds }) => ({ ok: true, data: { seconds } }));
   vi.mocked(listAiModels).mockReset().mockResolvedValue({ ok: true, data: { models: ["llama3.1:8b", "qwen2.5:3b"], problem: null } });
   vi.mocked(testAiConnection).mockReset().mockResolvedValue({ ok: true, data: { connected: true, model: "qwen2.5:3b", seconds: 1.4, at: "2026-11-17T10:00:00.000Z" } });
@@ -114,7 +118,7 @@ describe("AiProviderSection", () => {
 
   it("says when a saved key can't be read", () => {
     render(<AiProviderSection initial={{ ...local, provider: "OPENAI", keyState: "unreadable" }} />);
-    expect(screen.getByText("Your saved API key can't be read. Please enter it again.")).toBeInTheDocument();
+    expect(screen.getByText("Your saved API key can't be read, probably since DOSSIER_SECRET changed. Please enter it again.")).toBeInTheDocument();
   });
 
   it("tests the connection and reports the latency, with Test again (SET-2, E34-4)", async () => {
@@ -126,13 +130,13 @@ describe("AiProviderSection", () => {
   });
 
   it("starts with the last test's result, kept on the server (E34-1)", () => {
-    render(<AiProviderSection initial={{ ...local, test: { at: "2026-11-12T09:00:00.000Z", ok: false, seconds: null, error: "Anthropic rejected the key." } }} />);
+    render(<AiProviderSection initial={{ ...local, test: { at: "2026-11-12T09:00:00.000Z", ok: false, seconds: null, error: "Anthropic rejected the key.", kind: "auth" } }} />);
     expect(screen.getByRole("status")).toHaveTextContent(/^!Anthropic rejected the key\. · tested on 12 Nov/);
     expect(screen.getByRole("button", { name: "Test again" })).toBeInTheDocument();
   });
 
   it("shows a failure in plain words, and forgets the result after any change", async () => {
-    vi.mocked(testAiConnection).mockResolvedValue({ ok: true, data: { connected: false, message: "Couldn't reach the server. Check the address and that it's running.", at: "2026-11-17T10:00:00.000Z" } });
+    vi.mocked(testAiConnection).mockResolvedValue({ ok: true, data: { connected: false, message: "Couldn't reach the server. Check the address and that it's running.", kind: "unreachable", at: "2026-11-17T10:00:00.000Z" } });
     render(<AiProviderSection initial={local} />);
     await userEvent.click(screen.getByRole("button", { name: "Test connection" }));
     expect(await screen.findByText(/^Couldn't reach the server/)).toBeInTheDocument();
@@ -140,14 +144,85 @@ describe("AiProviderSection", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Not tested since your last change");
   });
 
-  it("says when a new address took the saved key (public PR 107)", async () => {
+  it("asks before a new address removes the saved key, and removes it only when told to (public PR 107)", async () => {
+    const user = userEvent.setup();
     vi.mocked(saveAiProvider).mockResolvedValue({ ok: true, data: { keyState: "none", keyEnding: null, keyRemoved: true } });
     render(<AiProviderSection initial={{ ...local, provider: "OPENAI", baseUrl: "https://openrouter.ai/api/v1", model: "", keyState: "set" }} />);
-    await userEvent.clear(screen.getByLabelText("Server address"));
-    await userEvent.type(screen.getByLabelText("Server address"), "https://api.deepseek.com");
-    await userEvent.tab();
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("The saved key was for another server, so it's removed. Enter the key for this one."));
+    await user.clear(screen.getByLabelText("Server address"));
+    await user.type(screen.getByLabelText("Server address"), "https://api.deepseek.com");
+    // Typing never sends the change; leaving the field asks.
+    expect(saveAiProvider).not.toHaveBeenCalled();
+    await user.tab();
+    expect(await screen.findByRole("alertdialog", { name: "Remove the saved key?" })).toHaveTextContent("https://openrouter.ai/api/v1");
+    expect(saveAiProvider).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Remove key and change" }));
+    await waitFor(() => expect(saveAiProvider).toHaveBeenCalledWith({ provider: "OPENAI", baseUrl: "https://api.deepseek.com", model: "", removeKey: true }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("The saved key was removed. Enter the key for this server."));
+    expect(screen.getByLabelText("Server address")).toHaveValue("https://api.deepseek.com");
     expect(screen.getByLabelText("API key")).toHaveAttribute("placeholder", "Stored encrypted on your server");
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("puts the address back, and keeps the key, when the question is answered no", async () => {
+    const user = userEvent.setup();
+    render(<AiProviderSection initial={{ ...local, provider: "OPENAI", baseUrl: "https://openrouter.ai/api/v1", model: "", keyState: "set", keyEnding: "cret" }} />);
+    await user.clear(screen.getByLabelText("Server address"));
+    await user.type(screen.getByLabelText("Server address"), "https://api.deepseek.com");
+    await user.tab();
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Server address")).toHaveValue("https://openrouter.ai/api/v1");
+    expect(screen.getByRole("group", { name: "API key" })).toHaveTextContent("cret");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(saveAiProvider).not.toHaveBeenCalledWith(expect.objectContaining({ removeKey: true }));
+  });
+
+  it("asks before another provider's card takes the saved key, and changes nothing until told to", async () => {
+    const user = userEvent.setup();
+    render(<AiProviderSection initial={{ ...local, provider: "ANTHROPIC", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5", keyState: "set", keyEnding: "3f9a" }} />);
+    await user.click(screen.getByRole("radio", { name: "Mistral" }));
+    expect(await screen.findByRole("alertdialog", { name: "Remove the saved key?" })).toBeInTheDocument();
+    // The dialog hides the page from the accessibility tree while it's open.
+    expect(screen.getByRole("radio", { name: "Anthropic", hidden: true })).toBeChecked();
+    expect(saveAiProvider).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove key and change" }));
+    await waitFor(() =>
+      expect(saveAiProvider).toHaveBeenCalledWith({ provider: "MISTRAL", baseUrl: "https://api.mistral.ai/v1", model: "mistral-small-2603", removeKey: true }),
+    );
+  });
+
+  it("checks a new key at once and shows the answer where the connection test shows its own", async () => {
+    const user = userEvent.setup();
+    vi.mocked(saveApiKey).mockResolvedValue({
+      ok: true,
+      data: { keyState: "set", keyEnding: "3f9a", check: { ok: false, kind: "auth", message: "The server didn't accept the API key, or the key isn't allowed to do this.", at: CHECKED } },
+    });
+    render(<AiProviderSection initial={{ ...local, provider: "ANTHROPIC", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5" }} />);
+    await user.type(screen.getByLabelText("API key"), "sk-ant-secret-3f9a");
+    await user.tab();
+    expect(await screen.findByText(/^The server didn't accept the API key/)).toBeInTheDocument();
+    // Kept, so a typo can be fixed with Replace; the overview and the AI buttons are told.
+    expect(screen.getByRole("group", { name: "API key" })).toHaveTextContent("3f9a");
+    expect(refresh).toHaveBeenCalled();
+    expect(testAiConnection).not.toHaveBeenCalled();
+  });
+
+  it("says a working key works, without a second test", async () => {
+    const user = userEvent.setup();
+    render(<AiProviderSection initial={{ ...local, provider: "ANTHROPIC", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5" }} />);
+    await user.type(screen.getByLabelText("API key"), "sk-ant-secret-3f9a");
+    await user.tab();
+    expect(await screen.findByRole("status")).toHaveTextContent(/^✓Connected\. claude-sonnet-5-5 answered in 0\.8 s/);
+  });
+
+  it("doesn't test the old key when typing the new one fails to save", async () => {
+    const user = userEvent.setup();
+    vi.mocked(saveApiKey).mockResolvedValue({ ok: false, error: "Something went wrong on the server." });
+    render(<AiProviderSection initial={{ ...local, provider: "ANTHROPIC", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5" }} />);
+    await user.type(screen.getByLabelText("API key"), "sk-ant-secret-3f9a");
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    await waitFor(() => expect(saveApiKey).toHaveBeenCalled());
+    expect(testAiConnection).not.toHaveBeenCalled();
   });
 
   it("takes a timeout in seconds, empty for the default, which follows the card (public issue 118)", async () => {

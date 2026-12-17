@@ -29,7 +29,7 @@ vi.mock("@/lib/profile-data", async () => {
 vi.mock("@/lib/notifications/notify", () => ({ emit: vi.fn(async () => 0) }));
 // The AI model scores, as Settings → Scoring has it by default (E25-7).
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
-vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => true }));
+vi.mock("@/lib/ai/config", () => ({ aiReadiness: async () => ((true) ? { state: "ready" } : { state: "no-provider", message: "Choose an AI provider in Settings → AI provider." }), isAiConfigured: async () => true }));
 // The source gives the whole text unless a test says otherwise.
 const source = vi.hoisted(() => ({ text: null as string | null, failWriting: 0, notPosting: false }));
 vi.mock("@/lib/job-search/find", () => ({ fullText: vi.fn(async (posting: { description: string; complete: boolean }) => (posting.complete ? posting.description : source.text)) }));

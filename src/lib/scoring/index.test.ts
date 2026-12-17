@@ -16,7 +16,11 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("./config", async (importOriginal) => ({ ...(await importOriginal<typeof import("./config")>()), loadScoringConfig: async () => state.config }));
-vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => state.aiReady, loadAiConfig: async () => ({ timeoutMs: 60_000 }) }));
+vi.mock("@/lib/ai/config", () => ({
+  isAiConfigured: async () => state.aiReady,
+  aiReadiness: async () => (state.aiReady ? { state: "ready" } : { state: "no-provider", message: "Choose an AI provider in Settings → AI provider." }),
+  loadAiConfig: async () => ({ timeoutMs: 60_000 }),
+}));
 vi.mock("@/lib/ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai")>()),
   getAiProvider: async () => state.provider,

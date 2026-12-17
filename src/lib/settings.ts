@@ -100,6 +100,8 @@ const aiTestSchema = z.object({
   seconds: z.number().nullable(),
   /** What went wrong, for one that didn't. */
   error: z.string().nullable(),
+  /** Which AiError kind it was ("auth", "quota", "unreachable"…), so a refused key can be told from a server that was down. Tests saved before this have none. */
+  kind: z.string().nullable().optional(),
 });
 export type AiTest = z.infer<typeof aiTestSchema>;
 

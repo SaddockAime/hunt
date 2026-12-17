@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { decryptApiKey } from "@/lib/ai/api-key";
+import { AiError } from "@/lib/ai/errors";
 import { MockProvider } from "@/lib/ai/providers/mock";
 import { loadSettings } from "@/lib/settings-data";
 import { createTestClient, resetDatabase } from "@/test/db";
@@ -45,6 +46,8 @@ vi.mock("@/lib/auth/session", () => ({
   getSession: async () => ({ persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) }),
 }));
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
+const revalidatePath = vi.hoisted(() => vi.fn());
+vi.mock("next/cache", () => ({ revalidatePath }));
 // The real config and key handling, with a mock model behind them.
 const provider = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("@/lib/ai", async (importOriginal) => ({
@@ -52,6 +55,9 @@ vi.mock("@/lib/ai", async (importOriginal) => ({
   createProvider: vi.fn(() => provider.current),
 }));
 
+const refused = () => {
+  throw AiError.of("auth");
+};
 const prisma = () => db.client!;
 const settings = () => loadSettings();
 
@@ -71,16 +77,24 @@ describe("saveAiProvider", () => {
     expect(await settings()).toMatchObject({ provider: "LOCAL", baseUrl: "http://ollama:11434", model: "qwen2.5:3b" });
   });
 
-  it("removes the key when the provider changes, so it never reaches another server", async () => {
+  it("removes the key when the provider changes, so it never reaches another server, but only once that's agreed to", async () => {
     await saveAiProvider({ provider: "ANTHROPIC", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5" });
     await saveApiKey({ provider: "ANTHROPIC", change: { action: "set", value: "sk-ant-secret" } });
     await saveAiProvider({ provider: "ANTHROPIC", baseUrl: "https://api.anthropic.com", model: "claude-opus-5-5" });
     expect((await settings()).apiKeyEnc).not.toBeNull();
-    expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://llm.example/v1", model: "" })).toMatchObject({ data: { keyState: "none" } });
+    // Without the say-so, nothing is saved at all: not the provider, not the key's removal.
+    expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://llm.example/v1", model: "" })).toEqual({
+      ok: true,
+      data: { confirmKeyRemoval: true, keyState: "set", keyEnding: "cret" },
+    });
+    expect(await settings()).toMatchObject({ provider: "ANTHROPIC", model: "claude-opus-5-5" });
+    expect((await settings()).apiKeyEnc).not.toBeNull();
+
+    expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://llm.example/v1", model: "", removeKey: true })).toMatchObject({ data: { keyState: "none", keyRemoved: true } });
     expect(await settings()).toMatchObject({ provider: "OPENAI", model: null, apiKeyEnc: null });
   });
 
-  it("keeps the key for another path or model on its server, and removes it for another host (public PR 107)", async () => {
+  it("keeps the key for another path or model on its server, and asks before another host removes it (public PR 107)", async () => {
     await saveAiProvider({ provider: "OPENAI", baseUrl: "https://openrouter.ai/v1", model: "" });
     await saveApiKey({ provider: "OPENAI", change: { action: "set", value: "sk-or-secret" } });
     expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://openrouter.ai/api/v1", model: "openai/gpt-6.1-terra" })).toEqual({
@@ -89,13 +103,21 @@ describe("saveAiProvider", () => {
     });
     expect(decryptApiKey((await settings()).apiKeyEnc!)).toBe("sk-or-secret");
 
-    expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://api.deepseek.com", model: "" })).toEqual({
+    expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://api.deepseek.com", model: "" })).toMatchObject({ data: { confirmKeyRemoval: true } });
+    expect(decryptApiKey((await settings()).apiKeyEnc!)).toBe("sk-or-secret");
+    expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://api.deepseek.com", model: "", removeKey: true })).toEqual({
       ok: true,
       data: { keyState: "none", keyEnding: null, keyRemoved: true },
     });
     expect((await settings()).apiKeyEnc).toBeNull();
-    // Back on the first server, it stays gone.
+    // Back on the first server, it stays gone, and there's nothing left to ask about.
     expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://openrouter.ai/api/v1", model: "" })).toEqual({ ok: true, data: { keyState: "none", keyEnding: null } });
+  });
+
+  it("tells the layout to read the AI state again, so the overview doesn't show the old one", async () => {
+    revalidatePath.mockClear();
+    await saveAiProvider({ provider: "LOCAL", baseUrl: "http://ollama:11434", model: "qwen2.5:3b" });
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
   });
 });
 
@@ -116,11 +138,35 @@ describe("saveApiKey", () => {
   it("stores the key encrypted and says only that it's set, with its last four characters (ST4)", async () => {
     await saveAiProvider({ provider: "ANTHROPIC", baseUrl: "", model: "claude-sonnet-5" });
     const result = await saveApiKey({ provider: "ANTHROPIC", change: { action: "set", value: " sk-ant-secret-3f9a " } });
-    expect(result).toEqual({ ok: true, data: { keyState: "set", keyEnding: "3f9a" } });
+    expect(result).toEqual({ ok: true, data: { keyState: "set", keyEnding: "3f9a", check: { ok: true, model: "qwen2.5:3b", seconds: expect.any(Number), at: expect.any(String) } } });
     expect(JSON.stringify(result)).not.toContain("sk-ant");
     const { apiKeyEnc } = await settings();
     expect(apiKeyEnc).toMatch(/^v1\./);
     expect(decryptApiKey(apiKeyEnc!)).toBe("sk-ant-secret-3f9a");
+  });
+
+  it("sends one short request with the new key and keeps what it found, with the kind of failure", async () => {
+    await saveAiProvider({ provider: "ANTHROPIC", baseUrl: "", model: "claude-sonnet-5" });
+    provider.current = new MockProvider({ model: "claude-sonnet-5", reply: refused });
+    const result = await saveApiKey({ provider: "ANTHROPIC", change: { action: "set", value: "sk-ant-typo" } });
+    expect(result).toMatchObject({ ok: true, data: { keyState: "set", check: { ok: false, kind: "auth", message: expect.stringContaining("didn't accept the API key") } } });
+    // Kept, so a typo can be fixed; but the provider said no, so it isn't ready.
+    expect((await settings()).apiKeyEnc).not.toBeNull();
+    expect((await settings()).aiTest).toMatchObject({ ok: false, kind: "auth" });
+  });
+
+  it("forgets the old key's test, and asks nothing of the provider, while there's no model", async () => {
+    await saveAiProvider({ provider: "OPENAI", baseUrl: "https://llm.example/v1", model: "some-model" });
+    provider.current = new MockProvider({ model: "some-model", reply: refused });
+    await saveApiKey({ provider: "OPENAI", change: { action: "set", value: "sk-typo" } });
+    expect((await settings()).aiTest).toMatchObject({ ok: false, kind: "auth" });
+    // Same server, so the key stays; the model is cleared.
+    await saveAiProvider({ provider: "OPENAI", baseUrl: "https://llm.example/v1", model: "" });
+    const asked = vi.fn();
+    provider.current = { test: asked };
+    expect(await saveApiKey({ provider: "OPENAI", change: { action: "set", value: "sk-right" } })).toMatchObject({ data: { check: null } });
+    expect(asked).not.toHaveBeenCalled();
+    expect((await settings()).aiTest).toBeNull();
   });
 
   it("saves the provider too when it only came from the environment", async () => {
@@ -148,7 +194,7 @@ describe("testAiConnection and listAiModels", () => {
 
   it("keep the result with what it tested (E34-1)", async () => {
     const { data } = (await testAiConnection({})) as { data: { at: string; seconds: number } };
-    expect((await settings()).aiTest).toEqual({ at: data.at, provider: "LOCAL", baseUrl: "http://localhost:11434", model: expect.any(String), ok: true, seconds: data.seconds, error: null });
+    expect((await settings()).aiTest).toEqual({ at: data.at, provider: "LOCAL", baseUrl: "http://localhost:11434", model: expect.any(String), ok: true, seconds: data.seconds, error: null, kind: null });
     provider.current = new MockProvider({ model: null });
     await testAiConnection({});
     expect((await settings()).aiTest).toMatchObject({ ok: false, seconds: null, error: "Choose a model in Settings → AI provider first." });
@@ -158,7 +204,7 @@ describe("testAiConnection and listAiModels", () => {
     provider.current = new MockProvider({ model: null });
     expect(await testAiConnection({})).toEqual({
       ok: true,
-      data: { connected: false, message: "Choose a model in Settings → AI provider first.", at: expect.any(String) },
+      data: { connected: false, message: "Choose a model in Settings → AI provider first.", kind: "config", at: expect.any(String) },
     });
   });
 });

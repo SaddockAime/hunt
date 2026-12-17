@@ -2,7 +2,7 @@ import "server-only";
 
 import { AiError, createProvider, getAiProvider } from "@/lib/ai";
 import { OpenAICompatibleProvider } from "@/lib/ai/providers/openai-compatible";
-import { isAiConfigured, loadAiConfig } from "@/lib/ai/config";
+import { aiReadiness, loadAiConfig } from "@/lib/ai/config";
 import { loadTaskOptions } from "@/lib/ai/task-options";
 import { scorePosting } from "@/lib/ai/tasks";
 import { recordUsage } from "@/lib/usage-data";
@@ -33,7 +33,13 @@ export type ScoringModel = {
   test: (config: ScoringConfig, timeoutMs: number) => Promise<{ model: string }>;
 };
 
-const AI_PROVIDER_MISSING = "Choose an AI provider in Settings → AI provider first.";
+/** Why the AI can't score, as aiReadiness() says it: no provider, no model, no key. */
+const aiProblem = async (): Promise<string | null> => {
+  const readiness = await aiReadiness();
+  if (readiness.state === "ready") return null;
+  // The messages end the way the others here do: "…first".
+  return readiness.state === "no-provider" ? "Choose an AI provider in Settings → AI provider first." : readiness.message;
+};
 
 /** OpenRouter's API; the AI provider's rules for it (servers.ts) ask its model companies not to keep or train on what they're sent. */
 const OPENROUTER_URL = "https://openrouter.ai/api/v1";
@@ -55,9 +61,10 @@ function requireKey(config: ScoringConfig, scorer: Scorer): string {
 
 export const SCORING_MODELS: Record<Scorer, ScoringModel> = {
   AI: {
-    problem: async () => ((await isAiConfigured()) ? null : AI_PROVIDER_MISSING),
+    problem: aiProblem,
     async load() {
-      if (!(await isAiConfigured())) throw AiError.config(AI_PROVIDER_MISSING);
+      const problem = await aiProblem();
+      if (problem) throw AiError.config(problem);
       const [provider, options] = await Promise.all([getAiProvider(), loadTaskOptions()]);
       return async (posting, profile, signal) => {
         const { data, promptVersion } = await scorePosting(provider, { posting, lines: postingLines(posting.description), profile }, { ...options, signal });
