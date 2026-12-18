@@ -2,6 +2,7 @@ import "server-only";
 
 import { DocumentKind, EmailDirection, type ApplicationStatus, type FunnelStage } from "@/generated/prisma/enums";
 import { matchSchema, matchScore } from "@/lib/application-data";
+import { applyHow, type ApplyHow } from "@/lib/apply-way";
 import { applicationFlag, daysQuiet, latestContact, SENT_WAY, type ApplicationFlag } from "@/lib/application-flag";
 import { sortRows, updatedAgo, type Sort } from "@/lib/applications-list";
 import { formatCalendarDate, formatDateTime, formatShortDay } from "@/lib/dates";
@@ -33,6 +34,8 @@ export type ApplicationRow = {
   quietDays: number | null;
   /** Which tailored documents it has. */
   docs: { resume: boolean; letter: boolean };
+  /** hunt: how a draft's posting asks for applications (apply-way.ts), so its button opens where that is done; null for what isn't a draft. */
+  applyWay?: "EMAIL" | "SITE" | "UNKNOWN" | null;
   /** The employer's latest mail: when, and from whom. */
   lastReply: { on: string; from: string } | null;
   /** Replies waiting for an answer (E15-3). */
@@ -93,6 +96,16 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       emails: { where: { dismissedAt: null }, select: { sentAt: true, direction: true, fromName: true, fromAddress: true }, orderBy: { sentAt: "desc" } },
     },
   });
+  // hunt: how each draft's posting asks for applications, from its text, so the button opens where it's done. Drafts only: few, and the only ones with that button.
+  const drafts = applications.filter((application) => application.status === "DRAFT").map((application) => application.id);
+  const ways = new Map<string, ApplyHow["way"]>(
+    drafts.length === 0
+      ? []
+      : (await prisma.application.findMany({ where: { id: { in: drafts } }, select: { id: true, postingText: true, postingUrl: true, applyUrl: true, applyWay: true, applyEmail: true } })).map((application) => [
+          application.id,
+          applyHow({ postingText: application.postingText, postingUrl: application.postingUrl, applyUrl: application.applyUrl, applyWay: application.applyWay, applyEmail: application.applyEmail }).way,
+        ]),
+  );
   const rows = applications.map((application) => {
     const match = matchSchema.safeParse(application.match);
     const lastIncoming = application.emails.find((email) => email.direction === EmailDirection.INCOMING);
@@ -128,6 +141,7 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
         resume: application.documents.some((document) => document.kind === DocumentKind.RESUME),
         letter: application.documents.some((document) => document.kind === DocumentKind.COVER_LETTER),
       },
+      applyWay: ways.get(application.id) ?? null,
       lastReply: lastIncoming ? { on: formatShortDay(lastIncoming.sentAt, timeZone, now), from: lastIncoming.fromName.trim() || lastIncoming.fromAddress } : null,
       waiting,
       nextInterview: application.status === "INTERVIEW" && application.nextInterviewAt ? formatDateTime(application.nextInterviewAt, timeZone, now) : null,

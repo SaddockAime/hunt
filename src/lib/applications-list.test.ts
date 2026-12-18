@@ -194,16 +194,24 @@ describe("resolveListParams (E9-4, LST-7, E29-1)", () => {
 describe("rowAction (E29-2, E29-4)", () => {
   const base = { waiting: 0, docs: { resume: true, letter: true }, flag: null };
   it("names the next thing to do, shorter on a card, with a waiting reply first", () => {
-    expect(rowAction({ ...base, status: "DRAFT" }, "card")).toEqual({ label: "Send", tab: "email" });
+    expect(rowAction({ ...base, status: "DRAFT", applyWay: "EMAIL" }, "card")).toEqual({ label: "Send", tab: "email" });
     expect(rowAction({ ...base, status: "DRAFT", docs: { resume: false, letter: false } }, "list")).toEqual({ label: "Finish draft", tab: "resume" });
     expect(rowAction({ ...base, status: "SENT" }, "card")).toBeNull();
+    // hunt: a draft opens on the email only when the posting asks for one; else on the resume, with Ready to send beside it saying where to apply.
+    expect(rowAction({ ...base, status: "DRAFT", applyWay: "EMAIL" }, "card")).toEqual({ label: "Send", tab: "email" });
+    expect(rowAction({ ...base, status: "DRAFT", applyWay: null }, "list")).toEqual({ label: "Review and send", tab: "resume" });
+    expect(rowAction({ ...base, status: "DRAFT" }, "list")).toEqual({ label: "Review and send", tab: "resume" });
+    expect(rowAction({ ...base, status: "DRAFT", applyWay: "SITE" }, "list")).toEqual({ label: "Review and send", tab: "resume" });
+    expect(rowAction({ ...base, status: "DRAFT", applyWay: "UNKNOWN" }, "header")).toEqual({ label: "Review and send", tab: "resume" });
+    expect(rowAction({ ...base, status: "DRAFT", applyWay: "SITE", docs: { resume: false, letter: false } }, "list")).toEqual({ label: "Finish draft", tab: "resume" });
+    expect(rowAction({ ...base, status: "SENT", flag: { kind: "quiet" }, applyWay: "SITE" }, "card")).toEqual({ label: "Follow up", tab: "email", start: "follow-up" });
     expect(rowAction({ ...base, status: "SENT", flag: { kind: "quiet" } }, "card")).toEqual({ label: "Follow up", tab: "email", start: "follow-up" });
     expect(rowAction({ ...base, status: "SCREENING", waiting: 1 }, "card")).toEqual({ label: "Answer", tab: "conversation" });
     expect(rowAction({ ...base, status: "INTERVIEW" }, "card")).toEqual({ label: "Prepare", tab: "resume", start: "prepare" });
     expect(rowAction({ ...base, status: "OFFER" }, "list")).toEqual({ label: "Review offer", tab: "resume" });
     expect(rowAction({ ...base, status: "REJECTED", waiting: 1 }, "card")).toBeNull();
     // The application's header says it in full (E30-2).
-    expect(rowAction({ ...base, status: "DRAFT" }, "header")).toEqual({ label: "Review and send", tab: "email" });
+    expect(rowAction({ ...base, status: "DRAFT", applyWay: "EMAIL" }, "header")).toEqual({ label: "Review and send", tab: "email" });
     expect(rowAction({ ...base, status: "SCREENING", waiting: 2 }, "header")).toEqual({ label: "Answer reply", tab: "conversation" });
   });
 });

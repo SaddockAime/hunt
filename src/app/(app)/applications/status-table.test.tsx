@@ -22,7 +22,7 @@ describe("a status's own list (E29-2)", () => {
         onMove={vi.fn()}
         rows={[
           applicationRow("later", { status: "DRAFT", role: "Later", deadline: "4 Dec 2026", flag: { ...due, text: "Apply by Fri 4 Dec · 18 days", due: new Date("2026-12-04T00:00:00Z"), soon: false }, docs: { resume: false, letter: false } }),
-          applicationRow("soon", { status: "DRAFT", role: "Soon", deadline: "19 Nov 2026", flag: due }),
+          applicationRow("soon", { status: "DRAFT", role: "Soon", deadline: "19 Nov 2026", flag: due, applyWay: "EMAIL" }),
         ]}
       />,
     );

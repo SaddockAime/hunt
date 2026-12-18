@@ -1144,7 +1144,7 @@ export function ApplicationView({
   const earlier = history.length - (shownChange || history.some((entry) => entry.id === shownReply?.id) ? 1 : 0);
   const waiting = gmail?.emails.filter((email) => email.direction === "INCOMING" && !email.handled).length ?? 0;
   // The one thing to do next, by status (E30-2), as cards and list rows say it.
-  const next = application.archived ? null : rowAction({ status: application.status, waiting, docs: { resume: resume !== null, letter: letter !== null }, flag }, "header");
+  const next = application.archived ? null : rowAction({ status: application.status, waiting, docs: { resume: resume !== null, letter: letter !== null }, flag, applyWay: posting.apply?.way }, "header");
   const NextIcon = next ? NEXT_ICONS[next.label] ?? FileText : FileText;
 
   return (
@@ -1437,7 +1437,7 @@ export function ApplicationView({
             writing={emailJob !== null}
             onWrite={() => void writeEmail()}
             attachments={attachments}
-            optional={posting.apply?.way === "SITE"}
+            optional={posting.apply?.way === "SITE" || posting.apply?.way === "UNKNOWN"}
             gmail={gmail && { sender: gmail.sender, sentBefore: gmail.sentBefore }}
             markAsSent={application.status === "DRAFT" ? <MarkAsSent id={application.id} variant={email ? "secondary" : "primary"} warning={safety?.verdict === "scam"} way={posting.apply?.way} /> : undefined}
             before={messageTab === "email" ? messageCard : null}

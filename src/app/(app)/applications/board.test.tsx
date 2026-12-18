@@ -35,6 +35,7 @@ const rows = [
   row("brightline", {
     company: "Brightline Transit",
     status: "DRAFT",
+    applyWay: "EMAIL",
     deadline: "3 Oct 2026",
     flag: { kind: "apply-by", text: "Apply by Sat 3 Oct · 3 days", due: new Date("2026-10-03T00:00:00Z"), soon: true },
   }),

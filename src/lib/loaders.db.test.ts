@@ -50,6 +50,21 @@ describe("loadApplicationRows (E9-1)", () => {
     const all = await loadApplicationRows({ archived: true, sort: DEFAULT_SORT }, { now, quietDays: 7, timeZone: "Europe/Berlin" });
     expect(all.find((row) => row.company === "Quill & Co")).toMatchObject({ archived: true });
   });
+
+  it("says how a draft's posting asks for applications, for its button to open where that is done (hunt)", async () => {
+    const way = async (data: object) => {
+      await prisma().application.updateMany({ where: { company: "Brightline Transit" }, data: { postingText: "A designer role.", postingUrl: "", applyWay: null, applyEmail: "", applyUrl: "", ...data } });
+      const rows = await loadApplicationRows({ archived: false, sort: DEFAULT_SORT }, { now, quietDays: 7, timeZone: "Europe/Berlin" });
+      return rows.find((row) => row.company === "Brightline Transit")!.applyWay;
+    };
+    expect(await way({})).toBe("UNKNOWN");
+    expect(await way({ postingText: "Send your CV to jobs@acme.example by Friday." })).toBe("EMAIL");
+    expect(await way({ applyUrl: "https://acme.example/jobs/1" })).toBe("SITE");
+    expect(await way({ applyEmail: "jobs@acme.example", applyUrl: "https://acme.example/jobs/1", applyWay: "SITE" })).toBe("SITE");
+    const rows = await loadApplicationRows({ archived: false, sort: DEFAULT_SORT }, { now, quietDays: 7, timeZone: "Europe/Berlin" });
+    // Only a draft's button needs it.
+    expect(rows.filter((row) => row.status !== "DRAFT").every((row) => row.applyWay === null)).toBe(true);
+  });
 });
 
 describe("loadDocuments (E8-8)", () => {

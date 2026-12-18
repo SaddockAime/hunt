@@ -193,13 +193,30 @@ describe("the document tabs (E8-2)", () => {
 
   it("offers the one next step for its status, which opens its tab (E30-2)", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(<ApplicationView {...props} />);
+    const emailWay = { ...props.posting, apply: { way: "EMAIL" as const, email: "jobs@ledgerly.example", url: "", said: true } };
+    const { rerender } = render(<ApplicationView {...props} posting={emailWay} />);
     await user.click(screen.getByRole("button", { name: "Review and send" }));
     expect(screen.getByRole("tab", { name: /^Email/ })).toHaveAttribute("aria-selected", "true");
     rerender(<ApplicationView {...props} application={{ ...props.application, status: "OFFER" }} />);
     expect(screen.getByRole("button", { name: "Review offer" })).toBeInTheDocument();
     rerender(<ApplicationView {...props} application={{ ...props.application, status: "SENT" }} />);
     expect(screen.queryByRole("button", { name: /Review|Answer|Prepare/ })).not.toBeInTheDocument();
+  });
+
+  it("opens a draft on the resume, not the email, when the posting asks to apply on the employer's page or isn't clear (hunt)", async () => {
+    const user = userEvent.setup();
+    const apply = (way: "EMAIL" | "SITE" | "UNKNOWN") => ({ ...props.posting, apply: { way, email: way === "EMAIL" ? "jobs@ledgerly.example" : "", url: "https://jobs.ledgerly.example/42", said: true } });
+    const { unmount } = render(<ApplicationView {...props} posting={apply("SITE")} />);
+    await user.click(screen.getByRole("button", { name: "Review and send" }));
+    expect(screen.getByRole("tab", { name: "Resume" })).toHaveAttribute("aria-selected", "true");
+    unmount();
+    const unclear = render(<ApplicationView {...props} posting={apply("UNKNOWN")} />);
+    await user.click(screen.getByRole("button", { name: "Review and send" }));
+    expect(screen.getByRole("tab", { name: "Resume" })).toHaveAttribute("aria-selected", "true");
+    unclear.unmount();
+    render(<ApplicationView {...props} posting={apply("EMAIL")} />);
+    await user.click(screen.getByRole("button", { name: "Review and send" }));
+    expect(screen.getByRole("tab", { name: /^Email/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("puts what a Draft needs to go out in Ready to send: the employer's page, the PDFs and copy buttons (hunt, C9)", async () => {

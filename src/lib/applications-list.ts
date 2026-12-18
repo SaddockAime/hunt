@@ -248,7 +248,14 @@ export type RowAction = {
  * a closed application. Drafting on the click comes with E30.
  */
 export function rowAction(
-  row: { status: ApplicationStatus; waiting: number; docs: { resume: boolean; letter: boolean }; flag: { kind: string } | null },
+  row: {
+    status: ApplicationStatus;
+    waiting: number;
+    docs: { resume: boolean; letter: boolean };
+    flag: { kind: string } | null;
+    /** hunt: how the posting asks for applications (apply-way.ts); a draft opens on the email only when it asks for one. */
+    applyWay?: "EMAIL" | "SITE" | "UNKNOWN" | null;
+  },
   place: "card" | "list" | "header",
 ): RowAction | null {
   const card = place === "card";
@@ -256,7 +263,10 @@ export function rowAction(
     return { label: place === "header" ? "Answer reply" : "Answer", tab: "conversation" };
   switch (row.status) {
     case ApplicationStatus.DRAFT:
-      return row.docs.resume ? { label: card ? "Send" : "Review and send", tab: "email" } : { label: card ? "Finish" : "Finish draft", tab: "resume" };
+      // hunt: only a posting that asks for an email opens on the email. Any other (the employer's page, not clear, not known) opens on the resume, with Ready to send beside it saying where to apply.
+      return row.docs.resume
+        ? { label: card ? "Send" : "Review and send", tab: row.applyWay === "EMAIL" ? "email" : "resume" }
+        : { label: card ? "Finish" : "Finish draft", tab: "resume" };
     case ApplicationStatus.SENT:
     case ApplicationStatus.SCREENING:
       return row.flag?.kind === "quiet" ? { label: card ? "Follow up" : "Draft a follow-up", tab: "email", start: "follow-up" } : null;
