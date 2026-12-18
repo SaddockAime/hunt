@@ -106,6 +106,27 @@ describe("a JSON portal", () => {
 
   it("stops paging at the total", async () => {
     stubFetch(() => json(answer));
+  it("keeps the employer's own page to apply on when the portal gives one that's not the listing, and leaves it out otherwise (hunt)", async () => {
+    const config = portalConfigSchema.parse(jsonSample);
+    const applying = portalAdapter({ ...config, search: { ...config.search, posting: { ...config.search.posting!, applyLink: "apply" } } });
+    const [first] = answer.results;
+    stubFetch(() =>
+      json({
+        ...answer,
+        results: [
+          { ...first, apply: "https://acme.example/careers/17" },
+          // The same as the listing's link, an unsafe one and none: nothing to keep.
+          { ...first, id: 18, apply: first.link },
+          { ...first, id: 19, apply: "javascript:alert(1)" },
+          { ...first, id: 20 },
+        ],
+      }),
+    );
+    const page = await applying.search(query, fields, null);
+    expect(page.postings.map((posting) => posting.applyUrl)).toEqual(["https://acme.example/careers/17", undefined, undefined, undefined]);
+    expect("applyUrl" in page.postings[1]).toBe(false);
+  });
+
     expect((await board.search(query, fields, "page:2")).next).toBeNull();
   });
 

@@ -60,6 +60,7 @@ export async function moveAgentFinds(db: Db = prisma): Promise<number> {
             salary: candidate.salary,
             postedAt: candidate.postedAt,
             closesAt: candidate.closesAt,
+            applyUrl: candidate.applyUrl,
             url: candidate.url,
             via: candidate.via,
             description: dismissed ? "" : candidate.description,

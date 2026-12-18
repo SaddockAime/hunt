@@ -1184,7 +1184,7 @@ export function ApplicationView({
           <TabsList variant="pills" aria-label="Application" className="max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[&>*]:shrink-0">
             <TabsTrigger value="resume">Resume{dot(null)}</TabsTrigger>
             <TabsTrigger value="letter">Cover letter{dot(null)}</TabsTrigger>
-            <TabsTrigger value="email">Email{dot(application.status === "DRAFT" && email ? "ready" : null)}</TabsTrigger>
+            <TabsTrigger value="email">Email{dot(application.status === "DRAFT" && email && posting.apply?.way !== "SITE" ? "ready" : null)}</TabsTrigger>
             {gmail && (gmail.reading || gmail.emails.length > 0) && <TabsTrigger value="conversation">Conversation{dot(waiting > 0 ? `${waiting} new` : null)}</TabsTrigger>}
             <TabsTrigger value="posting">Job posting{dot(null)}</TabsTrigger>
             {/* In the ⋯ menu on narrow windows (E30-3). */}
@@ -1273,6 +1273,7 @@ export function ApplicationView({
           <ReadyToSend
             applicationId={application.id}
             postingUrl={posting.url}
+            apply={posting.apply}
             basics={profile.basics}
             hasResume={Boolean(resume)}
             hasLetter={Boolean(letter)}
@@ -1436,8 +1437,9 @@ export function ApplicationView({
             writing={emailJob !== null}
             onWrite={() => void writeEmail()}
             attachments={attachments}
+            optional={posting.apply?.way === "SITE"}
             gmail={gmail && { sender: gmail.sender, sentBefore: gmail.sentBefore }}
-            markAsSent={application.status === "DRAFT" ? <MarkAsSent id={application.id} variant={email ? "secondary" : "primary"} warning={safety?.verdict === "scam"} /> : undefined}
+            markAsSent={application.status === "DRAFT" ? <MarkAsSent id={application.id} variant={email ? "secondary" : "primary"} warning={safety?.verdict === "scam"} way={posting.apply?.way} /> : undefined}
             before={messageTab === "email" ? messageCard : null}
           />
         </TabsContent>

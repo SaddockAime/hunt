@@ -85,6 +85,19 @@ export type CreateApplicationInput = {
 
 const CLAIMED = "application:";
 
+/**
+ * hunt: the employer's page a job source gave for a posting (Posting.applyUrl),
+ * found by the posting's own link, so an application leads with applying there
+ * (apply-way.ts); "" when there's none. `given` wins, for a draft made from
+ * what the agent kept.
+ */
+async function applyUrlFor(db: Pick<typeof prisma, "posting">, postingUrl: string, given = ""): Promise<string> {
+  if (given) return given;
+  if (!postingUrl) return "";
+  const found = await db.posting.findFirst({ where: { url: postingUrl, applyUrl: { not: "" } }, select: { applyUrl: true } });
+  return found?.applyUrl ?? "";
+}
+
 /** Creates the application once; creating again with the same claim returns the one that exists. */
 export async function createApplicationFromDocuments({ reading, documents, match, details, postingUrl, tone, note, claim, profileId: asked }: CreateApplicationInput): Promise<string> {
   const profileId = await profileIdOr(asked);
@@ -151,6 +164,7 @@ export async function createApplicationFromDocuments({ reading, documents, match
         salary: details.salary,
         deadline: deadlineOf(details.deadline, reading.posting),
         postingUrl,
+        applyUrl: await applyUrlFor(tx, postingUrl),
         postingText: reading.posting,
         extracted,
         extractedWith,
@@ -266,6 +280,7 @@ export async function createDraftApplication(input: DraftApplicationInput): Prom
         salary: details.salary,
         deadline: deadlineOf(details.deadline, reading.posting),
         postingUrl: input.postingUrl,
+        applyUrl: await applyUrlFor(tx, input.postingUrl),
         postingText: reading.posting,
         extracted: reading.extracted,
         extractedWith: reading.extractedWith,
@@ -320,6 +335,7 @@ export async function createSentApplication(input: SentApplicationInput, now = n
         company: input.company,
         role: input.role,
         postingUrl: input.postingUrl,
+        applyUrl: await applyUrlFor(tx, input.postingUrl),
         postingText: input.posting,
       },
       select: { id: true },
@@ -346,6 +362,8 @@ export type ManualApplicationInput = {
   profileId?: string | null;
   postingId?: string | null;
   startupId?: string | null;
+  /** The employer's page a job source gave, when the caller has it (the agent's candidate); else it's looked up by the posting's link. */
+  applyUrl?: string;
 };
 
 /** What the opening chat message says about a letter and resume made without AI. */
@@ -397,6 +415,7 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
         role: input.role,
         deadline: deadlineOf("", input.posting),
         postingUrl: input.postingUrl,
+        applyUrl: await applyUrlFor(tx, input.postingUrl, input.applyUrl),
         postingText: input.posting,
         tone: "FORMAL",
         language,

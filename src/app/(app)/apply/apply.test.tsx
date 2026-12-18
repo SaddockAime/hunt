@@ -23,7 +23,7 @@ vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: { o
 vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("@/lib/safety/actions", () => ({ checkEmployerNow: vi.fn() }));
 vi.mock("../agent/actions", () => ({ approveAgentDraft: vi.fn(async () => ({ ok: true, data: { applicationId: "agent-app" } })) }));
-vi.mock("../applications/[id]/actions", () => ({ savePostingLink: vi.fn(), setInterviewDate: vi.fn() }));
+vi.mock("../applications/[id]/actions", () => ({ savePostingLink: vi.fn(), setInterviewDate: vi.fn(), saveApplyWay: vi.fn(async ({ way }: { way: string }) => ({ ok: true, data: { way } })) }));
 vi.mock("@/lib/apply-actions", () => ({
   saveDeadline: vi.fn(async ({ deadline }: { deadline: string }) => ({ ok: true, data: { deadline: deadline || null } })),
   checkPostingOpen: vi.fn(async () => ({ ok: true, data: { state: "open" } })),
@@ -42,6 +42,7 @@ const item = (id: string, extra: Partial<ApplyItem> = {}): ApplyItem => ({
   deadlineDay: "2026-10-15",
   before: [],
   postingUrl: "https://ledgerly.example/jobs/1",
+  apply: { way: "UNKNOWN", email: "", url: extra.postingUrl ?? "https://ledgerly.example/jobs/1", said: false },
   description: "",
   hasResume: true,
   hasLetter: true,
@@ -94,6 +95,36 @@ describe("the apply session (hunt)", () => {
     await user.click(within(card).getByRole("button", { name: "Copy Cover letter" }));
     expect(copyText).toHaveBeenCalledWith("Dear Ledgerly team,\n\nHello.\n\nWarm regards,\nJane Doe");
     expect(within(card).getByRole("link", { name: "Open the application" })).toHaveAttribute("href", "/applications/a");
+  });
+
+  it("leads with how the posting asks for applications: an email, the employer's own page, or both when it's unclear (hunt)", async () => {
+    const mail = item("m", { company: "Mail Co", apply: { way: "EMAIL", email: "hr@mailco.rw", url: "https://ledgerly.example/jobs/1", said: false } });
+    const { unmount } = render(<ApplySession items={[mail]} onClose={vi.fn()} />);
+    let card = screen.getByRole("article", { name: /Mail Co/ });
+    expect(within(screen.getByRole("dialog", { name: "Apply" })).getByText(/Send it by email, then say so here/)).toBeInTheDocument();
+    expect(within(card).getByText("Send it by email")).toBeInTheDocument();
+    expect(within(card).getByText("hr@mailco.rw")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Write the email, with your PDFs" })).toHaveAttribute("href", "/applications/m?tab=email");
+    expect(within(card).queryByRole("link", { name: /Open the posting/ })).not.toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "An email" })).toHaveAttribute("aria-pressed", "true");
+    unmount();
+
+    const portal = item("p", { company: "Portal Co", apply: { way: "SITE", email: "", url: "https://portalco.example/apply/9", said: true } });
+    render(<ApplySession items={[portal]} onClose={vi.fn()} />);
+    card = screen.getByRole("article", { name: /Portal Co/ });
+    expect(within(card).getByRole("link", { name: /Open the application page on portalco\.example/ })).toHaveAttribute("href", "https://portalco.example/apply/9");
+    expect(within(card).getByRole("link", { name: /See the listing on ledgerly\.example/ })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Their site" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("lets the user say how a posting wants it, and shows that way at once", async () => {
+    const user = userEvent.setup();
+    render(<ApplySession items={[item("u", { apply: { way: "UNKNOWN", email: "", url: "https://ledgerly.example/jobs/1", said: false } })]} onClose={vi.fn()} />);
+    const card = screen.getByRole("article", { name: /Ledgerly/ });
+    expect(within(card).getByText("How do they want it?")).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "An email" }));
+    expect(await within(card).findByText("Send it by email")).toBeInTheDocument();
+    expect(within(card).getByText("They ask for:")).toBeInTheDocument();
   });
 
   it("records “I applied” as the user's own send, with how, then moves on", async () => {

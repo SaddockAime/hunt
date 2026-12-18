@@ -1,5 +1,6 @@
 "use client";
 
+import type { ApplyHow } from "@/lib/apply-way";
 import Link from "next/link";
 import { useId } from "react";
 
@@ -15,6 +16,8 @@ export type PostingData = {
   url: string;
   /** When it was pasted, e.g. "27 Sep". */
   pasted: string;
+  /** hunt: how the posting asks for applications, so Ready to send and the Email tab lead with that (apply-way.ts); unknown when left out. */
+  apply?: ApplyHow;
 };
 
 /** "jobs.ledgerly.com/senior-designer" for a link, without the scheme. */

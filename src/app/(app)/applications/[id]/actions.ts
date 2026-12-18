@@ -11,7 +11,7 @@ import { isAiConfigured } from "@/lib/ai/config";
 import { profileUnits } from "@/lib/ai/tasks/tailor-resume";
 import { addableSkill, editsSchema, extractedSchema, matchSchema, trimmedSchema, unitsSchema, withSkillAdded } from "@/lib/application-data";
 import { loadDocuments, readJson } from "@/lib/application-documents";
-import { WRITTEN_EMAIL_UNITS } from "@/lib/application-email";
+import { isEmailAddress, WRITTEN_EMAIL_UNITS } from "@/lib/application-email";
 import { recordEvent } from "@/lib/application-events";
 import { documentLabels } from "@/lib/document-labels";
 import { frozenCopySchema, frozenProfile, readFrozenCopy, withSectionFromProfile } from "@/lib/frozen-copy";
@@ -66,6 +66,24 @@ export const savePostingLink = action(z.object({ id: z.string().min(1), url: z.s
   refresh(id);
   return { url: link };
 });
+
+/**
+ * hunt: how the posting asks for applications, said by the user (Ready to
+ * send): by email or on the employer's site; null goes back to working it out
+ * from the posting (apply-way.ts). An address typed here replaces the one in
+ * the text.
+ */
+export const saveApplyWay = action(
+  z.object({ id: z.string().min(1), way: z.enum(["EMAIL", "SITE"]).nullable(), email: z.string().trim().max(320).optional() }),
+  async ({ id, way, email }) => {
+    if (email && !isEmailAddress(email)) throw new ActionError("That doesn't look like an email address.");
+    const data = way === null ? { applyWay: null, applyEmail: "" } : { applyWay: way, ...(email !== undefined ? { applyEmail: email } : {}) };
+    const { count } = await prisma.application.updateMany({ where: { id }, data });
+    if (count === 0) throw new ActionError(GONE);
+    refresh(id);
+    return { way };
+  },
+);
 
 /** The Resume tab's Photo switch (#224): show the profile photo on this resume or not, whatever the profile says. */
 export const setShowPhoto = action(z.object({ id: z.string().min(1), show: z.boolean() }), async ({ id, show }) => {

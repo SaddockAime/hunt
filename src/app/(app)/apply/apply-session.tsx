@@ -78,9 +78,10 @@ export function ApplySession({
     if (key === "l") {
       event.preventDefault();
       next("later");
-    } else if (key === "o" && item.postingUrl) {
+    } else if (key === "o" && (item.apply.url || item.postingUrl)) {
       event.preventDefault();
-      window.open(item.postingUrl, "_blank", "noopener,noreferrer");
+      // The employer's own page when a job source gave one, else the posting.
+      window.open(item.apply.url || item.postingUrl, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -99,7 +100,8 @@ export function ApplySession({
             </p>
           </div>
           <Dialog.Description className="text-meta text-muted">
-            Apply on the employer&apos;s own page, then say so here. hunt never sends anything: “I applied” only records what you did.
+            {item?.apply.way === "EMAIL" ? "Send it by email, then say so here." : "Apply on the employer's own page, then say so here."} hunt never sends anything: “I applied” only records what you
+            did.
           </Dialog.Description>
 
           {recorded && (
@@ -127,6 +129,7 @@ export function ApplySession({
                 inSession
                 applicationId={item.id}
                 postingUrl={item.postingUrl}
+                apply={item.apply}
                 basics={item.basics}
                 hasResume={item.hasResume}
                 hasLetter={item.hasLetter}
@@ -143,7 +146,7 @@ export function ApplySession({
               />
 
               <div className={`flex flex-wrap items-center gap-2 border-t border-line pt-4 ${PHONE_ACTIONS}`}>
-                <MarkAsSent key={item.id} id={item.id} variant="primary" size="sm" label="I applied" warning={item.safety?.verdict === "scam"} onSent={(via) => next("applied", recordedLine(item.company, via))} />
+                <MarkAsSent key={item.id} id={item.id} variant="primary" size="sm" label="I applied" way={item.apply.way} warning={item.safety?.verdict === "scam"} onSent={(via) => next("applied", recordedLine(item.company, via))} />
                 <Button variant="secondary" size="sm" onClick={() => next("later")}>
                   Later <Key>L</Key>
                 </Button>

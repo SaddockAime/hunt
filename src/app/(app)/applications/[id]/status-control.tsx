@@ -118,11 +118,15 @@ export function StatusControl({
 export function SentWayButton({
   children,
   onChoose,
+  way,
   ...button
 }: Omit<ButtonProps, "onClick"> & {
   /** The way picked; none for "Just mark it as sent". */
   onChoose: (value?: SentVia) => void;
+  /** hunt: how the posting asks for applications (apply-way.ts), so the matching choice comes first. */
+  way?: "EMAIL" | "SITE" | "UNKNOWN";
 }) {
+  const ways = way === "SITE" ? [SENT_WAYS[1], SENT_WAYS[0], ...SENT_WAYS.slice(2)] : SENT_WAYS;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -132,7 +136,7 @@ export function SentWayButton({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" overDialogs>
         <DropdownMenuLabel>How did you send it?</DropdownMenuLabel>
-        {SENT_WAYS.map(({ value, label }) => (
+        {ways.map(({ value, label }) => (
           <DropdownMenuItem key={label} onSelect={() => onChoose(value)}>
             {label}
           </DropdownMenuItem>
@@ -154,6 +158,7 @@ export function MarkAsSent({
   label = "Mark as sent",
   warning,
   onSent,
+  way,
 }: {
   id: string;
   variant?: "primary" | "secondary";
@@ -164,6 +169,8 @@ export function MarkAsSent({
   warning?: boolean;
   /** Once it's recorded as sent, with the way picked. */
   onSent?: (via?: SentVia) => void;
+  /** hunt: how the posting asks for applications, so the matching way is the first choice. */
+  way?: "EMAIL" | "SITE" | "UNKNOWN";
 }) {
   const [, startTransition] = useSafeTransition();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -178,7 +185,7 @@ export function MarkAsSent({
     });
   return (
     <>
-      <SentWayButton ref={trigger} variant={variant} size={size} onChoose={(value) => (warning ? setAsking({ value }) : mark(value))}>
+      <SentWayButton ref={trigger} variant={variant} size={size} way={way} onChoose={(value) => (warning ? setAsking({ value }) : mark(value))}>
         {label}
       </SentWayButton>
       {warning && (

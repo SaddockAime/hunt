@@ -286,12 +286,16 @@ function postingOf(config: PortalConfig, item: unknown, values: TemplateValues):
     externalId,
     title: text("title", 500),
     company: text("company", 300),
+  // hunt: the employer's own page to apply on, when the portal gives one that's not the listing's.
+  const url = safeLink(text("url", 2000)).slice(0, 2000);
+  const applyUrl = safeLink(text("applyLink", 2000)).slice(0, 2000);
     place: text("place", 300),
     remote: flag(read(item, spec.remote, context)),
     salary: salaryOf(item, spec.salary, context),
     postedAt: dateOf(read(item, spec.postedAt, context)),
     ...(closesAt ? { closesAt } : {}),
-    url: safeLink(text("url", 2000)).slice(0, 2000),
+    url,
+    ...(applyUrl && applyUrl !== url ? { applyUrl } : {}),
     via: text("via", 100),
     description,
     complete: spec.complete === "description" ? description.length > 0 : spec.complete,

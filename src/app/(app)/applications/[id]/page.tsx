@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { applyHow } from "@/lib/apply-way";
 import { cache } from "react";
 
 import { activityTimeline } from "@/lib/activity";
@@ -165,6 +166,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         // New applications only keep web links, but an imported file could carry any URL (E11-5).
         url: /^https?:\/\//i.test(application.postingUrl) ? application.postingUrl : "",
         pasted: formatShortDate(application.createdAt),
+        apply: applyHow({
+          postingText: application.postingText,
+          postingUrl: application.postingUrl,
+          applyUrl: application.applyUrl,
+          applyWay: application.applyWay,
+          applyEmail: application.applyEmail,
+        }),
       }}
       match={match}
       requirements={extracted?.requirements ?? []}

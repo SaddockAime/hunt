@@ -535,6 +535,12 @@ enum SentVia {
   OTHER
 }
 
+/// hunt: how a posting asks for applications, when it says (src/lib/apply-way.ts).
+enum ApplyWay {
+  EMAIL
+  SITE
+}
+
 /// How an application was made: by the user, or by the job agent (E16).
 enum ApplicationOrigin {
   MANUAL
@@ -589,6 +595,12 @@ model Application {
   /// Saved, not fetched (NEW-1).
   postingUrl          String            @default("")
   postingText         String            @default("")
+  /// hunt: how the posting asks for applications, when the user said so or the job source did; null while it's worked out from the text (apply-way.ts).
+  applyWay            ApplyWay?
+  /// hunt: where to apply on the employer's site, when the job source gave a link of its own; empty otherwise.
+  applyUrl            String            @default("")
+  /// hunt: the address to send it to, when the user typed one over the posting's.
+  applyEmail          String            @default("")
   /// What the AI read from the posting (extractedSchema).
   extracted           Json?
   /// The prompt version that wrote `extracted`, e.g. "extract-posting@1" (E6-5).
@@ -881,6 +893,8 @@ model Posting {
   closesAt      DateTime?     @db.Date
   /// Where to read it or apply; always http(s).
   url           String        @default("")
+  /// hunt: where to apply, when the source gave a link of its own (the employer's page); always http(s), or empty.
+  applyUrl      String        @default("")
   /// Where the source found it, e.g. "LinkedIn".
   via           String        @default("")
   description   String        @default("")
@@ -1046,6 +1060,8 @@ model AgentCandidate {
   closesAt      DateTime?              @db.Date
   /// Where to read it or apply; always http(s).
   url           String                 @default("")
+  /// hunt: where to apply, as on Posting.
+  applyUrl      String                 @default("")
   via           String                 @default("")
   /// Plain text, as the source gave it.
   description   String                 @default("")

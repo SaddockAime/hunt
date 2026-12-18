@@ -124,6 +124,12 @@ export const foundPostingSchema = z.object({
     .string()
     .max(2000)
     .refine((url) => url === "" || safeLink(url) !== "", "Not a web address."),
+  /** hunt: where to apply on the employer's own page, when the source gives one apart from `url`: always http(s), or left out. */
+  applyUrl: z
+    .string()
+    .max(2000)
+    .refine((url) => url === "" || safeLink(url) !== "", "Not a web address.")
+    .optional(),
   /** Where the source found it, e.g. "LinkedIn"; empty when it's the source's own. */
   via: z.string().max(100),
   /** Plain text. */

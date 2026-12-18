@@ -36,6 +36,7 @@ export function EmailTab({
   writing,
   onWrite,
   attachments,
+  optional = false,
   gmail,
   markAsSent,
   before,
@@ -55,6 +56,8 @@ export function EmailTab({
   /** "Write the email" and "Rewrite". */
   onWrite: () => void;
   attachments: Attachments;
+  /** hunt: the posting asks to apply on the employer's site, so an email is only if they also want one. */
+  optional?: boolean;
   /** Sending with Gmail (E15-2): who it sends from, and whether it went out that way before. */
   gmail?: { sender: GmailSender; sentBefore: boolean };
   /** "Mark as sent" while it's a draft (E30-2): for an application sent some other way. */
@@ -69,8 +72,9 @@ export function EmailTab({
         <div className="flex w-full max-w-[560px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-7">
           <h2 className="font-serif text-section">An email to send it with</h2>
           <p className="text-sm text-muted">
-            I&apos;ll write a short email to go with your resume and cover letter, to whoever the posting says to send applications
-            to. Copy it into your mail app or open it there, and attach the PDFs.
+            {optional
+              ? "This posting asks you to apply on its own page, so you may not need an email. If they also want one, I'll write a short email to go with your resume and cover letter. Copy it into your mail app or open it there, and attach the PDFs."
+              : "I'll write a short email to go with your resume and cover letter, to whoever the posting says to send applications to. Copy it into your mail app or open it there, and attach the PDFs."}
           </p>
           <Button className="mt-1" aria-disabled={writing || undefined} onClick={() => !writing && onWrite()}>
             {writing ? "Writing the email…" : "Write the email"}

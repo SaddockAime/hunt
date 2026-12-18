@@ -13,12 +13,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AnswerItem } from "@/lib/answers";
 import type { AppliedBefore } from "@/lib/applied-before";
+import type { ApplyHow } from "@/lib/apply-way";
 import { copyText } from "@/lib/copy-text";
 import type { Basics } from "@/lib/profile";
 import type { EmployerFindings } from "@/lib/safety/employer";
 import type { SafetyCheck } from "@/lib/safety/rules";
 
-import { savePostingLink } from "./actions";
+import { saveApplyWay, savePostingLink } from "./actions";
 import { AppliedBeforeNotice, ApplyBy, CopyChip, FormQuestions, StillOpenNotice, type ApplyByDay } from "./apply-helpers";
 import { MarkAsSent } from "./status-control";
 
@@ -43,6 +44,7 @@ const FIELDS: readonly { key: keyof Basics; label: string }[] = [
 export function ReadyToSend({
   applicationId,
   postingUrl,
+  apply,
   basics,
   hasResume,
   hasLetter,
@@ -59,6 +61,8 @@ export function ReadyToSend({
   applicationId: string;
   /** The saved link to the posting, or "". */
   postingUrl: string;
+  /** hunt: how the posting asks for applications, so the first step is the right one (apply-way.ts); unknown when left out. */
+  apply?: ApplyHow;
   basics: Basics;
   hasResume: boolean;
   hasLetter: boolean;
@@ -81,6 +85,10 @@ export function ReadyToSend({
   aiReady?: boolean;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
+  // The way the user chose here shows at once; the server's answer follows when the page is read again.
+  const [chosen, setChosen] = useState<"EMAIL" | "SITE" | null>(null);
+  const base: ApplyHow = apply ?? { way: "UNKNOWN", email: "", url: postingUrl, said: false };
+  const how: ApplyHow = chosen ? { ...base, way: chosen, said: true } : base;
   const fields = FIELDS.flatMap(({ key, label }) => {
     const value = basics[key];
     return typeof value === "string" && value.trim() ? [{ key, label, value: value.trim() }] : [];
@@ -103,7 +111,9 @@ export function ReadyToSend({
           <h2 id="ready-to-send" className="text-[15px] font-medium text-ink">
             Ready to send
           </h2>
-          <p className="text-meta text-muted">Apply on the employer&apos;s page with these. hunt never sends anything for you.</p>
+          <p className="text-meta text-muted">
+            {how.way === "EMAIL" ? "This posting asks for an email. Send it with these." : "Apply on the employer's page with these."} hunt never sends anything for you.
+          </p>
         </div>
       )}
 
@@ -114,8 +124,25 @@ export function ReadyToSend({
       {employer && <EmployerCheck company={employer.company} url={postingUrl} description={employer.description} initial={employer.found} />}
 
       <ol className="flex flex-col gap-3.5 text-sm">
-        <Step n={1} title="Open where to apply">
-          <PostingLink applicationId={applicationId} initial={postingUrl} />
+        <Step n={1} title={how.way === "EMAIL" ? "Send it by email" : "Open where to apply"}>
+          {how.way === "EMAIL" ? (
+            <EmailWay applicationId={applicationId} email={how.email} copy={(value) => copy("address", "The address", value)} copied={copied === "address"} />
+          ) : (
+            <>
+              {/* The employer's own page, when the job source gave one apart from the listing. */}
+              {how.url && how.url !== postingUrl && <ApplicationPageLink url={how.url} />}
+              <PostingLink applicationId={applicationId} initial={postingUrl} listing={Boolean(how.url && how.url !== postingUrl)} />
+              {how.way === "UNKNOWN" && how.email && (
+                <p className="text-meta text-muted">
+                  The posting also gives an address, <span className="text-ink">{how.email}</span>, if you&apos;d rather send an email.{" "}
+                  <Link href={`/applications/${applicationId}?tab=email`} className="underline underline-offset-2 hover:text-ink">
+                    Open the Email tab
+                  </Link>
+                </p>
+              )}
+            </>
+          )}
+          <WayChoice applicationId={applicationId} way={how.way} said={how.said} onChosen={setChosen} />
           {deadline && <ApplyBy applicationId={applicationId} deadline={deadline} />}
         </Step>
 
@@ -184,12 +211,72 @@ export function ReadyToSend({
         {!inSession && (
           <Step n={hasResume || hasLetter ? 4 : 3} title="Sent it? Say so">
             <div className="self-start">
-              <MarkAsSent id={applicationId} warning={safety?.verdict === "scam"} />
+              <MarkAsSent id={applicationId} warning={safety?.verdict === "scam"} way={how.way} />
             </div>
           </Step>
         )}
       </ol>
     </section>
+  );
+}
+
+/** Step 1 when the posting asks for an email: who to send it to, and the Email tab, where it's written. hunt sends nothing. */
+function EmailWay({ applicationId, email, copy, copied }: { applicationId: string; email: string; copy: (value: string) => Promise<void>; copied: boolean }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      {email ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-ink">
+            Send your application to <strong className="font-medium">{email}</strong>
+          </span>
+          <CopyChip label="address" title={email} done={copied} onClick={() => void copy(email)} />
+        </div>
+      ) : (
+        <p className="text-meta text-muted">The posting says to email it but doesn&apos;t give an address we could read. Add one on the Email tab.</p>
+      )}
+      <Link href={`/applications/${applicationId}?tab=email`} className="self-start text-link underline-offset-2 hover:underline">
+        Write the email, with your PDFs
+      </Link>
+    </div>
+  );
+}
+
+/** The employer's own page to apply on, which a job source gave apart from the listing. */
+function ApplicationPageLink({ url }: { url: string }) {
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-link underline-offset-2 hover:underline">
+      Open the application page on {siteOf(url)} <ExternalLink size={13} aria-hidden="true" />
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+/** "They ask for: Email · Their site": what the posting asks for, which the user can say when hunt guessed wrong or couldn't tell. */
+function WayChoice({ applicationId, way, said, onChosen }: { applicationId: string; way: ApplyHow["way"]; said: boolean; onChosen: (way: "EMAIL" | "SITE") => void }) {
+  const [pending, startTransition] = useSafeTransition();
+  const choose = (next: "EMAIL" | "SITE") =>
+    startTransition(async () => {
+      if (next === way && said) return;
+      const result = toastResult(await saveApplyWay({ id: applicationId, way: next }));
+      if (result.ok) onChosen(next);
+    });
+  const button = (value: "EMAIL" | "SITE", label: string) => (
+    <button
+      type="button"
+      aria-pressed={way === value}
+      aria-disabled={pending || undefined}
+      onClick={() => !pending && choose(value)}
+      className={`rounded-full border px-2.5 py-0.5 text-meta ${way === value ? "border-ink bg-track text-ink" : "border-line text-muted hover:text-ink"}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-meta text-muted">
+      <span>{way === "UNKNOWN" ? "How do they want it?" : said ? "They ask for:" : "Looks like they ask for:"}</span>
+      {button("EMAIL", "An email")}
+      {button("SITE", "Their site")}
+    </div>
   );
 }
 
@@ -203,7 +290,7 @@ function siteOf(url: string): string {
 }
 
 /** Step 1: the link to apply at, which can be added or changed here when the source gave none (hunt). */
-function PostingLink({ applicationId, initial }: { applicationId: string; initial: string }) {
+function PostingLink({ applicationId, initial, listing = false }: { applicationId: string; initial: string; listing?: boolean }) {
   const [url, setUrl] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(initial);
@@ -222,7 +309,7 @@ function PostingLink({ applicationId, initial }: { applicationId: string; initia
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-link underline-offset-2 hover:underline">
-          Open the posting on {siteOf(url)} <ExternalLink size={13} aria-hidden="true" />
+          {listing ? "See the listing" : "Open the posting"} on {siteOf(url)} <ExternalLink size={13} aria-hidden="true" />
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
         <button type="button" className="text-meta text-muted underline-offset-2 hover:text-ink hover:underline" onClick={() => setEditing(true)}>

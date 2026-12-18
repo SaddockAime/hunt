@@ -70,6 +70,19 @@ describe("To apply (hunt)", () => {
     expect(without.ready[0]).toMatchObject({ deadline: null, deadlineDay: null });
   });
 
+  it("says how each posting asks for applications: the user's choice, a source's link, or the posting's own words (hunt)", async () => {
+    const draft = { documents: { create: { kind: "RESUME" as const, units } }, postingUrl: "https://jobs.example/p/1" };
+    await prisma().application.create({ data: { id: "mail", company: "Mail Co", postingText: "How to apply: send your CV to hr@mailco.rw.", ...draft } });
+    await prisma().application.create({ data: { id: "portal", company: "Portal Co", postingText: "A role.", applyUrl: "https://portalco.example/apply/9", ...draft } });
+    await prisma().application.create({ data: { id: "chosen", company: "Chosen Co", postingText: "Send your CV to hr@chosen.rw.", applyWay: "SITE", ...draft } });
+    await prisma().application.create({ data: { id: "unclear", company: "Unclear Co", postingText: "A role.", ...draft } });
+    const by = new Map((await loadApplyQueue(now)).ready.map((item) => [item.id, item.apply]));
+    expect(by.get("mail")).toMatchObject({ way: "EMAIL", email: "hr@mailco.rw", said: false });
+    expect(by.get("portal")).toMatchObject({ way: "SITE", url: "https://portalco.example/apply/9", said: true });
+    expect(by.get("chosen")).toMatchObject({ way: "SITE", email: "", said: true });
+    expect(by.get("unclear")).toMatchObject({ way: "UNKNOWN", url: "https://jobs.example/p/1" });
+  });
+
   it("puts the soonest closing date first, then drafts without one, the newest first", async () => {
     await prisma().application.create({ data: { id: "soon", company: "Soon Co", role: "Designer", deadline: new Date(Date.UTC(2026, 8, 30)), documents: { create: { kind: "RESUME", units } } } });
     await prisma().application.create({ data: { id: "old", company: "Old Co", createdAt: new Date(2026, 8, 1), documents: { create: { kind: "COVER_LETTER", units: [{ id: "p1", label: "Paragraph", text: "Hello." }] } } } });

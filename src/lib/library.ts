@@ -43,6 +43,7 @@ function fieldsOf(found: FoundPosting) {
     salary: found.salary,
     postedAt: found.postedAt ? new Date(found.postedAt) : null,
     ...(closesAt ? { closesAt } : {}),
+    ...(found.applyUrl ? { applyUrl: found.applyUrl } : {}),
     url: found.url,
     via: found.via,
   };

@@ -30,6 +30,8 @@ function fieldsOf(found: FoundPosting) {
     salary: found.salary,
     postedAt: found.postedAt ? new Date(found.postedAt) : null,
     ...(closesAt ? { closesAt } : {}),
+    // hunt: the employer's page, kept when a later answer doesn't give one.
+    ...(found.applyUrl ? { applyUrl: found.applyUrl } : {}),
     url: found.url,
     via: found.via,
     description: found.description,
@@ -49,6 +51,7 @@ export function foundFromPosting(posting: Posting): FoundPosting {
     salary: posting.salary,
     postedAt: posting.postedAt?.toISOString() ?? null,
     ...(posting.closesAt ? { closesAt: posting.closesAt.toISOString().slice(0, 10) } : {}),
+    ...(posting.applyUrl ? { applyUrl: posting.applyUrl } : {}),
     url: posting.url,
     via: posting.via,
     description: posting.description,

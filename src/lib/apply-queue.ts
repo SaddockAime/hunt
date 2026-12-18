@@ -1,5 +1,6 @@
 import "server-only";
 
+import { applyHow, type ApplyHow } from "@/lib/apply-way";
 import { AgentCandidateStatus, ApplicationStatus, DocumentKind } from "@/generated/prisma/enums";
 import type { AnswerItem } from "@/lib/answers";
 import { loadFilledAnswers } from "@/lib/answers-data";
@@ -42,6 +43,8 @@ export type ApplyItem = {
   before: AppliedBefore[];
   /** The saved link to the posting, or "". */
   postingUrl: string;
+  /** hunt: how the posting asks for applications (apply-way.ts), so the session leads with that. */
+  apply: ApplyHow;
   /** The posting's text, for the employer check. */
   description: string;
   hasResume: boolean;
@@ -97,6 +100,9 @@ export async function loadApplyQueue(now = new Date()): Promise<ApplyQueue> {
         location: true,
         deadline: true,
         postingUrl: true,
+        applyUrl: true,
+        applyWay: true,
+        applyEmail: true,
         postingText: true,
         match: true,
         tone: true,
@@ -146,6 +152,7 @@ export async function loadApplyQueue(now = new Date()): Promise<ApplyQueue> {
         deadlineDay: row.deadline?.toISOString().slice(0, 10) ?? null,
         before: before.get(companyKey(row.company)) ?? [],
         postingUrl: /^https?:\/\//i.test(row.postingUrl) ? row.postingUrl : "",
+        apply: applyHow({ postingText: row.postingText, postingUrl: row.postingUrl, applyUrl: row.applyUrl, applyWay: row.applyWay, applyEmail: row.applyEmail }),
         description: row.postingText,
         hasResume: row.documents.some((document) => document.kind === DocumentKind.RESUME),
         hasLetter: letterUnits !== null,
