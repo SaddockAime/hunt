@@ -28,6 +28,16 @@ describe("Jump to's search (E27-6)", () => {
     expect(labels(groups).Screens).toContain("New application");
   });
 
+  it("offers to start an application from a web address pasted in, and matches nothing else against it (hunt)", async () => {
+    await prisma().application.create({ data: { role: "Designer", company: "careers", status: "SENT" } });
+    const link = "https://careers.example.com/o/sql-developer?utm_source=x&source=y";
+    expect(await searchJump(`  ${link} `)).toEqual([
+      { label: "Start", results: [{ id: "start:link", label: "Start an application from this link", detail: "careers.example.com", href: `/new?link=${encodeURIComponent(link)}` }] },
+    ]);
+    // Words that merely contain an address are searched as words.
+    expect((await searchJump("careers")).map((group) => group.label)).not.toContain("Start");
+  });
+
   it("finds applications in any case and with accents, archived ones marked", async () => {
     const sent = await prisma().application.create({ data: { role: "Product Designer", company: "Café Ledger", status: "SENT" } });
     await prisma().application.create({ data: { role: "Engineer", company: "Ledgerly", status: "DRAFT", archivedAt: new Date() } });

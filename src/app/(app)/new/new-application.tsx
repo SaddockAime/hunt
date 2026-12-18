@@ -14,6 +14,8 @@ import type { PostingFit } from "@/lib/fit";
 import { cancel, retry } from "@/lib/jobs/actions";
 import { READ_POSTING_STEPS } from "@/lib/jobs/application-steps";
 import type { ReadPostingResult } from "@/lib/jobs/read-posting";
+import { linkOnly } from "@/lib/link-only";
+import { webHref } from "@/lib/web-link";
 
 import { openPendingTab, sendPendingTab } from "@/lib/claude-tab";
 
@@ -66,6 +68,8 @@ export type Draft = {
   score?: PostingFit | null;
   /** The profile it's made from (E24-6); missing in drafts from before, which use the default. */
   profileId?: string | null;
+  /** hunt: the employer's own page to apply on, when the page fetched from a link named one apart from itself. */
+  applyUrl?: string;
 };
 
 /** A posting handed over by "Start application" on Find jobs (E14-8), or by "Write to them" on Startups (#222). */
@@ -154,6 +158,8 @@ export type NewApplicationProps = {
   fresh?: boolean;
   /** "Start application" on Find jobs: start over from this posting. */
   fromPosting?: FromPosting | null;
+  /** hunt: a link handed to hunt (the share target, Jump to): start over with it in the box, ready to read. */
+  fromLink?: string;
   /** Every profile, and the one to start with: the one last opened (E24-6). */
   profiles?: { id: string; name: string }[];
   defaultProfileId?: string;
@@ -164,6 +170,9 @@ export type NewApplicationProps = {
   /** Settings → Documents' language, or null to follow the posting (E31-3). */
   docLanguage?: string | null;
 };
+
+/** "careers.example.com" from a page's address, for what the page says. */
+const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 
 /** The two steps with a URL of their own (E31-1, public 111): `/new?step=paste|review`. */
 type UrlStep = "paste" | "review";
@@ -182,6 +191,7 @@ export function NewApplication({
   defaultWrite = "both",
   fresh = false,
   fromPosting = null,
+  fromLink = "",
   profiles = [],
   defaultProfileId,
   startFrom = [],
@@ -259,8 +269,17 @@ export function NewApplication({
     );
     router.replace("/new");
   }, [fromPosting, initial, router]);
+  // hunt: a link handed to hunt starts a draft with it in the box; Read the posting fetches it first.
+  useEffect(() => {
+    if (!fromLink) return;
+    draftStore?.set({ ...initial, posting: fromLink });
+    toast("Here's the link. Press Read the posting and I'll fetch the page first.");
+    router.replace("/new");
+  }, [fromLink, initial, router]);
   const [starting, setStarting] = useState(false);
   const [fetching, setFetching] = useState(false);
+  // hunt: why a link couldn't be read, with the way round it (Open the posting, Paste from clipboard).
+  const [problem, setProblem] = useState<{ link: string; message: string } | null>(null);
   // "Already sent it?" (public #129), open under the paste step.
   const [alreadySent, setAlreadySent] = useState(false);
   // hunt: "Without AI" (without-ai.tsx), shown where "Already sent it?" is.
@@ -288,19 +307,33 @@ export function NewApplication({
   });
 
   const readPosting = async () => {
-    if (!draft.posting.trim()) {
+    // hunt: a link on its own, in the box or (with the box empty) in the link field, is fetched first; the page's text is what's read.
+    const link = linkOnly(draft.posting) || (draft.posting.trim() ? "" : (webHref(draft.postingUrl) ?? ""));
+    if (!draft.posting.trim() && !link) {
       toast(samplePosting ? "Paste a job posting first, or try the sample." : "Paste a job posting first.");
       return;
     }
+    let text = draft.posting;
+    setStarting(true);
+    if (link) {
+      const got = await fetchLink(link);
+      if (!got) return setStarting(false);
+      text = got.text;
+      update({ posting: got.text, postingUrl: got.url, applyUrl: got.applyUrl });
+      if (got.doubtful) {
+        setStarting(false);
+        return toast(`What came back from ${siteOf(got.url)} looks like menus or links, not a job posting. Check it, or paste the posting instead.`);
+      }
+    }
     // Back and on again with the same posting: keep what was read and edited.
-    if (draft.read && draft.readFor === draft.posting.trim()) {
+    if (draft.read && draft.readFor === text.trim()) {
+      setStarting(false);
       goTo({ step: "review" });
       return;
     }
-    setStarting(true);
-    const result = toastResult(await startReadingPosting({ posting: draft.posting, profileId, postingId: draft.postingId ?? null }));
+    const result = toastResult(await startReadingPosting({ posting: text, profileId, postingId: draft.postingId ?? null }));
     setStarting(false);
-    if (result.ok) goTo({ step: "reading", readJobId: result.data, readFor: draft.posting.trim(), read: null, scoreJobId: null, score: null });
+    if (result.ok) goTo({ step: "reading", readJobId: result.data, readFor: text.trim(), read: null, scoreJobId: null, score: null });
   };
 
   // Public issue 66: the posting's score, with its reasons, before anything is written.
@@ -331,22 +364,41 @@ export function NewApplication({
     toast("Writing it in Claude. It shows up under Applications as a Draft once Claude has saved it.");
   };
 
-  // E7-8: the posting's text from its link, to check before reading it.
+  // E7-8: the posting's text from its link, to check before reading it. A link that can't be read says why, with the way round it (hunt).
+  const fetchLink = async (link: string) => {
+    setFetching(true);
+    const result = await fetchPostingText({ link });
+    setFetching(false);
+    if (!result.ok) {
+      setProblem({ link, message: result.error });
+      return null;
+    }
+    setProblem(null);
+    return result.data;
+  };
   const fetchFromLink = async () => {
     if (!draft.postingUrl.trim()) return toast("Enter the link to the posting first.");
-    setFetching(true);
-    const result = toastResult(await fetchPostingText({ link: draft.postingUrl }));
-    setFetching(false);
-    if (!result.ok) return;
+    const got = await fetchLink(draft.postingUrl);
+    if (!got) return;
     const previous = draft.posting;
-    update({ posting: result.data.text });
-    const site = new URL(result.data.url).hostname.replace(/^www\./, "");
+    update({ posting: got.text, applyUrl: got.applyUrl });
     toast(
-      result.data.doubtful
-        ? `What came back from ${site} looks like menus or links, not a job posting. Check it, or paste the posting instead.`
-        : `Fetched the posting from ${site}. Check it before reading it.`,
+      got.doubtful
+        ? `What came back from ${siteOf(got.url)} looks like menus or links, not a job posting. Check it, or paste the posting instead.`
+        : `Fetched the posting from ${siteOf(got.url)}. Check it before reading it.`,
       previous.trim() ? { action: { label: "Undo", onClick: () => update({ posting: previous }) } } : {},
     );
+  };
+  // hunt: "Paste from clipboard" beside a link that couldn't be read: the posting's text, copied on its page.
+  const pasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) return toast("Your clipboard is empty. Copy the posting's text on its page first.");
+      update({ posting: text });
+      setProblem(null);
+    } catch {
+      toast("hunt can't read your clipboard here. Paste into the box yourself (Ctrl+V).");
+    }
   };
 
   // E30-5 before writing: a gap's skill goes into the profile, with the role it was used in; the row is covered, or partly.
@@ -394,6 +446,7 @@ export function NewApplication({
         language: draft.language ?? "",
         knownGaps: draft.knownGaps ?? [],
         postingUrl: draft.postingUrl,
+        applyUrl: draft.applyUrl ?? "",
         postingId: draft.postingId ?? null,
         startupId: draft.startupId ?? null,
       }),
@@ -437,10 +490,10 @@ export function NewApplication({
       </Button>
     ) : (
       <Button
-        aria-disabled={!aiReady || !draft.posting.trim() || starting || undefined}
+        aria-disabled={!aiReady || (!draft.posting.trim() && !draft.postingUrl.trim()) || starting || undefined}
         onClick={() => void (starting ? undefined : aiReady ? readPosting() : toast("Choose an AI provider in Settings first, or write it with Claude."))}
       >
-        Read the posting
+        {fetching ? "Fetching the posting…" : "Read the posting"}
       </Button>
     );
     const link = "text-ink underline underline-offset-[3px] hover:text-ink";
@@ -448,7 +501,12 @@ export function NewApplication({
       <div ref={stepArea} className="contents">
         <PasteStep
           posting={draft.posting}
-          onPosting={(posting) => update({ posting })}
+          onPosting={(posting) => {
+            update({ posting });
+            setProblem(null);
+          }}
+          problem={problem}
+          onClipboard={() => void pasteFromClipboard()}
           postingUrl={draft.postingUrl}
           onPostingUrl={(postingUrl) => update({ postingUrl })}
           fetching={fetching}

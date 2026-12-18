@@ -42,6 +42,8 @@ export function PasteStep({
   links,
   alreadySent,
   startFrom,
+  problem = null,
+  onClipboard,
 }: {
   posting: string;
   onPosting: (text: string) => void;
@@ -56,6 +58,9 @@ export function PasteStep({
   action: ReactNode;
   /** The text links under the box. */
   links: ReactNode;
+  /** hunt: why a link couldn't be read, with the way round it: open the posting and paste its text. */
+  problem?: { link: string; message: string } | null;
+  onClipboard?: () => void;
   /** The Already sent form, while it's open. */
   alreadySent: ReactNode;
   startFrom: readonly StartFrom[];
@@ -65,7 +70,7 @@ export function PasteStep({
       <Breadcrumb items={[{ label: "Applications", href: "/applications" }, { label: "New" }]} />
       <h1 className="mt-1.5 font-serif text-[clamp(30px,5vw,40px)] leading-[1.15] tracking-[-0.01em]">What are you applying for?</h1>
       <p className="mt-2.5 text-[15px] leading-relaxed text-muted">
-        Paste the posting. I&apos;ll read it, check it against your profile and show you how you match before I write anything.
+        Paste the posting, or a link to it. I&apos;ll read it, check it against your profile and show you how you match before I write anything.
       </p>
 
       <div className="mt-6 flex flex-col rounded-[14px] border border-line-input bg-input">
@@ -73,7 +78,7 @@ export function PasteStep({
           aria-label="Job posting"
           value={posting}
           onChange={(event) => onPosting(event.target.value)}
-          placeholder="Paste the job posting here: the whole text, as it appears."
+          placeholder="Paste the job posting here: the whole text, as it appears. Or just its link."
           className="min-h-[260px] resize-y rounded-t-[14px] bg-transparent px-5 py-4 text-[15px] leading-relaxed text-ink placeholder:text-muted focus-visible:-outline-offset-2"
         />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-4 py-3">
@@ -109,6 +114,24 @@ export function PasteStep({
           {action}
         </div>
       </div>
+
+      {problem && (
+        <div role="alert" className="mt-3 flex flex-col gap-2.5 rounded-card border border-line-card bg-card px-4 py-3.5 text-[13px]">
+          <p className="text-ink">{problem.message}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <a href={problem.link} target="_blank" rel="noopener noreferrer" className={buttonClassName("secondary", "sm")}>
+              Open the posting
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+            {onClipboard && (
+              <Button variant="secondary" size="sm" onClick={onClipboard}>
+                Paste from clipboard
+              </Button>
+            )}
+            <span className="text-muted">Copy the posting&apos;s text on its page, then paste it in the box above.</span>
+          </div>
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted">{links}</div>
       {alreadySent && <div className="mt-4">{alreadySent}</div>}

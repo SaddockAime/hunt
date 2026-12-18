@@ -22,6 +22,8 @@ export const FETCH_MESSAGES = {
   privateAddress: "hunt doesn't fetch addresses on your own network. Paste the posting instead.",
   unreachable: "The job site couldn't be reached. Without internet access, or if the site blocks it, paste the posting instead.",
   failed: (status: number) => `The job site answered with an error (${status}). Paste the posting instead.`,
+  // hunt: a site that refuses programs (a login wall, or too many requests): never worked around, so the user opens it and pastes.
+  refused: (site: string, status: number) => `${site} doesn't let hunt read this page (it answered ${status}). Open the posting, copy its text and paste it here.`,
   tooBig: "That page is too big to be a job posting. Paste the posting instead.",
   notPage: "That link isn't a web page. Paste the posting instead.",
   unreadable:
@@ -42,7 +44,17 @@ const MAX_LINK_SHARE = 0.5;
  * rather than a posting (#232): Fetch shows it with a warning, and the
  * paths nobody sees use the portal's own snippet instead.
  */
-export type FetchedPosting = { ok: true; text: string; source: "structured" | "page"; url: string; doubtful: boolean } | { ok: false; error: string };
+export type FetchedPosting =
+  | {
+      ok: true;
+      text: string;
+      source: "structured" | "page";
+      url: string;
+      doubtful: boolean;
+      /** hunt: the employer's own page to apply on, when the page's posting data names one apart from the page itself; else "". */
+      applyUrl: string;
+    }
+  | { ok: false; error: string };
 
 // ─── Where requests may go ───────────────────────────────────────────────────
 
@@ -166,7 +178,10 @@ export async function fetchPosting(
   if (!page.ok) return { ok: false, error: page.error };
   const posting = postingFromHtml(page.html);
   if (!posting) return { ok: false, error: FETCH_MESSAGES.unreadable };
-  return { ok: true, ...posting, url: page.url };
+  const { applyUrl, ...read } = posting;
+  // Only an address that isn't the page's own is a different place to apply (not counting the query: "?utm_source=…").
+  const bare = (address: string) => address.replace(/[?#].*$/, "").replace(/\/+$/, "");
+  return { ok: true, ...read, url: page.url, applyUrl: applyUrl && bare(applyUrl) !== bare(page.url) ? applyUrl : "" };
 }
 
 export type FetchedPage = { ok: true; html: string; url: string } | { ok: false; error: string; status?: number };
@@ -220,7 +235,10 @@ export async function fetchHtml(
       url = next;
       continue;
     }
-    if (response.status >= 400) return { ok: false, error: FETCH_MESSAGES.failed(response.status), status: response.status };
+    if (response.status >= 400) {
+      const refused = [401, 403, 429].includes(response.status);
+      return { ok: false, error: refused ? FETCH_MESSAGES.refused(url.hostname.replace(/^www\./, ""), response.status) : FETCH_MESSAGES.failed(response.status), status: response.status };
+    }
 
     const type = String(response.headers["content-type"] ?? "");
     if (type && !/text\/html|application\/xhtml\+xml|text\/plain/i.test(type)) return { ok: false, error: FETCH_MESSAGES.notPage };
@@ -253,22 +271,38 @@ const isConsent = (element: HTMLElement) =>
  * its main text, without menus, forms and consent banners. `doubtful` when
  * most of what's left is link text (#232).
  */
-export function postingFromHtml(html: string): { text: string; source: "structured" | "page"; doubtful: boolean } | null {
+export function postingFromHtml(html: string): { text: string; source: "structured" | "page"; doubtful: boolean; applyUrl: string } | null {
   const root = parse(html, { blockTextElements: { script: true, style: false, noscript: false, pre: true } });
   for (const script of root.querySelectorAll('script[type="application/ld+json"]')) {
     const posting = jobPostingIn(parseJson(script.rawText));
     const text = posting && jobPostingText(posting);
-    if (text && text.length >= MIN_CHARACTERS) return { text, source: "structured", doubtful: false };
+    if (text && text.length >= MIN_CHARACTERS) return { text, source: "structured", doubtful: false, applyUrl: webAddress(posting.url) };
   }
   for (const noise of root.querySelectorAll("script, style, noscript, template, svg, nav, header, footer, aside, form, iframe, button")) {
     noise.remove();
   }
   for (const banner of root.querySelectorAll("*").filter(isConsent)) banner.remove();
   const main = root.querySelector("main") ?? root.querySelector("article") ?? root.querySelector('[role="main"]') ?? root.querySelector("body") ?? root;
-  const text = textOf(main);
+  const text = fromHeading(textOf(main), main.querySelector("h1")?.text);
   if (text.length < MIN_CHARACTERS) return null;
   const links = main.querySelectorAll("a").reduce((sum, link) => sum + link.text.replace(/\s+/g, " ").trim().length, 0);
-  return { text, source: "page", doubtful: links / text.length > MAX_LINK_SHARE };
+  return { text, source: "page", doubtful: links / text.length > MAX_LINK_SHARE, applyUrl: "" };
+}
+
+/** hunt: a page's own menus come before its first heading ("Login · Signup · Employers…"): the posting starts at the title. Left alone when that would cut away most of the page. */
+function fromHeading(text: string, heading: string | undefined): string {
+  const title = heading?.replace(/\s+/g, " ").trim();
+  if (!title) return text;
+  const at = text.indexOf(title);
+  if (at <= 0) return text;
+  const rest = text.slice(at);
+  return rest.length >= MIN_CHARACTERS && at < text.length / 2 ? rest : text;
+}
+
+/** A JSON-LD address as an http(s) link, or "". */
+function webAddress(value: unknown): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  return /^https?:\/\/\S+$/i.test(text) ? text.slice(0, 2000) : "";
 }
 
 function parseJson(text: string): unknown {
@@ -335,7 +369,7 @@ function salaryOf(value: unknown): string {
 }
 
 /** Text from HTML, including HTML that arrives escaped (&lt;p&gt;), as in many JSON-LD descriptions. */
-function htmlText(html: string): string {
+export function htmlText(html: string): string {
   let text = textOf(parse(html));
   if (/<\/?(p|li|ul|br|div|strong)\b/i.test(text)) text = textOf(parse(text));
   return text;

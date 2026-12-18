@@ -15,6 +15,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
+    // hunt: Share a job's link to hunt (from the browser or another app) and New application opens with it, ready to read.
+    share_target: { action: "/new", method: "GET", params: { title: "title", text: "text", url: "link" } },
     background_color: "#f4f2ed",
     theme_color: "#f4f2ed",
     icons: [

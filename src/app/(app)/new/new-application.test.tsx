@@ -64,13 +64,14 @@ beforeEach(() => {
   router.push.mockReset();
   router.replace.mockReset();
   vi.mocked(startWritingApplication).mockReset();
+  vi.mocked(fetchPostingText).mockReset();
 });
 
 describe("the paste step (E7-1)", () => {
   it("asks what it's for, with one box for the posting, its link and Read the posting (E31-2)", () => {
     render(<NewApplication {...props} />);
     expect(screen.getByRole("heading", { level: 1, name: "What are you applying for?" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Job posting")).toHaveAttribute("placeholder", "Paste the job posting here: the whole text, as it appears.");
+    expect(screen.getByLabelText("Job posting")).toHaveAttribute("placeholder", "Paste the job posting here: the whole text, as it appears. Or just its link.");
     expect(screen.getByLabelText("Link to the posting")).toHaveAttribute("placeholder", "Or a link to it · optional");
     expect(screen.getByRole("button", { name: "Add it to keep track" })).toBeInTheDocument();
     // Nothing about AI providers while one is set up.
@@ -114,7 +115,7 @@ describe("the paste step (E7-1)", () => {
 
   it("fetches the posting from its link, with a way back to what was there (E7-8)", async () => {
     const user = userEvent.setup();
-    vi.mocked(fetchPostingText).mockResolvedValueOnce({ ok: true, data: { text: "Ledgerly: Senior Designer\n\nWhat you'll do…", url: "https://www.jobs.ledgerly.example/123", doubtful: false } });
+    vi.mocked(fetchPostingText).mockResolvedValueOnce({ ok: true, data: { text: "Ledgerly: Senior Designer\n\nWhat you'll do…", url: "https://www.jobs.ledgerly.example/123", doubtful: false, applyUrl: "" } });
     render(<NewApplication {...props} />);
     // Fetch shows once there's a link.
     expect(screen.queryByRole("button", { name: "Fetch" })).not.toBeInTheDocument();
@@ -132,12 +133,76 @@ describe("the paste step (E7-1)", () => {
 
   it("warns when what came back looks like menus or links, and fills the box all the same (#232)", async () => {
     const user = userEvent.setup();
-    vi.mocked(fetchPostingText).mockResolvedValueOnce({ ok: true, data: { text: "Jobs\nCompanies\nSalaries", url: "https://jobs.example/123", doubtful: true } });
+    vi.mocked(fetchPostingText).mockResolvedValueOnce({ ok: true, data: { text: "Jobs\nCompanies\nSalaries", url: "https://jobs.example/123", doubtful: true, applyUrl: "" } });
     render(<NewApplication {...props} />);
     await user.type(screen.getByLabelText(/^Link to the posting/), "jobs.example/123");
     await user.click(screen.getByRole("button", { name: "Fetch" }));
     expect(screen.getByLabelText("Job posting")).toHaveValue("Jobs\nCompanies\nSalaries");
     expect(toast).toHaveBeenCalledWith("What came back from jobs.example looks like menus or links, not a job posting. Check it, or paste the posting instead.", {});
+  });
+
+  it("fetches a link pasted in the box first, then reads the page's text, in one click (hunt)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchPostingText).mockResolvedValueOnce({
+      ok: true,
+      data: { text: "Bromcom: SQL Developer\n\nBromley · Remote · full time\n\nYou'll work within the development team on SQL Server.", url: "https://careers.bromcom.example/o/sql-developer", doubtful: false, applyUrl: "https://careers.bromcom.example/o/sql-developer/c/new" },
+    });
+    render(<NewApplication {...props} />);
+    await user.click(screen.getByLabelText("Job posting"));
+    await user.paste("https://careers.bromcom.example/o/sql-developer?utm_source=arbeitnow.co.uk&source=Arbeitnow");
+    await user.click(screen.getByRole("button", { name: "Read the posting" }));
+    expect(fetchPostingText).toHaveBeenCalledWith({ link: "https://careers.bromcom.example/o/sql-developer?utm_source=arbeitnow.co.uk&source=Arbeitnow" });
+    // What's read is the page's text, not the address.
+    expect(startReadingPosting).toHaveBeenCalledWith({ posting: expect.stringContaining("Bromcom: SQL Developer"), profileId: undefined, postingId: null });
+    expect(JSON.parse(sessionStorage.getItem("dossier:new-application")!).draft).toMatchObject({ postingUrl: "https://careers.bromcom.example/o/sql-developer", applyUrl: "https://careers.bromcom.example/o/sql-developer/c/new" });
+  });
+
+  it("fetches from the link field when the box is empty, and reads nothing yet when the page looks like menus", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchPostingText).mockResolvedValueOnce({ ok: true, data: { text: "Jobs\nCompanies\nSalaries", url: "https://jobs.example/123", doubtful: true, applyUrl: "" } });
+    render(<NewApplication {...props} />);
+    await user.type(screen.getByLabelText(/^Link to the posting/), "jobs.example/123");
+    await user.click(screen.getByRole("button", { name: "Read the posting" }));
+    expect(fetchPostingText).toHaveBeenCalledWith({ link: "https://jobs.example/123" });
+    expect(screen.getByLabelText("Job posting")).toHaveValue("Jobs\nCompanies\nSalaries");
+    expect(startReadingPosting).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("looks like menus or links"));
+  });
+
+  it("when a link can't be read, says why and offers to open it and paste from the clipboard, keeping what was pasted (hunt)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchPostingText).mockResolvedValueOnce({ ok: false, error: "LinkedIn doesn't let programs read its job pages. Open the posting, copy its text and paste it here." });
+    render(<NewApplication {...props} />);
+    await user.click(screen.getByLabelText("Job posting"));
+    await user.paste("https://www.linkedin.com/jobs/view/3900000000");
+    await user.click(screen.getByRole("button", { name: "Read the posting" }));
+    const help = within(screen.getByRole("alert"));
+    expect(help.getByText(/LinkedIn doesn't let programs read its job pages/)).toBeInTheDocument();
+    expect(help.getByRole("link", { name: /Open the posting/ })).toHaveAttribute("href", "https://www.linkedin.com/jobs/view/3900000000");
+    expect(startReadingPosting).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Job posting")).toHaveValue("https://www.linkedin.com/jobs/view/3900000000");
+
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: vi.fn(async () => "Acme is hiring a designer to work on the whole product.") } });
+    await user.click(help.getByRole("button", { name: "Paste from clipboard" }));
+    expect(screen.getByLabelText("Job posting")).toHaveValue("Acme is hiring a designer to work on the whole product.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("never fetches a posting that was pasted as text, even one with an address in it", async () => {
+    const user = userEvent.setup();
+    render(<NewApplication {...props} />);
+    await user.click(screen.getByLabelText("Job posting"));
+    await user.paste("Ledgerly is hiring. Apply at https://jobs.ledgerly.example/42 before Friday.");
+    await user.click(screen.getByRole("button", { name: "Read the posting" }));
+    expect(fetchPostingText).not.toHaveBeenCalled();
+    expect(startReadingPosting).toHaveBeenCalledWith({ posting: "Ledgerly is hiring. Apply at https://jobs.ledgerly.example/42 before Friday.", profileId: undefined, postingId: null });
+  });
+
+  it("starts over with a link handed to it, in the box and ready to read (hunt)", () => {
+    render(<NewApplication {...props} fromLink="https://careers.example.com/o/sql" />);
+    expect(screen.getByLabelText("Job posting")).toHaveValue("https://careers.example.com/o/sql");
+    expect(router.replace).toHaveBeenCalledWith("/new");
+    expect(fetchPostingText).not.toHaveBeenCalled();
   });
 
   it("adds one already sent, without documents or the AI (public #129)", async () => {
@@ -463,6 +528,7 @@ describe("writing it (E31-4)", () => {
       language: "",
       knownGaps: [],
       postingUrl: "",
+      applyUrl: "",
       postingId: null,
       startupId: null,
     });

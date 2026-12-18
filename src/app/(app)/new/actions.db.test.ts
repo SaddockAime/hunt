@@ -111,6 +111,20 @@ describe("startWritingApplication (E31-4)", () => {
     expect(await prisma().job.findUniqueOrThrow({ where: { id: "read-job" } })).toMatchObject({ key: `application:${id}`, applicationId: id });
   });
 
+  it("keeps the employer's own page to apply on that a fetched page named, and only a web address (hunt)", async () => {
+    await finishedJobs();
+    const result = await startWritingApplication({ ...writing, applyUrl: "https://jobs.ledgerly.example/apply/42" });
+    if (!result.ok) throw new Error(result.error);
+    expect(await prisma().application.findUniqueOrThrow({ where: { id: result.data } })).toMatchObject({ postingUrl: "https://jobs.ledgerly.example/42", applyUrl: "https://jobs.ledgerly.example/apply/42" });
+  });
+
+  it("drops an apply address that isn't a web address (hunt)", async () => {
+    await finishedJobs();
+    const result = await startWritingApplication({ ...writing, applyUrl: "javascript:alert(1)" });
+    if (!result.ok) throw new Error(result.error);
+    expect((await prisma().application.findUniqueOrThrow({ where: { id: result.data } })).applyUrl).toBe("");
+  });
+
   it("returns the same application when asked twice, and writes once", async () => {
     await finishedJobs();
     const [first, second] = await Promise.all([startWritingApplication(writing), startWritingApplication(writing)]);

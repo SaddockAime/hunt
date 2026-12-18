@@ -5,6 +5,7 @@ import { handsOffToClaude } from "@/lib/connector/handoff";
 import { DEMO_POSTING } from "@/lib/demo-profile";
 import { updatedAgo } from "@/lib/applications-list";
 import { postingText } from "@/lib/job-search/search";
+import { firstLink, linkOnly } from "@/lib/link-only";
 import { startingPoints } from "@/lib/library";
 import { bestProfileFor } from "@/lib/posting-scores";
 import { prisma } from "@/lib/prisma";
@@ -19,7 +20,9 @@ export const metadata: Metadata = { title: "New application" };
 
 /** Posting → details and match → tailored documents (PRD §6.4). Nothing is created until the last step. */
 export default async function NewApplicationPage({ searchParams }: PageProps<"/new">) {
-  const { fresh, posting, startup: startupId } = await searchParams;
+  const { fresh, posting, startup: startupId, link, text } = await searchParams;
+  // hunt: a link handed to hunt: in the address (Jump to), or from a phone's Share (its address, or text with one in it).
+  const fromLink = (typeof link === "string" ? linkOnly(link) : "") || (typeof text === "string" ? firstLink(text) : "");
   const [aiReady, writeInClaude, applications, settings, fromFindJobs, startup, profiles, defaultProfileId, points, experience] = await Promise.all([
     isAiConfigured(),
     isAiUsable().then(handsOffToClaude),
@@ -51,6 +54,7 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/n
       // "Write to them" starts from the profile the startup fits best.
       defaultProfileId={best ?? startup?.profileId ?? defaultProfileId}
       fresh={fresh !== undefined}
+      fromLink={fromLink}
       fromPosting={
         fromFindJobs
           ? { id: fromFindJobs.id, text: postingText({ ...fromFindJobs, closesAt: fromFindJobs.closesAt?.toISOString().slice(0, 10) }), url: fromFindJobs.url, company: fromFindJobs.company, role: fromFindJobs.title, complete: fromFindJobs.complete }

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { postingKey } from "@/lib/job-search/search";
+import { linkOnly } from "@/lib/link-only";
 import { NAV } from "@/lib/nav";
 import { prisma } from "@/lib/prisma";
 import { statusLabel } from "@/lib/applications-list";
@@ -55,6 +56,9 @@ const applicationLabel = ({ role, company }: { role: string; company: string }) 
 
 /** What Jump to shows for a query; with none, the screens and the latest applications. */
 export async function searchJump(rawQuery: string): Promise<JumpGroup[]> {
+  // hunt: a web address pasted here starts an application from it; nothing else in it is worth matching.
+  const link = linkOnly(rawQuery);
+  if (link) return [{ label: "Start", results: [{ id: "start:link", label: "Start an application from this link", detail: new URL(link).hostname.replace(/^www\./, ""), href: `/new?link=${encodeURIComponent(link)}` }] }];
   const query = rawQuery.trim().slice(0, 200);
   const groups: JumpGroup[] = [];
   const add = (label: string, results: JumpResult[]) => results.length > 0 && groups.push({ label, results });

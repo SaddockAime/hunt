@@ -247,6 +247,8 @@ export type DraftApplicationInput = {
   postingId: string | null;
   startupId: string | null;
   profileId?: string | null;
+  /** hunt: the employer's own page to apply on, when the posting's page named one apart from itself; else it's looked up by the posting's link. */
+  applyUrl?: string;
 };
 
 /**
@@ -280,7 +282,7 @@ export async function createDraftApplication(input: DraftApplicationInput): Prom
         salary: details.salary,
         deadline: deadlineOf(details.deadline, reading.posting),
         postingUrl: input.postingUrl,
-        applyUrl: await applyUrlFor(tx, input.postingUrl),
+        applyUrl: await applyUrlFor(tx, input.postingUrl, input.applyUrl),
         postingText: reading.posting,
         extracted: reading.extracted,
         extractedWith: reading.extractedWith,

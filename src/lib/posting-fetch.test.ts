@@ -50,7 +50,21 @@ describe("postingFromHtml (E7-8)", () => {
   it("falls back to the page's main text, without menus and scripts", () => {
     const html = `<html><body><nav>Jobs · About</nav><main><h1>Product Designer</h1><p>${DESCRIPTION}</p>
       <ul><li>Figma</li><li>User research</li></ul><script>track()</script></main><footer>© Acme</footer></body></html>`;
-    expect(postingFromHtml(html)).toEqual({ source: "page", text: `Product Designer\n${DESCRIPTION.trim()}\n- Figma\n- User research`, doubtful: false });
+    expect(postingFromHtml(html)).toEqual({ source: "page", text: `Product Designer\n${DESCRIPTION.trim()}\n- Figma\n- User research`, doubtful: false, applyUrl: "" });
+  });
+
+  it("starts a page's text at its title, not at the site's own menu (hunt)", () => {
+    const html = `<html><body><main><ul><li>Login</li><li>Signup</li><li>Employers</li></ul><h1>Product Designer</h1><p>${DESCRIPTION}</p></main></body></html>`;
+    expect(postingFromHtml(html)?.text).toBe(`Product Designer\n${DESCRIPTION.trim()}`);
+    // A heading far into the page doesn't cut most of it away.
+    const late = `<html><body><main><p>${DESCRIPTION}</p><p>${DESCRIPTION}</p><h1>Related</h1><p>Short.</p></main></body></html>`;
+    expect(postingFromHtml(late)?.text).toContain(DESCRIPTION.trim().slice(0, 40));
+  });
+
+  it("names the employer's own page to apply on, from the posting data's address (hunt)", () => {
+    expect(postingFromHtml(jobPage({ ...posting, url: "https://jobs.ledgerly.example/apply/42" }))).toMatchObject({ source: "structured", applyUrl: "https://jobs.ledgerly.example/apply/42" });
+    expect(postingFromHtml(jobPage({ ...posting, url: "javascript:alert(1)" }))?.applyUrl).toBe("");
+    expect(postingFromHtml(jobPage(posting))?.applyUrl).toBe("");
   });
 
   it("gives up on a page with hardly any text", () => {
@@ -109,6 +123,14 @@ describe("fetchPosting (E7-8)", () => {
           return response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(html);
         case "/gzip":
           return response.writeHead(200, { "content-type": "text/html", "content-encoding": "gzip" }).end(gzipSync(html));
+        case "/job-same":
+          return response.writeHead(200, { "content-type": "text/html" }).end(jobPage({ ...posting, url: `${base}/job-same?utm_source=x` }));
+        case "/job-other":
+          return response.writeHead(200, { "content-type": "text/html" }).end(jobPage({ ...posting, url: "https://jobs.ledgerly.example/apply/42" }));
+        case "/refused-403":
+          return response.writeHead(403).end();
+        case "/refused-429":
+          return response.writeHead(429).end();
         case "/moved":
           return response.writeHead(301, { location: "/job" }).end();
         case "/broken-location":
@@ -142,6 +164,21 @@ describe("fetchPosting (E7-8)", () => {
       expect(result, path).toMatchObject({ ok: true, source: "structured", doubtful: false, url: `${base}/job`.replace("/job", path === "/gzip" ? "/gzip" : "/job") });
       if (result.ok) expect(result.text).toContain("Ledgerly: Senior Product Designer, Payments");
     }
+  });
+
+  it("keeps an apply address that differs from the page's own, and not one that's the same but for the query (hunt)", async () => {
+    const same = await fetchPosting(`${base}/job-same`, { lookup });
+    const other = await fetchPosting(`${base}/job-other`, { lookup });
+    expect(same).toMatchObject({ ok: true, applyUrl: "" });
+    expect(other).toMatchObject({ ok: true, applyUrl: "https://jobs.ledgerly.example/apply/42" });
+  });
+
+  it("says a site that refuses programs does, naming it, rather than a bare error (hunt)", async () => {
+    for (const status of [403, 429]) {
+      const result = await fetchPosting(`${base}/refused-${status}`, { lookup });
+      expect(result).toEqual({ ok: false, error: FETCH_MESSAGES.refused("127.0.0.1", status) });
+    }
+    expect(FETCH_MESSAGES.refused("example.com", 403)).toBe("example.com doesn't let hunt read this page (it answered 403). Open the posting, copy its text and paste it here.");
   });
 
   it("explains every way it can fail", async () => {

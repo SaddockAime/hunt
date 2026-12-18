@@ -16,8 +16,9 @@ import { readPostingJob } from "@/lib/jobs/read-posting";
 import { scorePastedPostingJob } from "@/lib/jobs/score-posting";
 import { startJob } from "@/lib/jobs/runner";
 import { writeApplicationJob, writeApplicationJobKey } from "@/lib/jobs/write-application";
-import { fetchPosting } from "@/lib/posting-fetch";
+import { readPostingLink } from "@/lib/posting-sources";
 import { companyKey } from "@/lib/dedupe";
+import { safeLink } from "@/lib/job-search/search";
 import { PASTED_SOURCE } from "@/lib/job-search/sources";
 import { saveScore } from "@/lib/posting-scores";
 import { savePosting } from "@/lib/postings";
@@ -115,12 +116,14 @@ export const startWritingApplication = action(
     /** "I don't have this" before writing (E30-5). */
     knownGaps: z.array(z.string().max(500)).max(100).default([]),
     postingUrl: z.string().max(2000),
+    /** hunt: the employer's own page to apply on, when the page named one apart from itself. */
+    applyUrl: z.string().max(2000).transform(safeLink).default(""),
     /** The Find jobs posting it was started from (E14-8). */
     postingId: z.string().min(1).max(100).nullish(),
     /** The startup it was started from on Startups (#222). */
     startupId: z.string().min(1).max(100).nullish(),
   }),
-  async ({ readJobId, details, match, tone, note, write, language, knownGaps, postingUrl, postingId, startupId }) => {
+  async ({ readJobId, details, match, tone, note, write, language, knownGaps, postingUrl, applyUrl, postingId, startupId }) => {
     const reading = await finishedReading(readJobId);
     const { id, isNew } = await createDraftApplication({
       reading: { posting: reading.input.posting, ...reading.result },
@@ -128,6 +131,7 @@ export const startWritingApplication = action(
       match,
       details,
       postingUrl: postingLink(postingUrl),
+      applyUrl,
       tone,
       note,
       language,
@@ -224,10 +228,10 @@ export const savePostingForLater = action(
 export const fetchPostingText = action(z.object({ link: z.string().max(2000) }), async ({ link }) => {
   const url = postingLink(link);
   if (!url) throw new ActionError("Enter the link to the posting first.");
-  const fetched = await fetchPosting(url);
+  const fetched = await readPostingLink(url);
   if (!fetched.ok) throw new ActionError(fetched.error);
   // Shown with a warning when it looks like menus or links (#232): the user checks it either way.
-  return { text: fetched.text, url: fetched.url, doubtful: fetched.doubtful };
+  return { text: fetched.text, url: fetched.url, doubtful: fetched.doubtful, applyUrl: fetched.applyUrl };
 });
 
 /** The statuses an application sent before Dossier can be added in (public #129). */
