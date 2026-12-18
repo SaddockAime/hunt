@@ -5,6 +5,8 @@
 #   ./hunt.sh stop             stop hunt (your data is kept)
 #   ./hunt.sh update           get the latest hunt and restart it
 #   ./hunt.sh logs             follow hunt's log
+#   ./hunt.sh setup-code       show the code that choosing your first password asks for
+#   ./hunt.sh reset-code       show the code that "Forgot your password?" on the sign-in page asks for
 #   ./hunt.sh reset-password   forget the password (and two-step sign-in), then choose a new one in the browser
 #   ./hunt.sh help             this list
 #
@@ -116,11 +118,16 @@ open_browser() {
   fi
 }
 
-# The page to open: the first-run link while no password is chosen, else hunt itself.
+# A code from hunt's data folder (setup or reset), or nothing when there's none.
+code_in() {
+  compose exec -T app cat "/data/$1-code.txt" 2>/dev/null | grep -oE '[A-Z0-9]{4}-[A-Z0-9]{4}' | head -n 1 || true
+}
+
+# The page to open: choosing the password, with the setup code filled in, while none is chosen; else hunt itself.
 start_page() {
-  local token
-  token=$(compose exec -T app cat /data/first-run-token 2>/dev/null | tr -d '\r\n' || true)
-  if [ -n "$token" ]; then echo "$(url)/first-run?token=$token"; else url; fi
+  local code
+  code=$(code_in setup)
+  if [ -n "$code" ]; then echo "$(url)/first-run?code=$code"; else url; fi
 }
 
 show_and_open() {
@@ -128,7 +135,7 @@ show_and_open() {
   page=$(start_page)
   say ""
   if [[ "$page" == *first-run* ]]; then
-    say "${bold}hunt is running.${reset} Choose your password here (the link works once):"
+    say "${bold}hunt is running.${reset} Choose your password here (the setup code is filled in):"
   else
     say "${bold}hunt is running${reset} at:"
   fi
@@ -208,12 +215,25 @@ reset_password() {
   show_and_open
 }
 
+# Shows the setup or reset code (owner-code.ts).
+show_code() {
+  need_docker
+  [ -f "$ENV_FILE" ] || fail "hunt isn't set up here yet. Run ./hunt.sh first."
+  local code
+  code=$(code_in "$1")
+  if [ -n "$code" ]; then say "Your $1 code: ${bold}$code${reset}"; return; fi
+  if [ "$1" = setup ]; then fail "There's no setup code: your password is already chosen. Sign in at $(url)."; fi
+  fail "There's no reset code right now. On hunt's sign-in page, choose \"Forgot your password?\" and then \"Make a reset code\", and run this again."
+}
+
 case "${1:-start}" in
   start | up) start ;;
   stop | down) stop ;;
   update | upgrade) update ;;
   logs) need_docker; compose logs -f app ;;
+  setup-code) show_code setup ;;
+  reset-code) show_code reset ;;
   reset-password) reset_password ;;
-  help | -h | --help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+  help | -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) fail "Unknown command: $1. Run ./hunt.sh help to see the commands." ;;
 esac

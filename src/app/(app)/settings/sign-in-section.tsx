@@ -21,7 +21,7 @@ export type SignInView = { desktop: true } | { desktop: false; on: false } | { d
  * authenticator app after the password: worth turning on once hunt can be
  * reached from the internet. Recovery codes get in when the phone is lost.
  */
-export function SignInSection({ view, resetCommands = ["./hunt.sh reset-password"] }: { view: SignInView; /** What forgets the password and two-step sign-in on this kind of install. */ resetCommands?: readonly string[] }) {
+export function SignInSection({ view }: { view: SignInView }) {
   const [codes, setCodes] = useState<string[] | null>(null);
 
   return (
@@ -35,7 +35,7 @@ export function SignInSection({ view, resetCommands = ["./hunt.sh reset-password
       ) : codes ? (
         <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />
       ) : view.on ? (
-        <TwoStepOn since={view.since} recoveryLeft={view.recoveryLeft} onNewCodes={setCodes} resetCommands={resetCommands} />
+        <TwoStepOn since={view.since} recoveryLeft={view.recoveryLeft} onNewCodes={setCodes} />
       ) : (
         <TwoStepSetup onOn={setCodes} />
       )}
@@ -199,7 +199,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   );
 }
 
-function TwoStepOn({ since, recoveryLeft, onNewCodes, resetCommands }: { since: string; recoveryLeft: number; onNewCodes: (codes: string[]) => void; resetCommands: readonly string[] }) {
+function TwoStepOn({ since, recoveryLeft, onNewCodes }: { since: string; recoveryLeft: number; onNewCodes: (codes: string[]) => void }) {
   const router = useRouter();
   const [asking, setAsking] = useState<"codes" | "off" | null>(null);
   const [password, setPassword] = useState("");
@@ -275,14 +275,8 @@ function TwoStepOn({ since, recoveryLeft, onNewCodes, resetCommands }: { since: 
         </div>
       )}
       <p className="text-meta text-muted">
-        Lost your phone and your recovery codes? On the computer hunt runs on,{" "}
-        {resetCommands.map((command, index) => (
-          <span key={command}>
-            {index > 0 && ", then "}
-            <code className="font-mono text-label break-all">{command}</code>
-          </span>
-        ))}{" "}
-        {resetCommands.length > 1 ? "turn" : "turns"} two-step sign-in off along with the password.
+        Lost your phone and your recovery codes? On the sign-in page, choose &ldquo;Forgot your password?&rdquo;: choosing a new password there turns
+        two-step sign-in off too.
       </p>
     </Card>
   );

@@ -16,7 +16,7 @@ export async function register() {
     }
 
     // One step failing must not stop the ones after it: each is logged and the server carries on, so a
-    // folder that can't be written (the first-run link) or a bad migration never leaves the schedulers off.
+    // folder that can't be written (the setup code) or a bad migration never leaves the schedulers off.
     const step = async (where: string, work: () => void | Promise<void>) => {
       try {
         await work();
@@ -25,7 +25,7 @@ export async function register() {
       }
     };
 
-    // Recovery and the schedulers come first; what can only fail on a broken setup (the first-run link, the moves of old data) comes after.
+    // Recovery and the schedulers come first; what can only fail on a broken setup (the setup code, the moves of old data) comes after.
     await step("startup", async () => {
       // A restart lifts a block on sign-ins from new browsers (#334).
       const { liftBlockOnEveryone } = await import("@/lib/auth/login-throttle");
@@ -92,14 +92,15 @@ export async function register() {
       startArchiveSchedule();
     });
 
-    // hunt: no password yet, so print the one-time link that chooses it (password-store.ts).
+    // hunt: no password yet, so say where to choose it, with the setup code it asks for (owner-code.ts).
     await step("first run", async () => {
-      const { firstRunToken, passwordIsSet } = await import("@/lib/auth/password-store");
+      const { passwordIsSet } = await import("@/lib/auth/password-store");
+      const { makeCode } = await import("@/lib/auth/owner-code");
       const { isDesktopApp } = await import("@/lib/desktop");
       if (!isDesktopApp() && !passwordIsSet()) {
         // "||": the compose files pass an empty DOSSIER_PUBLIC_URL when it isn't set.
-        const base = process.env.DOSSIER_PUBLIC_URL?.trim().replace(/\/+$/, "") || `http://localhost:${process.env.HUNT_PORT || "3000"}`;
-        console.info(`First run: choose your password at ${base}/first-run?token=${firstRunToken()}`);
+        const base = process.env.DOSSIER_PUBLIC_URL?.trim().replace(/\/+$/, "") || `http://localhost:${process.env.HUNT_PORT || process.env.PORT || "3000"}`;
+        console.info(`First run: open ${base} to choose your password. Your setup code: ${makeCode("setup")}`);
       }
     });
 

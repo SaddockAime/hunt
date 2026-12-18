@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The server's start-up: one step that fails (the first-run link's folder can't be written, a migration breaks)
+// The server's start-up: one step that fails (the setup code's folder can't be written, a migration breaks)
 // is logged and the rest still run, above all the schedulers.
 
 const calls = vi.hoisted(() => ({ started: [] as string[], logged: [] as string[], failing: new Set<string>() }));
@@ -25,7 +25,8 @@ vi.mock("@/lib/notifications/daily", () => ({ startDailyNotificationCheck: step(
 vi.mock("@/lib/startups/schedule", () => ({ startStartupsSchedule: step("startups") }));
 vi.mock("@/lib/archive", () => ({ startArchiveSchedule: step("archive") }));
 vi.mock("@/lib/desktop", () => ({ isDesktopApp: () => false }));
-vi.mock("@/lib/auth/password-store", () => ({ passwordIsSet: () => false, firstRunToken: step("first-run-token") }));
+vi.mock("@/lib/auth/password-store", () => ({ passwordIsSet: () => false }));
+vi.mock("@/lib/auth/owner-code", () => ({ makeCode: step("setup-code") }));
 vi.mock("@/lib/portals/installed", () => ({ loadInstalledPortals: asyncStep("portals") }));
 vi.mock("@/lib/job-search/config", () => ({ moveJobSettings: async () => (step("move-settings")(), false), loadJobSearchConfig: async () => ({}), arbeitsagenturStartupNotice: () => null }));
 vi.mock("@/lib/library", () => ({ movePastSearches: async () => (step("move-searches")(), 0), fillMatchKeys: asyncStep("match-keys") }));
@@ -53,14 +54,14 @@ describe("register", () => {
     const { register } = await import("./instrumentation");
     await register();
     expect(calls.logged).toEqual([]);
-    expect(calls.started).toEqual(expect.arrayContaining([...SCHEDULERS, "recover", "first-run-token", "portals", "ping"]));
+    expect(calls.started).toEqual(expect.arrayContaining([...SCHEDULERS, "recover", "setup-code", "portals", "ping"]));
   });
 
-  it("starts every scheduler even when the first-run link can't be made (EACCES on the data folder)", async () => {
-    calls.failing.add("first-run-token");
+  it("starts every scheduler even when the setup code can't be made (EACCES on the data folder)", async () => {
+    calls.failing.add("setup-code");
     const { register } = await import("./instrumentation");
     await register();
-    expect(calls.logged).toEqual(["first run: first-run-token failed"]);
+    expect(calls.logged).toEqual(["first run: setup-code failed"]);
     expect(calls.started).toEqual(expect.arrayContaining(SCHEDULERS));
   });
 

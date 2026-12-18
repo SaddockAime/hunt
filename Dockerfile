@@ -69,7 +69,8 @@ ENV NODE_ENV=production \
     CHECKPOINT_DISABLE=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
-    DOSSIER_DATA_DIR=/data
+    DOSSIER_DATA_DIR=/data \
+    HUNT_INSTALL=image
 # Chromium for PDFs with its system libraries and fonts, matching the app's
 # playwright-core, as in the dev image. Its CLI is only mounted for this.
 RUN --mount=type=bind,from=deps,source=/app/node_modules/playwright-core,target=/tmp/playwright-core \

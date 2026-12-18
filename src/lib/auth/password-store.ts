@@ -1,7 +1,6 @@
 import "server-only";
 
-import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { hashPassword, isPasswordHash } from "@/lib/auth/password-hash";
@@ -13,12 +12,9 @@ import { env } from "@/lib/env";
 // a hash in a terminal and edit .env.
 //
 // Until a password is chosen, anyone who can reach the server could choose
-// it, so the first-run page asks for a one-time token as well. The token is a
-// file in the same folder, which only someone with access to the server can
-// read; the server prints the link with it at startup, and hunt.sh opens it.
+// it, so the first-run page asks for the setup code as well (owner-code.ts).
 
 const HASH_FILE = "password-hash";
-const TOKEN_FILE = "first-run-token";
 
 /** The shortest password the first-run page accepts. */
 export const MIN_PASSWORD_LENGTH = 8;
@@ -50,29 +46,10 @@ export function passwordIsSet(dir = env.DOSSIER_DATA_DIR): boolean {
   return passwordHash(dir) !== null;
 }
 
-/** The first-run token, made (readable by the server's user only) when there's none yet. */
-export function firstRunToken(dir = env.DOSSIER_DATA_DIR): string {
-  const file = fileIn(dir, TOKEN_FILE);
-  const existing = readText(file);
-  if (existing) return existing;
-  const token = randomBytes(24).toString("base64url");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(file, `${token}\n`, { mode: 0o600 });
-  return token;
-}
-
-/** Whether `candidate` is the first-run token, compared in constant time; false when there's none. */
-export function firstRunTokenMatches(candidate: string, dir = env.DOSSIER_DATA_DIR): boolean {
-  const token = readText(fileIn(dir, TOKEN_FILE));
-  if (!token) return false;
-  const [a, b] = [Buffer.from(candidate), Buffer.from(token)];
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 /**
- * Saves the first password and removes the token. The file is created only
- * if it doesn't exist yet, so two submits at once can't both set one: the
- * second throws, and false is returned.
+ * Saves the first password. The file is created only if it doesn't exist
+ * yet, so two submits at once can't both set one: the second throws, and
+ * false is returned.
  */
 export async function savePassword(password: string, dir = env.DOSSIER_DATA_DIR): Promise<boolean> {
   if (passwordIsSet(dir)) return false;
@@ -84,8 +61,19 @@ export async function savePassword(password: string, dir = env.DOSSIER_DATA_DIR)
     return false;
   }
   stored = hash;
-  rmSync(fileIn(dir, TOKEN_FILE), { force: true });
   return true;
+}
+
+/**
+ * hunt: a new password in place of a forgotten one, after the reset code
+ * (owner-code.ts) proved the person can open hunt's data folder. Sessions
+ * made with the old password stop working: they carry its fingerprint.
+ */
+export async function replacePassword(password: string, dir = env.DOSSIER_DATA_DIR): Promise<void> {
+  const hash = await hashPassword(password);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(fileIn(dir, HASH_FILE), `${hash}\n`, { mode: 0o600 });
+  stored = hash;
 }
 
 /** For tests: forget the hash read from the file. */

@@ -29,13 +29,11 @@ The published image, `ghcr.io/saddockaime/hunt`, has everything: hunt, its datab
    docker compose -f compose.lite.yml up -d
    ```
 
-3. The first time, hunt prints a one-time link to choose your password:
+3. Open `http://localhost:3000` and choose your password. It asks for a setup code, which this shows:
 
    ```sh
-   docker compose -f compose.lite.yml logs app
+   docker compose -f compose.lite.yml exec app cat /data/setup-code.txt
    ```
-
-   Look for `First run: choose your password at http://localhost:3000/first-run?token=…`, and open it.
 
 It listens on the computer itself only (`localhost:3000`). To open it from your phone or elsewhere, see [remote-access.md](remote-access.md).
 
@@ -75,10 +73,10 @@ docker run -d --name hunt --restart unless-stopped \
 
    ```sh
    docker compose -f compose.lite.yml -f compose.caddy.yml up -d
-   docker compose -f compose.lite.yml -f compose.caddy.yml logs app
+   docker compose -f compose.lite.yml -f compose.caddy.yml exec app cat /data/setup-code.txt
    ```
 
-5. Open the first-run link from the log, with your domain in place of `http://localhost:3000`.
+5. Open your domain and choose your password with that setup code.
 6. In Settings → Sign-in, turn on **two-step sign-in**: hunt is on the internet now.
 
 ## Running it day to day
@@ -149,5 +147,5 @@ Use one of them for your real job search, and stop the others (`docker compose -
 
 - **Back up the `/data` volume**, or download an export from Settings → Data and backups now and then. hunt's nightly backups are in `/data/backups`, so they're lost with the volume.
 - **`/data/secret`** unlocks the keys you saved in Settings. If you set `DOSSIER_SECRET` yourself, keep it with your backups instead.
-- **Forgot your password?** Delete the password file, then restart: `docker compose -f compose.lite.yml exec app rm -f /data/password-hash /data/two-step.json` and `docker compose -f compose.lite.yml restart app`. The log prints a new first-run link.
+- **Forgot your password?** Choose **Forgot your password?** on the sign-in page, then **Make a reset code**; `docker compose -f compose.lite.yml exec app cat /data/reset-code.txt` shows it.
 - [SECURITY.md](../SECURITY.md) has more on running hunt on the internet.

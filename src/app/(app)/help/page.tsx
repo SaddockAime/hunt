@@ -201,18 +201,13 @@ export default function HelpPage() {
             {commands && (
               <>
                 <li>
-                  <strong className="font-medium">Forgot your password:</strong> on the computer hunt runs on, run{" "}
-                  {commands.resetPassword.map((command, index) => (
-                    <span key={command}>
-                      {index > 0 && ", then "}
-                      <code className="font-mono text-label break-all">{command}</code>
-                    </span>
-                  ))}
-                  {commands.resetPassword.length > 1 ? ". The last one shows a “First run” link: open it and choose a new password." : "."}
+                  <strong className="font-medium">Forgot your password:</strong> choose &ldquo;Forgot your password?&rdquo; on the sign-in page. hunt
+                  puts a one-time code on the computer it runs on; enter it and choose a new password.
                 </li>
                 <li>
-                  <strong className="font-medium">Anything else:</strong> <code className="font-mono text-label break-all">{commands.logs}</code> shows
-                  what hunt is doing, and README&apos;s Troubleshooting has the usual fixes.
+                  <strong className="font-medium">Anything else:</strong>{" "}
+                  {commands.logs ? <code className="font-mono text-label break-all">{commands.logs}</code> : "the terminal hunt runs in"} shows what hunt is
+                  doing, and README&apos;s Troubleshooting has the usual fixes.
                 </li>
               </>
             )}

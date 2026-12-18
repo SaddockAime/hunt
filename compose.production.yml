@@ -42,7 +42,7 @@ services:
       # Optional: without it, the password is chosen in the browser on the first run.
       DOSSIER_PASSWORD: ${DOSSIER_PASSWORD:-}
       DOSSIER_SECRET: ${DOSSIER_SECRET:?Set DOSSIER_SECRET in .env.hunt}
-      # The port on this computer, for the first-run link the server prints.
+      # The port on this computer, for the address the server prints on the first run.
       HUNT_PORT: ${HUNT_PORT:-3000}
       DOSSIER_BACKUP_RETENTION_DAYS: ${DOSSIER_BACKUP_RETENTION_DAYS:-}
       # Your time zone, e.g. Europe/Berlin: nightly backups run at 03:00 in it.

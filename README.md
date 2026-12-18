@@ -85,6 +85,7 @@ Then the setup guide walks you through choosing an AI (or **Continue without AI*
 | `./hunt.sh stop` | Stops it. Your data is kept |
 | `./hunt.sh update` | Gets the latest hunt and restarts it |
 | `./hunt.sh logs` | Shows what hunt is doing (Ctrl+C to stop watching) |
+| `./hunt.sh reset-code` | Shows the code that **Forgot your password?** asks for |
 | `./hunt.sh reset-password` | Lets you choose a new password |
 | `./hunt.sh help` | Lists these commands |
 
@@ -98,8 +99,8 @@ http://localhost:3000
 
 Use the port `./hunt.sh` printed if it isn't 3000. It's the `HUNT_PORT` line in `.env.hunt`. Bookmark it; hunt keeps running in the background until you stop it or restart your computer, and `./hunt.sh` starts it again.
 
-- **The first time,** choose your password on the link `./hunt.sh` printed: `http://localhost:<port>/first-run?token=…`. It works once. After that, sign in at `http://localhost:<port>`.
-- **If no browser opens** (on a server, in WSL without a desktop, or with `HUNT_NO_BROWSER=1 ./hunt.sh`), copy the printed link into your browser yourself.
+- **The first time,** `./hunt.sh` opens the page to choose your password, with the setup code filled in. After that, sign in at `http://localhost:<port>`.
+- **If no browser opens** (on a server, in WSL without a desktop, or with `HUNT_NO_BROWSER=1 ./hunt.sh`), open the printed address yourself. The page asks for the setup code: `./hunt.sh setup-code` shows it.
 - **Another port:** change `HUNT_PORT` in `.env.hunt`, then run `./hunt.sh` again.
 - **Only you can reach it:** hunt listens on `localhost` only, so other computers on your network can't open it.
 - **From your phone or another computer:** [docs/remote-access.md](docs/remote-access.md) shows three ways in (Tailscale, Cloudflare Tunnel, or a server's HTTPS), and how to install hunt on your phone's home screen.
@@ -165,10 +166,10 @@ Set `TZ` to your own time zone; nightly backups run at 03:00 in it.
 docker compose --env-file .env.hunt -f compose.production.yml up -d --build
 ```
 
-**3. Find the link to choose your password,** then open it in your browser:
+**3. Choose your password:** open `http://localhost:<port>`. It asks for the setup code, which this shows:
 
 ```bash
-docker compose --env-file .env.hunt -f compose.production.yml logs app | grep first-run
+docker compose --env-file .env.hunt -f compose.production.yml exec app cat /data/setup-code.txt
 ```
 
 The other commands:
@@ -213,7 +214,7 @@ corepack yarn prisma migrate deploy && corepack yarn prisma db seed
 corepack yarn dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The first time, the terminal prints a link, `First run: choose your password at http://localhost:3000/first-run?token=…`: open it once to choose your password. After that, sign in at `http://localhost:3000`. Stop hunt with Ctrl+C, and start it again with `corepack yarn dev`; your data stays in PostgreSQL and in `data-local`.
+Open [http://localhost:3000](http://localhost:3000). The first time, it asks you to choose your password, with a setup code: the terminal shows it (`First run: … Your setup code: ABCD-EFGH`), and it's also in `data-local/setup-code.txt`. After that, sign in at `http://localhost:3000`. Stop hunt with Ctrl+C, and start it again with `corepack yarn dev`; your data stays in PostgreSQL and in `data-local`.
 
 **To update:** `git pull`, then `corepack yarn install && corepack yarn generate && corepack yarn prisma migrate deploy`, then start it again.
 
@@ -255,7 +256,7 @@ Settings → About tells you when a new version is out. Your data stays, whichev
 - **"Port … is in use":** another program has hunt's port. Set `HUNT_PORT` in `.env.hunt` to a free one, and run `./hunt.sh` again.
 - **"hunt didn't start within 4 minutes":** `./hunt.sh logs` shows why. A first build on a slow connection can take longer; run `./hunt.sh` again.
 - **The page doesn't load:** check that hunt is running (`docker ps` shows `hunt-app-1`) and that you're using the port from `.env.hunt`.
-- **Forgot your password:** `./hunt.sh reset-password`, then choose a new one on the link it opens. Without Docker: stop hunt, delete the files `password-hash` and `two-step.json` in your `DOSSIER_DATA_DIR` (`data-local`), and start it again; it prints a new first-run link. (If `DOSSIER_PASSWORD` is set in `.env`, remove that line first.)
+- **Forgot your password:** choose **Forgot your password?** on the sign-in page, then **Make a reset code**. hunt writes a one-time code to `reset-code.txt` in its data folder (`data-local` without Docker); with `./hunt.sh`, `./hunt.sh reset-code` shows it, and the page says how otherwise. Enter it with a new password, within 15 minutes. Two-step sign-in is turned off too; turn it on again in Settings → Sign-in. If the password is set with `DOSSIER_PASSWORD`, change that line instead. `./hunt.sh reset-password` still works as a last resort.
 - **Without Docker, "refuses to start":** the terminal says which variable in `.env` to fix: `DOSSIER_SECRET` shorter than 32 characters, `DATABASE_URL` that can't connect, or a `DOSSIER_PASSWORD` that isn't a password hash. For a database that can't connect, check that PostgreSQL is running and the name, user and password in `DATABASE_URL`.
 - **"Couldn't update":** you changed files in this folder. Commit or stash them (`git stash`), then `./hunt.sh update` again.
 
@@ -265,7 +266,7 @@ The quickest way is the published image in one container, with nothing to build 
 
 ```bash
 docker compose -f compose.lite.yml up -d
-docker compose -f compose.lite.yml logs app   # the first-run link
+docker compose -f compose.lite.yml exec app cat /data/setup-code.txt   # the setup code the first page asks for
 ```
 
 With a domain, add `compose.caddy.yml` for HTTPS from Let's Encrypt. [docs/install.md](docs/install.md) has both, what hunt needs to run, and why serverless platforms can't run it. `./hunt.sh` works on a server too: start it with `HUNT_NO_BROWSER=1 ./hunt.sh`. Either way, turn on two-step sign-in in Settings → Sign-in once hunt can be reached from the internet. See [SECURITY.md](SECURITY.md).

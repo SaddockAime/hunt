@@ -18,7 +18,6 @@ import { isSqliteUrl } from "@/lib/database";
 import { env } from "@/lib/env";
 import { redirectUri } from "@/lib/google/oauth";
 import { twoStepView } from "@/lib/auth/two-step-store";
-import { installCommands, installKind } from "@/lib/install-kind";
 import { googleClientView, googleView, mailboxView, microsoftClientView, requestOrigin, whenRan } from "@/lib/settings-views";
 import { microsoftRedirectUri } from "@/lib/mail/microsoft";
 import { lastKnownTimeZone, userTimeZone } from "@/lib/time-zone";
@@ -151,7 +150,6 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         />
       ) : section === "signin" ? (
         <SignInSection
-          resetCommands={installCommands(installKind())?.resetPassword}
           view={(() => {
             if (isDesktopApp()) return { desktop: true } as const;
             const view = twoStepView();

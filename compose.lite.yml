@@ -3,10 +3,9 @@
 # to make. On a small server or a home computer:
 #
 #   docker compose -f compose.lite.yml up -d
-#   docker compose -f compose.lite.yml logs app     # the first-run link
+#   docker compose -f compose.lite.yml exec app cat /data/setup-code.txt
 #
-# Open the link the log prints (it says http://localhost:3000/first-run?…)
-# and choose your password. DOSSIER_SECRET is made on the first start and
+# Open http://localhost:3000 and choose your password with that setup code. DOSSIER_SECRET is made on the first start and
 # kept in the volume (/data/secret). Back up the volume: it's all your data.
 #
 # Optional settings go in a .env file next to this one, the same ones as in

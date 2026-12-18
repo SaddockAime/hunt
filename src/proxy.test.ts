@@ -92,6 +92,10 @@ describe("proxy", () => {
     expect(getRedirectUrl(await proxy(request("/")))).toBe("http://localhost:3000/login");
   });
 
+  it("lets signed-out visitors reach Forgot your password (hunt)", async () => {
+    expect((await proxy(request("/reset-password"))).headers.get("x-middleware-next")).toBe("1");
+  });
+
   it("treats an expired, forged or pre-password-change cookie as signed out", async () => {
     const expired = await encodeSession(
       { persistent: false },

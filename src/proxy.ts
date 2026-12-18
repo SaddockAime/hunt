@@ -24,7 +24,8 @@ export async function proxy(request: NextRequest) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ error: messages.signedOut }, { status: 401 });
     return NextResponse.redirect(new URL("/first-run", request.url));
   }
-  if (pathname === "/login") return pass(request);
+  // hunt: "Forgot your password?" (owner-code.ts) is for signed-out visitors too.
+  if (pathname === "/login" || pathname === "/reset-password") return pass(request);
   // The Claude connector (#221) brings its own credentials, an OAuth token,
   // which its routes check; they answer 404 while it's off.
   if (CONNECTOR_PATHS.test(pathname)) return NextResponse.next();
