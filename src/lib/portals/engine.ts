@@ -10,6 +10,7 @@ import { readLimited, requestFailure, retryRead, statusFailure } from "@/lib/job
 import { workableFrom } from "@/lib/job-search/regions";
 import { EMPTY_QUERY, experienceAskedFor, experienceRangeAskedFor, POSTED_WITHIN, safeLink, type FoundPosting, type SearchPage, type SearchQuery } from "@/lib/job-search/search";
 import { fetchPosting, guardedLookup } from "@/lib/posting-fetch";
+import { robotsAllowed, robotsAnswered } from "@/lib/startups/robots";
 
 import type { PortalConfig, PostingSpec } from "./format";
 import { JOBPOSTING_SPEC, jobPostingsIn } from "./jobposting";
@@ -184,6 +185,10 @@ async function answerOnce(config: PortalConfig, start: URL, headers: Record<stri
   for (let redirects = 0; ; redirects++) {
     if (url.protocol !== "https:" && !(url.protocol === "http:" && ownHosts.has(url.hostname))) throw fail("changed", `${url.pathname}: not https`);
     if (!hosts.has(url.hostname)) throw fail("changed", `${url.pathname}: ${url.hostname} isn't in the config's hosts`);
+    // hunt: a feed or a page is read only where the site's robots.txt allows; an API is used as its terms say, so it isn't checked.
+    if (config.kind !== "json" && !(await robotsAllowed(url.href))) {
+      throw (await robotsAnswered(url.href)) ? fail("robots", `${url.pathname}: robots.txt asks programs not to read it`) : fail("unavailable", `${url.pathname}: robots.txt couldn't be read`);
+    }
     await paced(config, context.signal);
     const timeout = AbortSignal.timeout(config.timeoutSeconds * 1000);
     let response: Response;
@@ -281,14 +286,14 @@ function postingOf(config: PortalConfig, item: unknown, values: TemplateValues):
   const description = text("description", 100_000);
   // hunt: the day it closes, only when the portal says.
   const closesAt = closingDay(read(item, spec.closesAt, context));
+  // hunt: the employer's own page to apply on, when the portal gives one that's not the listing's.
+  const url = safeLink(text("url", 2000)).slice(0, 2000);
+  const applyUrl = safeLink(text("applyLink", 2000)).slice(0, 2000);
   return {
     source: config.id,
     externalId,
     title: text("title", 500),
     company: text("company", 300),
-  // hunt: the employer's own page to apply on, when the portal gives one that's not the listing's.
-  const url = safeLink(text("url", 2000)).slice(0, 2000);
-  const applyUrl = safeLink(text("applyLink", 2000)).slice(0, 2000);
     place: text("place", 300),
     remote: flag(read(item, spec.remote, context)),
     salary: salaryOf(item, spec.salary, context),

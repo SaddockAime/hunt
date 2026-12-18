@@ -37,6 +37,16 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
       { text: "Enter that app name below." },
     ],
   },
+  HIMALAYAS: {
+    about: "Remote jobs from Himalayas, with the whole posting. It lists the countries each job is open to, so a search for Rwanda finds the ones you can take from there.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  MYJOBMAG: {
+    about: "Jobs in Kenya from MyJobMag's public feed, for East Africa. It shares a short start of each posting, and hunt reads the rest from the posting's page.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
   WEWORKREMOTELY: {
     about: "Remote jobs from We Work Remotely, many open to people anywhere in the world.",
     cost: "Free, with no key.",

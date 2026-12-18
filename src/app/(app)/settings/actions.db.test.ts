@@ -253,7 +253,9 @@ describe("job search settings (E14-4, E22-3)", () => {
       ["ADZUNA", false],
       ["FREEHIRE", false],
       ["RELIEFWEB", false],
+      ["HIMALAYAS", false],
       ["WEWORKREMOTELY", false],
+      ["MYJOBMAG", false],
       ["ARBEITSAGENTUR", false],
     ]);
     await setPortalOn({ portal: "FREEHIRE", on: true });

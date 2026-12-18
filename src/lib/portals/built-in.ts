@@ -2,7 +2,9 @@ import { portalConfigSchema, type PortalConfig } from "./format";
 import adzuna from "./built-in/adzuna.json";
 import arbeitsagentur from "./built-in/arbeitsagentur.json";
 import freehire from "./built-in/freehire.json";
+import himalayas from "./built-in/himalayas.json";
 import jsearch from "./built-in/jsearch.json";
+import myjobmag from "./built-in/myjobmag.json";
 import reliefweb from "./built-in/reliefweb.json";
 import weworkremotely from "./built-in/weworkremotely.json";
 
@@ -15,10 +17,11 @@ import weworkremotely from "./built-in/weworkremotely.json";
 // are mapped in code, in src/lib/job-search/config.ts, never in the configs.
 //
 // hunt adds ReliefWeb (NGO and UN jobs by country, strong in Rwanda and
-// Africa) and We Work Remotely. They aren't in the dossier-portals catalog,
+// Africa), Himalayas (remote jobs open to the user's country), We Work
+// Remotely and MyJobMag Kenya. They aren't in the dossier-portals catalog,
 // so `yarn portals-snapshot` leaves them as they are.
 
-export const BUILT_IN_PORTALS: readonly PortalConfig[] = [jsearch, adzuna, freehire, reliefweb, weworkremotely, arbeitsagentur].map((config) => portalConfigSchema.parse(config));
+export const BUILT_IN_PORTALS: readonly PortalConfig[] = [jsearch, adzuna, freehire, reliefweb, himalayas, weworkremotely, myjobmag, arbeitsagentur].map((config) => portalConfigSchema.parse(config));
 
 const BY_ID = new Map(BUILT_IN_PORTALS.map((config) => [config.id, config]));
 

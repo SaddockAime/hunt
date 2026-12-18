@@ -54,7 +54,9 @@ describe("resolveJobSearchConfig", () => {
       ["ADZUNA", false],
       ["FREEHIRE", false],
       ["RELIEFWEB", false],
+      ["HIMALAYAS", false],
       ["WEWORKREMOTELY", false],
+      ["MYJOBMAG", false],
       ["ARBEITSAGENTUR", false],
     ]);
   });

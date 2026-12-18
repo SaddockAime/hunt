@@ -21,6 +21,8 @@ export type JobSearchProblem =
   | "timeout"
   /** The source doesn't list jobs in that country. */
   | "country"
+  /** hunt: the site's robots.txt asks programs not to read the page or feed, so it wasn't read. */
+  | "robots"
   /** The source can't be reached, or failed on its side. */
   | "unavailable"
   /** The source answered in a shape Dossier doesn't know: its API changed. */
@@ -73,6 +75,7 @@ export function jobSearchError(
       : `${name} is limiting searches right now. Wait a minute and try again.`,
     "rate-limited": `${name} is limiting searches right now. Try again in ${waitWords(retryAfterMs)}.`,
     timeout: `${name} took too long to answer. Try again in a minute.`,
+    robots: `${name} asks not to be read by programs, so hunt left it out. Try another source in Settings → Job search.`,
     country: `${name} doesn't list jobs in ${countryName(country)}. Choose another country, or another source in Settings → Job search.`,
     unavailable: `${name} isn't answering right now. Try again in a minute.`,
     changed:

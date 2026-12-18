@@ -16,7 +16,7 @@ export { isJobSource } from "./sources";
 
 /** The job sources Dossier can search (E14-1 to E14-3, FreeHire), in the order Settings lists them; one is chosen there. */
 /** The built-in portals' ids. */
-export const JOB_SOURCES = ["JSEARCH", "ADZUNA", "FREEHIRE", "RELIEFWEB", "WEWORKREMOTELY", "ARBEITSAGENTUR"] as const;
+export const JOB_SOURCES = ["JSEARCH", "ADZUNA", "FREEHIRE", "RELIEFWEB", "HIMALAYAS", "WEWORKREMOTELY", "MYJOBMAG", "ARBEITSAGENTUR"] as const;
 /** A portal's id: a built-in's, or one the user added (E23-3). */
 export type JobSource = string;
 
@@ -187,7 +187,7 @@ export type PostingState = {
 export type ShownPosting = FoundPosting & { state: PostingState };
 
 /** What went wrong with a search, in words for the screen (E14-6). */
-export type SearchProblem = { ok: false; problem: "off" | "not-accepted" | "no-country" | "no-key" | "key" | "quota" | "rate-limited" | "timeout" | "country" | "unavailable" | "changed"; message: string };
+export type SearchProblem = { ok: false; problem: "off" | "not-accepted" | "no-country" | "no-key" | "key" | "quota" | "rate-limited" | "timeout" | "country" | "robots" | "unavailable" | "changed"; message: string };
 
 /** A search kept with what it found (E14-10), as Find jobs opens it. */
 export type StoredSearch = {

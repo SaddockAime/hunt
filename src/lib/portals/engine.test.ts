@@ -9,6 +9,8 @@ import { portalAdapter } from "./engine";
 import { portalConfigSchema } from "./format";
 import { boardsSample, feedSample, jobPostingSample, jsonSample } from "./samples.test-data";
 
+const robots = vi.hoisted(() => ({ allowed: true, answered: true }));
+vi.mock("@/lib/startups/robots", () => ({ robotsAllowed: async () => robots.allowed, robotsAnswered: async () => robots.answered }));
 vi.mock("@/lib/posting-fetch", () => ({ fetchPosting: vi.fn(async (url: string) => ({ ok: true, text: `Page text of ${url}`, source: "page", url })) }));
 
 const board = portalAdapter(portalConfigSchema.parse(jsonSample));
@@ -43,7 +45,7 @@ const problem = async (work: Promise<unknown>) => {
   return error instanceof JobSearchError ? [error.problem, error.message] : error;
 };
 
-beforeEach(() => (vi.unstubAllGlobals(), clearJobSearchCache()));
+beforeEach(() => (vi.unstubAllGlobals(), clearJobSearchCache(), Object.assign(robots, { allowed: true, answered: true })));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("a JSON portal", () => {
@@ -104,8 +106,6 @@ describe("a JSON portal", () => {
     expect("closesAt" in page.postings[2]).toBe(false);
   });
 
-  it("stops paging at the total", async () => {
-    stubFetch(() => json(answer));
   it("keeps the employer's own page to apply on when the portal gives one that's not the listing, and leaves it out otherwise (hunt)", async () => {
     const config = portalConfigSchema.parse(jsonSample);
     const applying = portalAdapter({ ...config, search: { ...config.search, posting: { ...config.search.posting!, applyLink: "apply" } } });
@@ -127,6 +127,8 @@ describe("a JSON portal", () => {
     expect("applyUrl" in page.postings[1]).toBe(false);
   });
 
+  it("stops paging at the total", async () => {
+    stubFetch(() => json(answer));
     expect((await board.search(query, fields, "page:2")).next).toBeNull();
   });
 
@@ -231,6 +233,29 @@ describe("a feed", () => {
     const posting = { ...(await (async () => (stubFetch(() => text(rss, "application/rss+xml")), feed.search({ ...query, place: "" }, {}, null, { now: new Date("2026-11-14T00:00:00Z") })))()).postings[0] };
     expect(await feed.details(posting, {})).toBe("Remote design work");
     expect(await feed.details({ ...posting, description: "" }, {})).toBeNull();
+  });
+});
+
+describe("robots.txt (hunt)", () => {
+  it("leaves a feed or a page unread where robots.txt asks programs not to, saying so, and asks the site nothing more", async () => {
+    robots.allowed = false;
+    const requests = stubFetch(() => text("<rss><channel></channel></rss>", "application/rss+xml"));
+    for (const portal of [feed, careers]) {
+      expect(await problem(portal.search(query, fields, null))).toEqual(["robots", expect.stringContaining("asks not to be read by programs")]);
+    }
+    expect(requests).toHaveLength(0);
+  });
+
+  it("says the site isn't answering when its robots.txt couldn't be read at all", async () => {
+    Object.assign(robots, { allowed: false, answered: false });
+    stubFetch(() => json({}));
+    expect(await problem(feed.search(query, fields, null))).toEqual(["unavailable", expect.any(String)]);
+  });
+
+  it("doesn't ask about an API, which is used as its own terms say", async () => {
+    robots.allowed = false;
+    stubFetch(() => json(answer));
+    expect((await board.search(query, fields, null)).postings.length).toBeGreaterThan(0);
   });
 });
 

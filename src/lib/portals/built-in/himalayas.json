@@ -1,0 +1,109 @@
+{
+  "format": 1,
+  "id": "HIMALAYAS",
+  "name": "Himalayas",
+  "version": "1.0.0",
+  "description": "Remote jobs from Himalayas' public job API, with the whole posting, filtered to the ones open to people in the country you search.",
+  "tag": "Remote · open to your country · free, no key",
+  "termsUrl": "https://himalayas.app/terms",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "remoteOnly": true,
+  "radius": false,
+  "hosts": [
+    "himalayas.app"
+  ],
+  "base": "https://himalayas.app",
+  "credit": {
+    "text": "Jobs from Himalayas",
+    "link": "https://himalayas.app"
+  },
+  "minGapSeconds": 1,
+  "kind": "json",
+  "search": {
+    "url": "{base}/jobs/api/search",
+    "params": [
+      {
+        "name": "q",
+        "value": "{keywords}"
+      },
+      {
+        "name": "country",
+        "value": "{country|upper}",
+        "when": "country"
+      },
+      {
+        "name": "sort",
+        "value": "recent"
+      },
+      {
+        "name": "page",
+        "value": "{page}"
+      }
+    ],
+    "paging": {
+      "type": "page",
+      "size": 20,
+      "total": "totalCount",
+      "first": 1
+    },
+    "items": "jobs",
+    "itemsMayBeMissing": true,
+    "keepMinutes": 60,
+    "posting": {
+      "id": "guid",
+      "title": "title",
+      "company": "companyName",
+      "place": {
+        "first": [
+          {
+            "each": "locationRestrictions",
+            "limit": 6,
+            "with": ", "
+          },
+          {
+            "value": "Worldwide"
+          }
+        ]
+      },
+      "remote": {
+        "value": true
+      },
+      "salary": {
+        "min": "minSalary",
+        "max": "maxSalary",
+        "currency": "currency",
+        "period": "salaryPeriod",
+        "periods": {
+          "hourly": "an hour",
+          "daily": "a day",
+          "weekly": "a week",
+          "monthly": "a month",
+          "yearly": "a year"
+        }
+      },
+      "postedAt": {
+        "path": "pubDate",
+        "as": "unix"
+      },
+      "url": {
+        "path": "applicationLink",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": "description"
+    }
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "keywords": "engineer",
+    "country": "rw"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "id": "MYJOBMAG",
+  "name": "MyJobMag Kenya",
+  "version": "1.0.0",
+  "description": "Jobs in Kenya from MyJobMag's public feed, read whole once an hour and matched to your search on your computer; each posting's page gives the rest.",
+  "tag": "Kenya · free, no key",
+  "termsUrl": "https://www.myjobmag.co.ke/terms",
+  "countries": [
+    "ke"
+  ],
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "www.myjobmag.co.ke"
+  ],
+  "base": "https://www.myjobmag.co.ke",
+  "credit": {
+    "text": "Jobs from MyJobMag Kenya",
+    "link": "https://www.myjobmag.co.ke"
+  },
+  "minGapSeconds": 1,
+  "kind": "feed",
+  "search": {
+    "url": "{base}/jobsxml.xml",
+    "items": "rss.channel.item",
+    "localFilter": true,
+    "keepMinutes": 60,
+    "posting": {
+      "id": {
+        "first": [
+          "guid.#text",
+          "guid",
+          "link"
+        ]
+      },
+      "title": {
+        "path": "title",
+        "clean": "html",
+        "split": " at ",
+        "squash": true
+      },
+      "company": {
+        "path": "title",
+        "clean": "html",
+        "after": " at ",
+        "squash": true
+      },
+      "place": {
+        "value": "Kenya"
+      },
+      "postedAt": {
+        "path": "pubDate",
+        "as": "iso"
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": false
+    }
+  },
+  "details": {
+    "type": "page"
+  },
+  "test": {
+    "keywords": "manager",
+    "country": "ke"
+  }
+}
