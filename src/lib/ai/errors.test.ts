@@ -25,13 +25,13 @@ describe("toAiError", () => {
   });
 
   it("keeps a plain 400 apart from a billing one", () => {
-    expect(fail(400, { message: "messages: text content blocks must be non-empty" })).toMatchObject({ kind: "provider" });
+    expect(fail(400, { message: "messages: text content blocks must be non-empty" })).toMatchObject({ kind: "provider", status: 400 });
     expect(fail(400, { message: "prompt is too long: 250000 tokens > 200000 maximum" })).toMatchObject({ kind: "too-long" });
   });
 
   it("calls a provider that is slow or behind a failing gateway busy, not a mystery: 408, 502, 503, 504, 529", () => {
     for (const status of [408, 502, 503, 504, 529]) expect(fail(status)).toMatchObject({ kind: "busy" });
-    expect(fail(500)).toMatchObject({ kind: "provider" });
+    expect(fail(500)).toMatchObject({ kind: "provider", status: 500 });
   });
 
   it("says a 404 may be the address as well as the model", () => {

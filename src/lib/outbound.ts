@@ -6,7 +6,7 @@ import "server-only";
 // Microsoft and the job sources each turn the result into their own error
 // with their own words; the parts that don't differ are here.
 
-export type NetworkKind = "timeout" | "dns" | "refused" | "reset" | "tls" | "other";
+type NetworkKind = "timeout" | "dns" | "refused" | "reset" | "tls" | "other";
 
 export type NetworkProblem = {
   kind: NetworkKind;

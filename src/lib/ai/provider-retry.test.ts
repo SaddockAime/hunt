@@ -34,9 +34,17 @@ afterEach(() => {
 
 describe("a busy provider", () => {
   it.each(["busy", "rate-limited", "provider"] as const)("is asked again after a %s answer, and the task goes through", async (kind) => {
-    const provider = new Scripted((attempt) => (attempt < 3 ? AiError.of(kind, "503") : done("fine")));
+    const provider = new Scripted((attempt) => (attempt < 3 ? AiError.of(kind, "503", 503) : done("fine")));
     await expect(provider.complete(ask)).resolves.toBe("fine");
     expect(provider.calls).toHaveLength(3);
+  });
+
+  it("doesn't wait out a provider's 400 or a refusal: the same question gets the same answer", async () => {
+    for (const error of [AiError.of("provider", "Error 400", 400), AiError.of("provider", "refusal")]) {
+      const provider = new Scripted(() => error);
+      await expect(provider.complete(ask)).rejects.toMatchObject({ kind: "provider" });
+      expect(provider.calls).toHaveLength(1);
+    }
   });
 
   it("gives up after the last try with the provider's own error", async () => {

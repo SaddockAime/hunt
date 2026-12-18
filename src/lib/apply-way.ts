@@ -9,7 +9,7 @@ const link = (value: string): string => webHref(value) ?? "";
 // sent. What the user says (Application.applyWay, applyEmail) and what a job
 // source gave (applyUrl) win over the text.
 
-export type ApplyWay = "EMAIL" | "SITE" | "UNKNOWN";
+type ApplyWay = "EMAIL" | "SITE" | "UNKNOWN";
 
 export type ApplyHow = {
   way: ApplyWay;

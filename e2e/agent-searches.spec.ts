@@ -167,7 +167,8 @@ test("all searches share scores/quota, retain partial source results and immutab
   await page.getByRole("button", { name: "Run all now", exact: true }).click();
   await expect(page.getByText(/Unavailable: JSearch isn't answering right now/).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Run all now", exact: true })).toBeVisible();
-  expect(await fakeJobSearches()).toBe(before + 3);
+  // Three searches, and the one the fake answers with a 503 is asked once more (hunt: a gateway error is read again).
+  expect(await fakeJobSearches()).toBe(before + 4);
   // The runs and limits are one click away (E32-5).
   await page.getByText("Runs, searches and limits").click();
   // hunt lets each portal be asked ten times a day: three are spent.
@@ -183,7 +184,7 @@ test("all searches share scores/quota, retain partial source results and immutab
   await page.getByRole("button", { name: "Run all now", exact: true }).click();
   // Requests are left, but a run by hand waits an hour after the last: nothing is asked.
   await expect(page.getByText(/The agent ran less than an hour ago\. Try again in \d+ minutes?\./).first()).toBeVisible();
-  expect(await fakeJobSearches()).toBe(before + 3);
+  expect(await fakeJobSearches()).toBe(before + 4);
   await accessible(page);
   await capture(page, "agent-searches-results-desktop");
 

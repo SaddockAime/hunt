@@ -94,7 +94,9 @@ const MAX_TOKENS_CAP = 32_768;
  * timeout again), nor for credit and key problems, which a wait can't fix.
  */
 export const busyRetry = { delaysMs: [2_000, 8_000] as readonly number[] };
-const passesWithWaiting = (error: unknown) => error instanceof AiError && (error.kind === "busy" || error.kind === "rate-limited" || error.kind === "provider");
+// A "provider" error is waited out only when the provider answered with a 5xx: a 400 or a refusal is the same next time.
+const passesWithWaiting = (error: unknown) =>
+  error instanceof AiError && (error.kind === "busy" || error.kind === "rate-limited" || (error.kind === "provider" && error.status !== undefined && error.status >= 500));
 
 /**
  * Shared behaviour: timeouts, cancellation, error mapping, JSON validation.

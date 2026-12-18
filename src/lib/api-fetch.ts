@@ -5,7 +5,7 @@ import { messages } from "@/lib/messages";
 // progress). A Server Action says what went wrong in its result; a plain
 // fetch has to be read for it, and these say it the same way everywhere.
 
-export type ApiFailure = { ok: false; error: string; /** The HTTP status, or null when nothing answered. */ status: number | null };
+type ApiFailure = { ok: false; error: string; /** The HTTP status, or null when nothing answered. */ status: number | null };
 export type ApiResponse = { ok: true; response: Response } | ApiFailure;
 export type ApiJson<T> = { ok: true; data: T; response: Response } | ApiFailure;
 

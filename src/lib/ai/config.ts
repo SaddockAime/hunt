@@ -162,7 +162,7 @@ export type AiReadiness =
  * that hand work to Claude chat all ask this, so no screen says "ready" while
  * another says the key is missing.
  */
-export function aiReadinessOf(saved: SavedSettings | null, config: AiConfig, source: AiEnv): AiReadiness {
+function aiReadinessOf(saved: SavedSettings | null, config: AiConfig, source: AiEnv): AiReadiness {
   if (!saved?.provider && !source.DOSSIER_AI_PROVIDER) {
     return { state: "no-provider", message: "Choose an AI provider in Settings → AI provider." };
   }

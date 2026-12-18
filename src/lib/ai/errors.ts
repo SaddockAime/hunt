@@ -42,6 +42,8 @@ export class AiError extends Error {
     message: string,
     /** For the server log: status and error type, never the provider's message. */
     readonly detail?: string,
+    /** The HTTP status the provider answered with, when it did: a 5xx is worth waiting out, a 400 isn't. */
+    readonly status?: number,
   ) {
     super(message);
   }
@@ -50,8 +52,8 @@ export class AiError extends Error {
     return this.kind !== "config" && this.kind !== "cancelled" && this.kind !== "not-posting";
   }
 
-  static of(kind: Exclude<AiErrorKind, "model" | "config">, detail?: string): AiError {
-    return new AiError(kind, MESSAGES[kind], detail);
+  static of(kind: Exclude<AiErrorKind, "model" | "config">, detail?: string, status?: number): AiError {
+    return new AiError(kind, MESSAGES[kind], detail, status);
   }
 
   static unknownModel(model: string, detail?: string): AiError {
@@ -158,9 +160,9 @@ export function toAiError(
       return AiError.of("busy", detail);
     case 400:
     case 422:
-      return TOO_LONG.test(message) ? AiError.of("too-long", detail) : AiError.of("provider", detail);
+      return TOO_LONG.test(message) ? AiError.of("too-long", detail) : AiError.of("provider", detail, status);
   }
   // Ollama answers an unknown model with a plain error, whatever its status.
   if (/model .*not found|pull the model/i.test(message)) return AiError.unknownModel(model, detail);
-  return AiError.of("provider", detail);
+  return AiError.of("provider", detail, status);
 }
