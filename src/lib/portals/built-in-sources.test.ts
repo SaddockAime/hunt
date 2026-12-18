@@ -96,3 +96,128 @@ describe("MyJobMag Kenya", () => {
     expect(builtInPortal("MYJOBMAG")).toMatchObject({ countries: ["ke"], kind: "feed" });
   });
 });
+
+describe("company boards: Greenhouse, Lever, Ashby and Workable", () => {
+  const fields = (boards: string) => ({ boards });
+  const rwanda = { ...EMPTY_QUERY, country: "rw" };
+
+  it("each is off until switched on, starts with the boards it names (Lever with none), and asks each board once, with no key", async () => {
+    const starts = Object.fromEntries(["GREENHOUSE", "LEVER", "ASHBY", "WORKABLE"].map((id) => [id, (builtInPortal(id)!.fields[0] as { default?: string[] }).default ?? []]));
+    expect(starts).toEqual({
+      GREENHOUSE: ["alu", "oneacrefund", "oneacrefundrwanda", "alxafrica", "givedirectly", "educate", "oafkenya"],
+      LEVER: [],
+      ASHBY: ["m-kopa", "talentsafari"],
+      WORKABLE: ["laterite", "inkomoko"],
+    });
+    const requests = stubFetch(() => json({ jobs: [] }));
+    await portalAdapter(builtInPortal("GREENHOUSE")!).search(rwanda, fields("alu\nalxafrica"), null);
+    await portalAdapter(builtInPortal("ASHBY")!).search(rwanda, fields("talentsafari"), null);
+    await portalAdapter(builtInPortal("WORKABLE")!).search(rwanda, fields("laterite"), null);
+    stubFetch(() => json([]));
+    await portalAdapter(builtInPortal("LEVER")!).search(rwanda, fields("palantir"), null);
+    expect(requests.map(({ url }) => `${url.origin}${url.pathname}${url.search}`)).toEqual([
+      "https://boards-api.greenhouse.io/v1/boards/alu/jobs?content=true",
+      "https://boards-api.greenhouse.io/v1/boards/alxafrica/jobs?content=true",
+      "https://api.ashbyhq.com/posting-api/job-board/talentsafari?includeCompensation=true",
+      "https://apply.workable.com/api/v1/widget/accounts/laterite?details=true",
+    ]);
+    for (const { headers } of requests) expect(headers.get("authorization")).toBeNull();
+  });
+
+  it("Greenhouse: reads the whole posting, the company's name and where it is, and keeps what's open to Rwanda", async () => {
+    stubFetch(() =>
+      json({
+        jobs: [
+          { id: 8317522, title: "Associate Director, Centre for Health Innovation", absolute_url: "https://job-boards.greenhouse.io/alu/jobs/8317522", first_published: "2026-10-23T04:32:14-04:00", location: { name: "Rwanda" }, company_name: "ALU", content: "&lt;h3&gt;ABOUT ALU&lt;/h3&gt;\n&lt;p&gt;Higher education for a higher purpose.&lt;/p&gt;" },
+          { id: 2, title: "Senior Manager, Operations (DRC)", absolute_url: "https://job-boards.greenhouse.io/givedirectly/jobs/2", first_published: "2026-09-04T07:32:05-04:00", location: { name: "Goma, DRC" }, company_name: "GiveDirectly", content: "" },
+          { id: 3, title: "Manager, Business Performance", absolute_url: "https://job-boards.greenhouse.io/alu/jobs/3", first_published: "2026-09-04T06:22:45-04:00", location: { name: "Remote (Sub-Saharan Africa)" }, company_name: "ALU", content: "" },
+          { id: 4, title: "Adjunct Curriculum Consultant", absolute_url: "https://job-boards.greenhouse.io/alu/jobs/4", first_published: "2026-09-29T04:03:43-04:00", location: { name: "Rwanda and Mauritius (Hybrid)" }, company_name: "ALU", content: "" },
+        ],
+      }),
+    );
+    const page = await portalAdapter(builtInPortal("GREENHOUSE")!).search(rwanda, fields("alu"), null);
+    expect(page.postings.map((posting) => posting.title)).toEqual(["Associate Director, Centre for Health Innovation", "Manager, Business Performance", "Adjunct Curriculum Consultant"]);
+    expect(page.postings[0]).toMatchObject({
+      source: "GREENHOUSE",
+      company: "ALU",
+      place: "Rwanda",
+      url: "https://job-boards.greenhouse.io/alu/jobs/8317522",
+      postedAt: "2026-10-23T08:32:14.000Z",
+      complete: true,
+    });
+    expect(page.postings[0].description).toBe("ABOUT ALU\n\nHigher education for a higher purpose.");
+    expect(page.postings[1].remote).toBe(true);
+  });
+
+  it("Ashby: reads the main place and the others, and drops a job with places that aren't Rwanda's", async () => {
+    const job = (id: string, location: string, others: string[]) => ({
+      id,
+      title: `Role ${id}`,
+      location,
+      secondaryLocations: others.map((place) => ({ location: place })),
+      publishedAt: "2026-11-12T13:56:09.770+00:00",
+      isRemote: true,
+      jobUrl: `https://jobs.ashbyhq.com/talentsafari/${id}`,
+      descriptionPlain: "About the company",
+      compensation: { scrapeableCompensationSalarySummary: null },
+    });
+    stubFetch(() => json({ jobs: [job("a", "Kigali", ["Nairobi"]), job("b", "Nairobi", ["Cape Town", "Lagos", "Kampala"]), job("c", "Ondo State", [])] }));
+    const page = await portalAdapter(builtInPortal("ASHBY")!).search(rwanda, fields("talentsafari"), null);
+    expect(page.postings).toHaveLength(1);
+    expect(page.postings[0]).toMatchObject({ source: "ASHBY", company: "Talentsafari", place: "Kigali; Nairobi", remote: true, url: "https://jobs.ashbyhq.com/talentsafari/a", complete: true });
+  });
+
+  it("Lever: reads every place, whether it's remote, and the whole posting", async () => {
+    stubFetch(() =>
+      json([
+        {
+          id: "6ed7",
+          text: "Programme Officer",
+          hostedUrl: "https://jobs.lever.co/acme/6ed7",
+          createdAt: 1786469891368,
+          workplaceType: "remote",
+          categories: { location: "Kigali, Rwanda", allLocations: ["Kigali, Rwanda", "Nairobi, Kenya"] },
+          descriptionPlain: "Opening and body.",
+          lists: [{ text: "You will", content: "<li>Plan</li><li>Report</li>" }],
+          additionalPlain: "Equal opportunity.",
+        },
+      ]),
+    );
+    const page = await portalAdapter(builtInPortal("LEVER")!).search(rwanda, fields("acme"), null);
+    expect(page.postings[0]).toMatchObject({ source: "LEVER", title: "Programme Officer", company: "Acme", place: "Kigali, Rwanda; Nairobi, Kenya", remote: true, complete: true });
+    expect(page.postings[0].description).toContain("Opening and body.");
+    expect(page.postings[0].description).toContain("Equal opportunity.");
+  });
+
+  it("Workable: reads the city and country, and keeps a job listed once for several cities once", async () => {
+    const job = (shortcode: string, title: string, city: string, country: string) => ({
+      title,
+      shortcode,
+      url: `https://apply.workable.com/j/${shortcode}`,
+      published_on: "2026-12-07",
+      country,
+      city,
+      telecommuting: false,
+      description: "<p>About <strong>us</strong></p>",
+    });
+    stubFetch(() =>
+      json({
+        name: "Inkomoko",
+        jobs: [job("E997", "Business Development Advisors", "Ouadai", "Chad"), job("E997", "Business Development Advisors", "N'Djamena", "Chad"), job("B298", "Partnerships and Advocacy Manager- Rwanda", "Kigali", "Rwanda")],
+      }),
+    );
+    const all = await portalAdapter(builtInPortal("WORKABLE")!).search(EMPTY_QUERY, fields("inkomoko"), null);
+    expect(all.postings.map((posting) => posting.externalId)).toEqual(["E997", "B298"]);
+    stubFetch(() => json({ name: "Inkomoko", jobs: [job("E997", "Business Development Advisors", "Ouadai", "Chad"), job("B298", "Partnerships and Advocacy Manager- Rwanda", "Kigali", "Rwanda")] }));
+    const page = await portalAdapter(builtInPortal("WORKABLE")!).search(rwanda, fields("inkomoko"), null);
+    expect(page.postings).toHaveLength(1);
+    expect(page.postings[0]).toMatchObject({ source: "WORKABLE", company: "Inkomoko", place: "Kigali, Rwanda", remote: false, postedAt: "2026-12-07T00:00:00.000Z", url: "https://apply.workable.com/j/B298", complete: true });
+    expect(page.postings[0].description).toBe("About us");
+  });
+
+  it("says which board couldn't be read and shows the others", async () => {
+    stubFetch(({ url }) => (url.pathname.endsWith("/nope/jobs") ? json({ message: "not found" }, { status: 404 }) : json({ jobs: [] })));
+    const page = await portalAdapter(builtInPortal("GREENHOUSE")!).search(rwanda, fields("alu\nnope"), null);
+    expect(page.note).toBe("Couldn't read nope.");
+  });
+});

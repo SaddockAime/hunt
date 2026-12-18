@@ -57,6 +57,10 @@ describe("resolveJobSearchConfig", () => {
       ["HIMALAYAS", false],
       ["WEWORKREMOTELY", false],
       ["MYJOBMAG", false],
+      ["GREENHOUSE", false],
+      ["LEVER", false],
+      ["ASHBY", false],
+      ["WORKABLE", false],
       ["ARBEITSAGENTUR", false],
     ]);
   });
@@ -84,6 +88,21 @@ describe("resolveJobSearchConfig", () => {
       { name: "key", label: "API key", type: "secret", keyState: "set", envName: "DOSSIER_JSEARCH_KEY" },
       { name: "host", label: "Key from", type: "choice", value: "rapidapi", options: [{ value: "openwebninja", label: "OpenWeb Ninja" }, { value: "rapidapi", label: "RapidAPI" }] },
     ]);
+  });
+
+  it("starts a company board portal's list with the boards its config names, until the user saves one, an empty one included (hunt)", () => {
+    const boards = (config: ReturnType<typeof resolveJobSearchConfig>, id: string) => jobSearchView(config).portals.find((portal) => portal.id === id)!.fields.find((field) => field.name === "boards");
+    const fresh = resolveJobSearchConfig(nothingSaved, noEnv);
+    expect(boards(fresh, "GREENHOUSE")).toMatchObject({ type: "list", value: expect.stringContaining("alu\noneacrefund\n") });
+    expect(boards(fresh, "WORKABLE")).toMatchObject({ value: "laterite\ninkomoko" });
+    // Switching it on doesn't ask for a list: it has one.
+    expect(credentialsFor(resolveJobSearchConfig(saved({ ASHBY: { on: true } }), noEnv), "ASHBY").boards).toBe("m-kopa\ntalentsafari");
+    expect(boards(resolveJobSearchConfig(saved({ WORKABLE: { on: true, fields: { boards: "acme" } } }), noEnv), "WORKABLE")).toMatchObject({ value: "acme" });
+    const emptied = resolveJobSearchConfig(saved({ WORKABLE: { on: true, fields: { boards: "" } } }), noEnv);
+    expect(boards(emptied, "WORKABLE")).toMatchObject({ value: "" });
+    expect(problem(() => credentialsFor(emptied, "WORKABLE"))).toEqual(["no-key", expect.any(String)]);
+    // Lever has no list of its own to start with.
+    expect(problem(() => credentialsFor(resolveJobSearchConfig(saved({ LEVER: { on: true } }), noEnv), "LEVER"))).toEqual(["no-key", expect.any(String)]);
   });
 
   it("takes an environment key with the environment's host, and refuses a choice that isn't an option", () => {

@@ -26,7 +26,7 @@ hunt never sends an application on its own: you always press Send yourself.
 ## What hunt does
 
 - **One profile, every CV:** write it once, or import an existing resume (PDF, Word or Markdown), and print a clean base resume in one of twelve themes.
-- **Find jobs:** ReliefWeb (NGO, UN and development jobs in every country), Himalayas and We Work Remotely (remote jobs, many open to Rwanda), MyJobMag Kenya, company boards (Greenhouse, Lever, Ashby) and remote feeds from the portal catalog, plus JSearch and Adzuna if you add their free keys. The same job from several sources shows once.
+- **Find jobs:** ReliefWeb (NGO, UN and development jobs in every country), Himalayas and We Work Remotely (remote jobs, many open to Rwanda), MyJobMag Kenya, company boards (Greenhouse, Lever, Ashby and Workable, starting with ones that hire in Rwanda and East Africa, such as African Leadership University and One Acre Fund) and remote feeds from the portal catalog, plus JSearch and Adzuna if you add their free keys. The same job from several sources shows once.
 - **A job agent that never applies:** up to five saved searches, run once a day. It scores what's new against your profile and keeps the best for you to review: Apply, Later or Skip, by keyboard if you like.
 - **A scam check on every posting:** hunt reads each posting's wording for the signs of a fake job, such as a fee to apply, a request for bank details, ID copies or codes, pay by mobile money or crypto, or contact only over WhatsApp, and says "Likely a scam" or "Check before you apply" with the posting's own words. The job agent never scores or drafts a likely scam. **Check this employer** reads the employer's own website and how old its web address is, and **Never show this company** keeps a company out for good. It works without AI, and it can't prove an employer is real: it shows you what there is to see.
 - **A tailored CV and cover letter for each job,** using only facts from your profile. What the posting asks for and you don't have is shown as a gap, never made up. Documents can be in English, French, Swahili, Kinyarwanda and more.
@@ -115,9 +115,10 @@ The setup guide asks for the essentials. These are the settings that make the bi
 4. **Settings → Job search:** turn on your sources and add their free keys:
    - **ReliefWeb:** NGO, UN and development jobs, strong in Rwanda and across Africa. Free, but it needs an app name that ReliefWeb approves, which can take a few days. Request it early.
    - **Himalayas** (remote jobs, filtered to the ones open to people in your country), **We Work Remotely**, **MyJobMag Kenya** and **FreeHire:** free, with no key.
+   - **Greenhouse, Lever, Ashby and Workable:** the job boards of companies you choose, free, with no key. Each starts with a list of boards that hire in Rwanda and East Africa (Lever's starts empty); add a company by pasting its board's name or link in Settings → Job search. Switched off until you switch them on.
    - **Adzuna:** a free developer key, with no card.
    - **JSearch** (LinkedIn, Indeed and more): a free plan from OpenWeb Ninja, with a small number of searches each month.
-   - **Browse portals:** company boards (Greenhouse, Lever, Ashby) and remote job feeds from the catalog.
+   - **Browse portals:** more company boards and remote job feeds from the catalog.
 5. **Settings → Scoring:** the basic scorer is free and runs on your computer. Your AI, OpenRouter, OpenAI Decisions or Jev score more sharply.
 6. **Settings → Job agent:** off until you turn it on.
    - Save up to five searches, such as the kinds of role you want, remote work, and your city.

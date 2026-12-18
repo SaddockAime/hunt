@@ -1,3 +1,4 @@
+import { cityNames } from "./cities";
 import { countryNames } from "./countries";
 
 // Where a posting can be done from (E23, #239). Remote feeds and company
@@ -137,6 +138,7 @@ function places(): NonNullable<typeof table> {
   };
   for (const [name, code] of countryNames()) add(name, code);
   for (const [name, list] of Object.entries({ ...MORE_NAMES, ...REGIONS })) add(name, list);
+  for (const [name, list] of cityNames()) add(name, list);
   for (const state of [...US_STATES.split(" "), ...US_STATES_TWO_WORDS]) add(state, "us");
   for (const province of CA_PROVINCES) add(province, "ca");
   const names = [...codes.keys()].filter(Boolean).sort((a, b) => b.length - a.length);

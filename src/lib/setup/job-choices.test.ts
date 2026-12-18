@@ -42,4 +42,11 @@ describe("the setup guide's portals (E22-9)", () => {
     expect(costLabel(portal("JSEARCH", true))).toBe("Needs a key");
     expect(PORTAL_GUIDES.RELIEFWEB.about).not.toMatch(/public feeds/);
   });
+
+  it("doesn't start a company board portal ticked: the user chooses to read those companies (hunt)", () => {
+    const greenhouse = { ...portal("GREENHOUSE"), fields: [{ name: "boards", label: "Boards", type: "list" as const, value: "alu", max: 25, help: null }] };
+    expect(startsTicked(greenhouse, "tech")).toBe(false);
+    expect(startsTicked(greenhouse, "any")).toBe(false);
+    expect(costLabel(greenhouse)).toBe("Free");
+  });
 });

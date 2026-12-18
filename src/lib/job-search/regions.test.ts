@@ -52,3 +52,40 @@ describe("workableFrom", () => {
     expect(workableFrom("Tbilisi, Georgia", "ge")).toBe(true);
   });
 });
+
+describe("workableFrom: cities company boards give with no country (hunt)", () => {
+  it("keeps a city for the country it's in, and drops it for another", () => {
+    expect(workableFrom("Kigali", "rw")).toBe(true);
+    expect(workableFrom("Nairobi", "rw")).toBe(false);
+    expect(workableFrom("Nairobi", "ke")).toBe(true);
+    expect(workableFrom("Dar es Salaam", "tz")).toBe(true);
+    expect(workableFrom("Dar es Salaam", "rw")).toBe(false);
+    expect(workableFrom("Goma, DRC", "rw")).toBe(false);
+    expect(workableFrom("Goma, DRC", "cd")).toBe(true);
+  });
+
+  it("reads a list of cities: kept when one is in the country", () => {
+    expect(workableFrom("Nairobi; Kigali; Lagos", "rw")).toBe(true);
+    expect(workableFrom("Nairobi; Cape Town; Lagos; Kampala; Accra; Johannesburg", "rw")).toBe(false);
+    expect(workableFrom("London; Newcastle; Bristol; Madrid; Belfast; Birmingham", "rw")).toBe(false);
+    expect(workableFrom("London; Newcastle; Bristol; Madrid; Belfast; Birmingham", "gb")).toBe(true);
+  });
+
+  it("keeps a name that's a place in two countries for both, and Nigeria's states for Nigeria", () => {
+    expect(workableFrom("Birmingham", "us")).toBe(true);
+    expect(workableFrom("Birmingham", "gb")).toBe(true);
+    expect(workableFrom("Delta", "ng")).toBe(true);
+    expect(workableFrom("Ondo State", "ng")).toBe(true);
+    expect(workableFrom("Ondo State", "rw")).toBe(false);
+  });
+
+  it("still keeps what names no place, or a region the country is in", () => {
+    expect(workableFrom("Remote", "rw")).toBe(true);
+    expect(workableFrom("Remote (Sub-Saharan Africa)", "rw")).toBe(true);
+    expect(workableFrom("Rwanda and Mauritius (Hybrid)", "rw")).toBe(true);
+    expect(workableFrom("Global (UG,KE,TZ,RW)", "rw")).toBe(true);
+    expect(workableFrom("East Africa", "rw")).toBe(true);
+    expect(workableFrom("Remote| Rwanda| Mauritius", "rw")).toBe(true);
+    expect(workableFrom("Nairobi; Africa; Lagos", "rw")).toBe(true);
+  });
+});

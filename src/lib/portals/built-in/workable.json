@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "id": "WORKABLE",
+  "name": "Workable",
+  "version": "1.0.0",
+  "description": "The job boards of companies you choose that hire with Workable, read straight from each board, with whole postings.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://www.workable.com/terms",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "apply.workable.com"
+  ],
+  "base": "https://apply.workable.com/api/v1/widget/accounts",
+  "maxMegabytes": 20,
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Boards",
+      "max": 25,
+      "default": [
+        "laterite",
+        "inkomoko"
+      ],
+      "help": "A company's board name, as in apply.workable.com/laterite, or a link to its board."
+    }
+  ],
+  "kind": "json",
+  "search": {
+    "url": "{base}/{each}",
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "items": "jobs",
+    "params": [
+      {
+        "name": "details",
+        "value": "true"
+      }
+    ],
+    "posting": {
+      "id": "shortcode",
+      "url": {
+        "link": true,
+        "path": "url"
+      },
+      "title": {
+        "path": "title",
+        "squash": true
+      },
+      "place": {
+        "join": [
+          "city",
+          "country"
+        ],
+        "with": ", "
+      },
+      "remote": "telecommuting",
+      "company": {
+        "template": "{each|title}"
+      },
+      "complete": "description",
+      "postedAt": {
+        "as": "iso",
+        "path": "published_on"
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      }
+    },
+    "keepMinutes": 30,
+    "localFilter": true
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "country": "us",
+    "keywords": "engineer"
+  }
+}

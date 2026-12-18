@@ -303,6 +303,14 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 50
+              },
+              "default": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,100}$"
+                }
               }
             },
             "required": [

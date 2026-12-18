@@ -256,6 +256,10 @@ describe("job search settings (E14-4, E22-3)", () => {
       ["HIMALAYAS", false],
       ["WEWORKREMOTELY", false],
       ["MYJOBMAG", false],
+      ["GREENHOUSE", false],
+      ["LEVER", false],
+      ["ASHBY", false],
+      ["WORKABLE", false],
       ["ARBEITSAGENTUR", false],
     ]);
     await setPortalOn({ portal: "FREEHIRE", on: true });
@@ -298,6 +302,21 @@ describe("job search settings (E14-4, E22-3)", () => {
     await savePortalField({ portal: "ADZUNA", field: "appId", value: "" });
     expect((await settings()).portals!.ADZUNA.fields).toEqual({});
     expect(await savePortalKey({ portal: "ADZUNA", field: "appId", change: { action: "set", value: "x" } })).toMatchObject({ ok: false });
+  });
+
+  it("starts a company board portal with its own list of boards, and keeps a list the user saves, an emptied one too (hunt)", async () => {
+    const boards = (value: string) => ({ fields: [expect.objectContaining({ name: "boards", value })] });
+    const started = await savePortalField({ portal: "WORKABLE", field: "boards", value: "laterite\ninkomoko" });
+    expect(started.ok && portal(started.data, "WORKABLE")).toMatchObject(boards("laterite\ninkomoko"));
+    expect((await settings()).portals!.WORKABLE.fields.boards).toBe("laterite\ninkomoko");
+    // Emptied, it stays empty rather than going back to the starting list.
+    const emptied = await savePortalField({ portal: "WORKABLE", field: "boards", value: "" });
+    expect(emptied.ok && portal(emptied.data, "WORKABLE")).toMatchObject(boards(""));
+    expect((await settings()).portals!.WORKABLE.fields.boards).toBe("");
+    // Lever starts with none, so emptying it saves nothing.
+    await savePortalField({ portal: "LEVER", field: "boards", value: "palantir" });
+    await savePortalField({ portal: "LEVER", field: "boards", value: "" });
+    expect((await settings()).portals!.LEVER.fields).toEqual({});
   });
 
   it("saves where the JSearch key is from, as one of its options only", async () => {

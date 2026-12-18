@@ -251,9 +251,16 @@ const fieldSchema = z.discriminatedUnion("type", [
   /**
    * A list the user fills in, one entry a line, such as companies' job board
    * names (E23, #238): `search.each` asks once for each entry. An entry is
-   * letters, digits, dots, dashes and underscores.
+   * letters, digits, dots, dashes and underscores. `default` (hunt) is the
+   * list it starts with, until the user saves one of their own, even an empty one.
    */
-  z.strictObject({ ...fieldBase, type: z.literal("list"), required: z.boolean().default(true), max: z.number().int().min(1).max(50).default(25) }),
+  z.strictObject({
+    ...fieldBase,
+    type: z.literal("list"),
+    required: z.boolean().default(true),
+    max: z.number().int().min(1).max(50).default(25),
+    default: z.array(z.string().regex(/^[A-Za-z0-9._-]{1,100}$/, "Not a name.")).max(50).optional(),
+  }),
 ]);
 
 const KINDS_OF_WORK = ["any", "tech"] as const;
@@ -326,6 +333,9 @@ export const portalConfigSchema = z
       if (config.search.paging.type !== "none") issue.addIssue({ code: "custom", message: "A search for each entry has no pages.", path: ["search", "paging"] });
     }
     if (config.kind !== "jobposting" && !config.search.posting) issue.addIssue({ code: "custom", message: "Say where each part of a posting is.", path: ["search", "posting"] });
+    for (const field of config.fields) {
+      if (field.type === "list" && field.default && field.default.length > field.max) issue.addIssue({ code: "custom", message: `${field.name}: the starting list is longer than max.`, path: ["fields"] });
+    }
     const names = config.fields.map((field) => field.name);
     if (new Set(names).size !== names.length) issue.addIssue({ code: "custom", message: "Two fields have the same name.", path: ["fields"] });
     for (const { template, path } of templatesIn(config)) {

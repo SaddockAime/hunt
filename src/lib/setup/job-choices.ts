@@ -47,6 +47,26 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
     cost: "Free, with no key.",
     steps: [],
   },
+  GREENHOUSE: {
+    about: "The job boards of companies that hire with Greenhouse, read straight from each board, with the whole posting. It starts with boards that hire in Rwanda and East Africa (African Leadership University, One Acre Fund, ALX Africa and others); change the list in Settings.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  LEVER: {
+    about: "The job boards of companies that hire with Lever, read straight from each board. Its list starts empty: add a company's board name, or paste a link to its board, in Settings.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  ASHBY: {
+    about: "The job boards of companies that hire with Ashby, read straight from each board, with pay where it's shown. It starts with M-KOPA and Talent Safari; change the list in Settings.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  WORKABLE: {
+    about: "The job boards of companies that hire with Workable, read straight from each board. It starts with Laterite and Inkomoko, which hire in Rwanda; change the list in Settings.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
   WEWORKREMOTELY: {
     about: "Remote jobs from We Work Remotely, many open to people anywhere in the world.",
     cost: "Free, with no key.",
@@ -113,6 +133,8 @@ export function portalsFor<T extends { countries: readonly string[] | null }>(po
  * kind of job too (hunt: the remote boards list tech jobs open to Rwanda).
  */
 export function startsTicked(portal: Pick<PortalView, "id" | "fields" | "consent" | "kinds">, kind: JobKind): boolean {
+  // hunt: a portal that reads companies' boards starts unticked: the user chooses to read those companies.
+  if (portal.fields.some((field) => field.type === "list")) return false;
   return !needsSetup(portal) && portal.consent === null && (portal.kinds.includes(kind) || (kind === "tech" && portal.kinds.includes("any")));
 }
 

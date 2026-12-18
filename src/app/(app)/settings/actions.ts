@@ -249,7 +249,8 @@ export const savePortalField = action(
     await savePortals(({ portals, keys }) => {
       const current = portals[portal] ?? { on: false, fields: {}, acceptedAt: null };
       const fields = { ...current.fields };
-      if (value) fields[field] = value;
+      // An emptied list stays empty when the portal starts with a list of its own (hunt); otherwise empty means "not set".
+      if (value || (definition.type === "list" && definition.default?.length)) fields[field] = value;
       else delete fields[field];
       return { portals: { ...portals, [portal]: { ...current, fields } }, keys };
     });

@@ -46,6 +46,14 @@ describe("portal configs", () => {
     expect(problems(jobPostingSample)).toEqual([]);
   });
 
+  it("lets a list field start with a list of names (hunt), no longer than it takes", () => {
+    const withDefault = (list: unknown, max = 3) => ({ ...boardsSample, fields: [{ ...boardsSample.fields[0], max, default: list }] });
+    expect(problems(withDefault(["alu", "m-kopa"]))).toEqual([]);
+    expect(portalConfigSchema.parse(withDefault(["alu"])).fields[0]).toMatchObject({ type: "list", default: ["alu"] });
+    expect(problems(withDefault(["two words"]))).not.toEqual([]);
+    expect(problems(withDefault(["a", "b", "c", "d"]))).toEqual(["fields: boards: the starting list is longer than max."]);
+  });
+
   it("asks for each entry of a list field only, without pages, and lets its templates read {each}", () => {
     expect(problems(boardsSample)).toEqual([]);
     expect(portalConfigSchema.parse(boardsSample)).toMatchObject({ maxMegabytes: 20, fields: [{ type: "list", required: true, max: 3 }], search: { keepMinutes: 30, each: { field: "boards", atOnce: 2 } } });
