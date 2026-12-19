@@ -7,6 +7,9 @@ import { daysBetween, daysUntilCalendarDate, formatDateTime, formatDay, formatSh
 
 const DAY_MS = 86_400_000;
 
+/** Sent or in Screening and quiet this long: hunt offers to close it as "no reply" (one click, with Undo). */
+export const CLOSE_AFTER_DAYS = 30;
+
 /** Within this many days, a flag is drawn in the warning colour. */
 export const FLAG_SOON_DAYS = 7;
 

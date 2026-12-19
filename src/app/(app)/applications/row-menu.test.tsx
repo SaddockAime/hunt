@@ -92,3 +92,16 @@ describe("archiving and deleting from a row (E9-5)", () => {
     expect(router.push).toHaveBeenCalledWith("/applications?view=list&archived=1", { scroll: false });
   });
 });
+
+describe("when hunt isn't following replies (hunt)", () => {
+  it("says so under the title, with where to fix it", () => {
+    open({ tracking: { state: "off", text: "hunt can't see replies: no mailbox is connected.", fix: { label: "Connect a mailbox", href: "/settings?section=mailbox" } } });
+    expect(screen.getByText(/hunt can't see replies/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Connect a mailbox" })).toHaveAttribute("href", "/settings?section=mailbox");
+  });
+
+  it("says nothing when it is", () => {
+    open();
+    expect(screen.queryByText(/hunt can't see replies/)).not.toBeInTheDocument();
+  });
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Dialog } from "radix-ui";
 import { useState } from "react";
 import { useSafeTransition } from "@/hooks/use-safe-transition";
@@ -14,6 +15,7 @@ import { ApplicationStatus, ReplyKind } from "@/generated/prisma/enums";
 import { REPLY_LABELS } from "@/lib/activity";
 import { cn } from "@/lib/cn";
 import type { Journey } from "@/lib/journey";
+import type { ReplyTracking } from "@/lib/reply-tracking";
 import { logFollowUp, logReply, readPastedReply } from "@/lib/journey-actions";
 import { statusInfo } from "@/lib/status";
 
@@ -37,6 +39,7 @@ export function JourneyStrip({
   sent,
   open,
   aiReady,
+  tracking,
 }: {
   id: string;
   journey: Journey;
@@ -45,6 +48,8 @@ export function JourneyStrip({
   /** Still in progress: a follow-up makes sense. */
   open: boolean;
   aiReady: boolean;
+  /** Whether hunt follows its replies, said under the journey while it's in progress. */
+  tracking?: ReplyTracking;
 }) {
   const [replying, setReplying] = useState(false);
   const [pending, startTransition] = useSafeTransition();
@@ -88,6 +93,19 @@ export function JourneyStrip({
             </Button>
           )}
         </div>
+      )}
+      {tracking && sent && open && (
+        <p className={cn("basis-full text-meta", tracking.state === "reading" ? "text-muted" : "text-warning")}>
+          {tracking.text}
+          {tracking.fix && (
+            <>
+              {" "}
+              <Link href={tracking.fix.href} className="font-medium text-ink underline underline-offset-2">
+                {tracking.fix.label}
+              </Link>
+            </>
+          )}
+        </p>
       )}
       {replying && <ReplyDialog id={id} aiReady={aiReady} onClose={() => setReplying(false)} />}
     </section>

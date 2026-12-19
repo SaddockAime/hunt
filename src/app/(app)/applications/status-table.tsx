@@ -12,6 +12,7 @@ import { actionHref, rowAction } from "@/lib/applications-list";
 import { cn } from "@/lib/cn";
 
 import { RowMenu } from "./row-menu";
+import { SuggestionChip } from "./suggestion-chip";
 
 /** The statuses that have their own columns (E29-2); All and Closed keep the general list. */
 export type ColumnStatus = "DRAFT" | "SENT" | "SCREENING" | "INTERVIEW" | "OFFER";
@@ -130,11 +131,14 @@ export function StatusTable({ status, rows, onMove }: { status: ColumnStatus; ro
                   </td>
                 ))}
                 <td className="py-3.5 pr-4">
-                  {action && (
-                    <Link href={actionHref(row.id, action)} className={buttonClassName("secondary", "sm")}>
-                      {action.label} <span className="sr-only">for {[row.role, row.company].filter(Boolean).join(", ")}</span>
-                    </Link>
-                  )}
+                  <div className="flex flex-col items-start gap-2">
+                    <SuggestionChip row={row} />
+                    {action && (
+                      <Link href={actionHref(row.id, action)} className={buttonClassName("secondary", "sm")}>
+                        {action.label} <span className="sr-only">for {[row.role, row.company].filter(Boolean).join(", ")}</span>
+                      </Link>
+                    )}
+                  </div>
                 </td>
                 <td className="py-3.5 pr-3 text-right">
                   <RowMenu row={row} onMove={(to) => onMove(row, to)} />

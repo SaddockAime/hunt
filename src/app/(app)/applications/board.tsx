@@ -37,6 +37,7 @@ import { cn } from "@/lib/cn";
 import { setInterviewDate } from "./[id]/actions";
 import { InterviewForm } from "./[id]/interview-date";
 import { RowMenu } from "./row-menu";
+import { SuggestionChip } from "./suggestion-chip";
 
 /**
  * The board (LST-3, LST-4): a column per status in the filter, cards in
@@ -381,6 +382,7 @@ function CardFace({ row, lifted = false, onOpen }: { row: ApplicationRow; lifted
       {place && <p className="text-label text-muted">{place}</p>}
       {/* The footer: what it needs next, on its own line so it never squeezes, then the button for it and when it last changed. */}
       <div className="mt-1.5 flex flex-col gap-1.5 border-t border-line pt-2 text-xs">
+        <SuggestionChip row={row} />
         {row.flag && <span className={cn("text-pretty", row.flag.soon ? "text-warning" : "text-muted")}>{row.flag.text}</span>}
         <div className="flex min-h-7 items-center gap-2">
           {action && (

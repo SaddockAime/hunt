@@ -56,6 +56,16 @@ describe("the journey across an application's page (hunt)", () => {
     expect(screen.queryByRole("button", { name: "I followed up" })).not.toBeInTheDocument();
   });
 
+  it("says whether hunt follows its replies, with where to fix it", () => {
+    const { rerender } = render(<JourneyStrip {...props} tracking={{ state: "reading", text: "hunt reads replies from Gmail (jane@gmail.com) and suggests where to move each application. You decide.", fix: null }} />);
+    expect(screen.getByText(/hunt reads replies from Gmail/)).toBeInTheDocument();
+    rerender(<JourneyStrip {...props} tracking={{ state: "off", text: "hunt can't see replies: no mailbox is connected.", fix: { label: "Connect a mailbox", href: "/settings?section=mailbox" } }} />);
+    expect(screen.getByRole("link", { name: "Connect a mailbox" })).toHaveAttribute("href", "/settings?section=mailbox");
+    // Nothing to say once it's over.
+    rerender(<JourneyStrip {...props} open={false} tracking={{ state: "off", text: "hunt can't see replies: no mailbox is connected.", fix: null }} />);
+    expect(screen.queryByText(/can't see replies/)).not.toBeInTheDocument();
+  });
+
   it("has nothing to log on a draft", () => {
     render(<JourneyStrip {...props} sent={false} open={false} />);
     expect(screen.queryByRole("button", { name: "They replied" })).not.toBeInTheDocument();

@@ -3,7 +3,8 @@ import "server-only";
 import { DocumentKind, EmailDirection, type ApplicationStatus, type FunnelStage } from "@/generated/prisma/enums";
 import { matchSchema, matchScore } from "@/lib/application-data";
 import { applyHow, type ApplyHow } from "@/lib/apply-way";
-import { applicationFlag, daysQuiet, latestContact, SENT_WAY, type ApplicationFlag } from "@/lib/application-flag";
+import { applicationFlag, CLOSE_AFTER_DAYS, daysQuiet, latestContact, SENT_WAY, type ApplicationFlag } from "@/lib/application-flag";
+import { worthSuggesting } from "@/lib/google/matching";
 import { sortRows, updatedAgo, type Sort } from "@/lib/applications-list";
 import { formatCalendarDate, formatDateTime, formatShortDay } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
@@ -48,6 +49,11 @@ export type ApplicationRow = {
   salary: string;
   /** What it needs next (E27-2), as cards and rows show it. */
   flag: ApplicationFlag | null;
+  /**
+   * What hunt offers to do about it with one click: move it where the employer's latest mail points (read by the AI; it's only a suggestion), or close it after
+   * a long silence. Never done without the click.
+   */
+  suggestion?: { kind: "mail"; status: ApplicationStatus; emailId: string } | { kind: "quiet"; days: number } | null;
   /** "Today", "3 days ago"… */
   updated: string;
   /** For the board, which shows the latest update first among cards without a place. */
@@ -93,7 +99,7 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       documents: { select: { kind: true } },
       events: { select: { at: true }, orderBy: { at: "desc" }, take: 1 },
       record: { where: { kind: "APPROVED" }, select: { at: true }, orderBy: { at: "desc" }, take: 1 },
-      emails: { where: { dismissedAt: null }, select: { sentAt: true, direction: true, fromName: true, fromAddress: true }, orderBy: { sentAt: "desc" } },
+      emails: { where: { dismissedAt: null }, select: { id: true, sentAt: true, direction: true, fromName: true, fromAddress: true, suggestedStatus: true }, orderBy: { sentAt: "desc" } },
     },
   });
   // hunt: how each draft's posting asks for applications, from its text, so the button opens where it's done. Drafts only: few, and the only ones with that button.
@@ -122,6 +128,10 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       decideBy: application.offer?.decideBy ?? null,
     };
     const quiet = application.status === "SENT" || application.status === "SCREENING";
+    const quietFor = quiet ? daysQuiet(flagFields, now) : null;
+    const mail = application.emails.find((email) => email.direction === EmailDirection.INCOMING && email.suggestedStatus && worthSuggesting(application.status, email.suggestedStatus));
+    const suggestion: ApplicationRow["suggestion"] =
+      application.archivedAt !== null ? null : mail?.suggestedStatus ? { kind: "mail", status: mail.suggestedStatus, emailId: mail.id } : quietFor !== null && quietFor >= CLOSE_AFTER_DAYS ? { kind: "quiet", days: quietFor } : null;
     return {
       id: application.id,
       company: application.company.trim(),
@@ -136,7 +146,8 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       sentAt: application.sentAt,
       sentWay: application.sentVia ? SENT_WAY[application.sentVia] : "",
       approved: application.record[0] ? formatShortDay(application.record[0].at, timeZone, now) : null,
-      quietDays: quiet ? daysQuiet(flagFields, now) : null,
+      quietDays: quietFor,
+      suggestion,
       docs: {
         resume: application.documents.some((document) => document.kind === DocumentKind.RESUME),
         letter: application.documents.some((document) => document.kind === DocumentKind.COVER_LETTER),

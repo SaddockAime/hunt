@@ -105,6 +105,7 @@ import { checkPosting } from "@/lib/safety/rules";
 import { MarkAsSent, StatusControl } from "./status-control";
 import { SectionsMenu } from "./sections-menu";
 import { ThemeMenu } from "./theme-menu";
+import type { ReplyTracking } from "@/lib/reply-tracking";
 import { JourneyStrip } from "./journey-strip";
 import { SentSuggestion } from "./sent-suggestion";
 import { TrimmedNotice } from "./trimmed-notice";
@@ -278,6 +279,8 @@ export type ApplicationViewProps = {
   initialTab: Tab;
   /** Whether an AI provider is set up; without one, the AI buttons point to Settings. */
   aiReady: boolean;
+  /** Whether hunt follows this application's replies (reply-tracking.ts). */
+  tracking?: ReplyTracking;
   /** hunt: what "Check this employer" found for the company in the last month, if it was looked up. */
   employerCheck?: EmployerFindings | null;
   /** hunt: less typing in Ready to send: the day to apply by, the saved answers for forms, and what was already sent to this company. */
@@ -345,6 +348,7 @@ export function ApplicationView({
   checkingRequirements = null,
   initialTab,
   aiReady,
+  tracking,
   employerCheck = null,
   applyHelp,
   rewriting: rewritingAtLoad,
@@ -1235,6 +1239,7 @@ export function ApplicationView({
           sent={wasSent && !application.archived}
           open={application.status === "SENT" || application.status === "SCREENING" || application.status === "INTERVIEW" || application.status === "OFFER"}
           aiReady={aiReady}
+          tracking={tracking}
         />
       )}
       <div className="flex min-h-0 flex-1">

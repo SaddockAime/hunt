@@ -27,6 +27,7 @@ import { messageDraftSchema } from "@/lib/message-draft";
 import { emailJobKey } from "@/lib/jobs/write-email";
 import { googleConnection } from "@/lib/google/account";
 import { loadMailAccount } from "@/lib/mail/account";
+import { trackingFrom } from "@/lib/reply-tracking-data";
 import { sendingRoute } from "@/lib/mail/route";
 import { fromLine } from "@/lib/google/mime";
 import { pullInterviewEvents } from "@/lib/google/availability";
@@ -269,6 +270,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       letterDate={letterDate}
       initialTab={tabFrom(tab)}
       aiReady={aiReady}
+      tracking={trackingFrom({ readOn: settings.gmailRead, aiReady, google, mailbox })}
       employerCheck={await loadEmployerCheck(company)}
       applyHelp={
         status === "DRAFT"

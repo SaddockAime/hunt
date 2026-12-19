@@ -15,6 +15,7 @@ import type { ApplicationStatus } from "@/generated/prisma/enums";
 import type { ApplicationRow } from "@/lib/applications-data";
 import { listHref, statusesIn, statusParamLabel, type ListParams, type StatusParam, type View } from "@/lib/applications-list";
 import { cn } from "@/lib/cn";
+import type { ReplyTracking } from "@/lib/reply-tracking";
 
 import { rememberListView, reorderBoard } from "./actions";
 import { Board } from "./board";
@@ -38,6 +39,8 @@ export type ApplicationsScreenProps = {
   laneNotes?: Partial<Record<ApplicationStatus, string>>;
   /** Google's calendar is in use, for the interview popover (E29-5). */
   calendar?: boolean;
+  /** hunt isn't following replies (reply-tracking.ts) while applications wait on them: said under the title. */
+  tracking?: ReplyTracking;
 };
 
 const HINTS: Record<View, string> = {
@@ -54,7 +57,7 @@ const SEARCH_DELAY_MS = 250;
  * the search and the status tabs. Every change goes into the URL and the
  * server answers with the matching applications.
  */
-export function ApplicationsScreen({ params, rows, tabs, summary, empty, archivedCount, sentCount = 0, laneNotes, calendar = false }: ApplicationsScreenProps) {
+export function ApplicationsScreen({ params, rows, tabs, summary, empty, archivedCount, sentCount = 0, laneNotes, calendar = false, tracking }: ApplicationsScreenProps) {
   const router = useRouter();
   const [pending, startTransition] = useSafeTransition();
   const [query, setQuery] = useState(params.q);
@@ -150,6 +153,19 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
           />
         }
       />
+      {tracking && (
+        <p className="px-4 pb-3 text-meta text-warning md:px-10">
+          {tracking.text}
+          {tracking.fix && (
+            <>
+              {" "}
+              <Link href={tracking.fix.href} className="font-medium text-ink underline underline-offset-2">
+                {tracking.fix.label}
+              </Link>
+            </>
+          )}
+        </p>
+      )}
 
       {empty ? (
         <FirstApplication />

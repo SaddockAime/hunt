@@ -5,6 +5,7 @@ import { loadApplicationRows } from "@/lib/applications-data";
 import { calendarInUse } from "@/lib/google/availability";
 import { waitingByApplication } from "@/lib/google/inbox-data";
 import { prisma } from "@/lib/prisma";
+import { loadReplyTracking } from "@/lib/reply-tracking-data";
 import { loadSettings } from "@/lib/settings-data";
 import { userTimeZone } from "@/lib/time-zone";
 
@@ -36,6 +37,9 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   // hunt: "Where I applied" keeps what was sent, whatever its status now.
   const found = params.sent ? searched.filter((row) => row.sent !== null) : searched;
   const current = all.filter((row) => !row.archived);
+  // Only when something is waiting on a reply, and nothing is reading them.
+  const waitingOnReplies = current.some((row) => row.status === "SENT" || row.status === "SCREENING" || row.status === "INTERVIEW" || row.status === "OFFER");
+  const tracking = waitingOnReplies ? await loadReplyTracking().catch(() => null) : null;
   const counts = new Map<(typeof current)[number]["status"], number>();
   for (const row of current) counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
 
@@ -51,6 +55,7 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
       sentCount={sent}
       laneNotes={laneNotes(current)}
       calendar={calendar !== null}
+      tracking={tracking && tracking.state !== "reading" ? tracking : undefined}
     />
   );
 }
