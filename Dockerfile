@@ -46,13 +46,15 @@ COPY . .
 RUN yarn generate && yarn build
 # Prisma's CLI for `migrate deploy`, at the version in yarn.lock, with the
 # same resolutions as package.json; not the rest of the dev dependencies.
+# `effect` is one Prisma pins exactly (3.20.0); a scan found a high-severity
+# flaw fixed in 3.22.1, so it's taken from there. Take the pin out when Prisma moves past it.
 RUN mkdir /tools && node -e ' \
   const version = (name) => require(`/app/node_modules/${name}/package.json`).version; \
   const resolutions = require("/app/package.json").resolutions ?? {}; \
   require("node:fs").writeFileSync("/tools/package.json", JSON.stringify({ \
     private: true, \
     dependencies: { prisma: version("prisma"), dotenv: version("dotenv"), "better-sqlite3": version("better-sqlite3") }, \
-    overrides: Object.fromEntries(Object.entries(resolutions).map(([from, to]) => [from.split("@npm:")[0], to])), \
+    overrides: { ...Object.fromEntries(Object.entries(resolutions).map(([from, to]) => [from.split("@npm:")[0], to])), effect: "3.22.1" }, \
   }));' \
   && cd /tools && npm install --omit=dev --no-audit --no-fund \
   && cp -r /app/prisma7.config.ts /app/prisma /tools/
@@ -75,6 +77,11 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     DOSSIER_DATA_DIR=/data \
     HUNT_INSTALL=image
+# Nothing here runs npm, and the copy that ships with Node carries its own
+# copies of tar, glob and minimatch, which scans flag as vulnerable until the
+# next Node image. Taking npm out removes them, and a tool an attacker could
+# use to fetch more code.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # Chromium for PDFs with its system libraries and fonts, matching the app's
 # playwright-core, as in the dev image. Its CLI is only mounted for this.
 RUN --mount=type=bind,from=deps,source=/app/node_modules/playwright-core,target=/tmp/playwright-core \
