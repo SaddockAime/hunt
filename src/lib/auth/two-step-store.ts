@@ -1,6 +1,6 @@
 import "server-only";
 
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
@@ -50,6 +50,8 @@ function read(dir: string): Stored | "unreadable" | null {
 
 /** Written beside the file and moved into place, so a crash half-way never leaves half a file. */
 function write(dir: string, stored: Stored): void {
+  // A data folder nothing has written to yet (a new copy, a test) may not exist.
+  mkdirSync(dir, { recursive: true });
   const temporary = `${fileIn(dir)}.${process.pid}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(stored)}\n`, { mode: 0o600 });
   renameSync(temporary, fileIn(dir));

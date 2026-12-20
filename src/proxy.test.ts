@@ -27,7 +27,7 @@ function request(path: string, init: { cookie?: string; headers?: Record<string,
 
 describe("proxy matcher", () => {
   it("runs on pages, the sign-in page and API routes", () => {
-    for (const url of ["/", "/login", "/profile", "/applications/abc", "/new", "/dev/ui", "/api/pdf/1", "/loginx", "/sw.jsx", "/offline.html/x"]) {
+    for (const url of ["/", "/home", "/login", "/profile", "/applications/abc", "/new", "/dev/ui", "/api/pdf/1", "/loginx", "/sw.jsx", "/offline.html/x"]) {
       expect(matches(url), url).toBe(true);
     }
   });
@@ -89,7 +89,21 @@ describe("proxy", () => {
     expect(getRedirectUrl(await proxy(request("/applications/abc?tab=letter")))).toBe(
       "http://localhost:3000/login?next=%2Fapplications%2Fabc%3Ftab%3Dletter",
     );
-    expect(getRedirectUrl(await proxy(request("/")))).toBe("http://localhost:3000/login");
+    // hunt: opening the address itself shows the front door there, which leads to /login; no redirect, the address stays "/".
+    const door = await proxy(request("/"));
+    expect(door.headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/home");
+    expect(door.headers.get("location")).toBeNull();
+  });
+
+  it("lets the front door's page through, which is where / is rewritten to (hunt)", async () => {
+    expect((await proxy(request("/home"))).headers.get("x-middleware-next")).toBe("1");
+    const token = await encodeSession({ persistent: false }, { key, fingerprint });
+    expect((await proxy(request("/home", { cookie: token }))).headers.get("x-middleware-next")).toBe("1");
+    // Signed in, "/" is the dashboard, not the front door.
+    expect((await proxy(request("/", { cookie: token }))).headers.get("x-middleware-next")).toBe("1");
+    // Only that page: a look-alike is behind the sign-in.
+    expect(getRedirectUrl(await proxy(request("/home/x")))).toContain("/login");
+    expect(getRedirectUrl(await proxy(request("/homes")))).toContain("/login");
   });
 
   it("lets signed-out visitors reach Forgot your password (hunt)", async () => {

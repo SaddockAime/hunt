@@ -68,7 +68,7 @@ describe("session checks (E11-5)", () => {
     expect(inline).toEqual([]);
   });
 
-  it("checks the session on every page but the sign-in, first-run and Forgot your password pages", () => {
+  it("checks the session on every page but the sign-in, first-run, front door and Forgot your password pages", () => {
     // The (app) layout checks for everything inside it; print pages take the renderer's token too.
     expect(read("src/app/(app)/layout.tsx")).toContain("await verifySession()");
     const unchecked = globSync("src/app/**/page.tsx").filter(
@@ -78,6 +78,8 @@ describe("session checks (E11-5)", () => {
         // hunt: the setup and reset codes (owner-code.ts) are the proof there; first-run sends to /login once a password is set.
         file !== "src/app/first-run/page.tsx" &&
         file !== "src/app/reset-password/page.tsx" &&
+        // hunt: the front door says what hunt is and reads nothing of the owner's; signed in, it sends them to the dashboard.
+        file !== "src/app/home/page.tsx" &&
         !/await (verifySession|verifyPrintAccess)\(/.test(read(file)),
     );
     expect(unchecked).toEqual([]);

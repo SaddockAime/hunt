@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { BrandMark } from "@/components/brand-mark";
+import { AuthFrame } from "@/components/auth-frame";
 import { OwnerCodeForm } from "@/components/owner-code-form";
 import { CODE_FILE, makeCode } from "@/lib/auth/owner-code";
 import { MIN_PASSWORD_LENGTH, passwordIsSet } from "@/lib/auth/password-store";
 import { installCommands, installKind } from "@/lib/install-kind";
+import { WHERE_TAGLINE, whereHuntRuns } from "@/lib/where-hunt-runs";
 
 export const metadata: Metadata = { title: "Choose your password" };
 
@@ -21,15 +23,9 @@ export default async function FirstRunPage({ searchParams }: PageProps<"/first-r
   makeCode("setup");
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-surface px-8 py-12">
+    <AuthFrame>
       <div className="flex w-full max-w-[420px] flex-col gap-8">
-        <div className="flex flex-col items-start gap-2">
-          <BrandMark className="size-10" />
-          <div className="flex flex-col">
-            <div className="font-serif text-[30px] font-medium tracking-[-0.01em]">hunt</div>
-            <div className="text-sm text-muted">Your job search, on your own computer</div>
-          </div>
-        </div>
+        <p className="font-serif text-[22px] leading-[1.3] tracking-[-0.01em] text-balance">{WHERE_TAGLINE[whereHuntRuns((await headers()).get("host"))]}</p>
         <OwnerCodeForm
           purpose="setup"
           fileName={CODE_FILE.setup}
@@ -38,6 +34,6 @@ export default async function FirstRunPage({ searchParams }: PageProps<"/first-r
           initialCode={typeof code === "string" ? code.slice(0, 16) : ""}
         />
       </div>
-    </main>
+    </AuthFrame>
   );
 }

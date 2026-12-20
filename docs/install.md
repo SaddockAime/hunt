@@ -9,6 +9,7 @@ Pick the way that suits you:
 | Your own computer | `./hunt.sh` (see [README](../README.md#run-it-with-one-command)) or the [desktop app](../README.md#desktop-app-linux-and-windows) | Docker, or nothing for the desktop app |
 | Any computer or server with Docker | [One container](#one-container-any-docker-host) | Docker, 1 GB of memory |
 | A server with a domain name | [One container with HTTPS](#a-server-with-a-domain-https-with-caddy) | Docker, a domain, ports 80 and 443 |
+| Any host that runs a container | [deploy.md](deploy.md) | A container kept running, one volume at `/data`, HTTPS in front |
 
 ## What hunt needs to run
 

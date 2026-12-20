@@ -134,6 +134,10 @@ export function OwnerCodeForm({
           <>
             <p className="text-muted">On the computer hunt runs on, run this to see the code:</p>
             <Commands label={purpose === "setup" ? "Show the setup code" : "Show the reset code"} lines={[command]} />
+            <p className="text-meta text-muted">
+              Not using Docker Compose? The code is also in the file {fileCode} in hunt&apos;s data folder (<code className="font-mono text-label">/data</code> in the container)
+              {purpose === "setup" && ", and in the server's log, on the line that starts with “First run”"}.
+            </p>
           </>
         ) : (
           <p className="text-muted">

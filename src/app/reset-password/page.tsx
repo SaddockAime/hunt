@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { BrandMark } from "@/components/brand-mark";
+import { AuthFrame } from "@/components/auth-frame";
 import { OwnerCodeForm } from "@/components/owner-code-form";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-store";
 import { CODE_FILE, RESET_CODE_MINUTES } from "@/lib/auth/owner-code";
@@ -11,6 +12,7 @@ import { twoStepIsOn } from "@/lib/auth/two-step-store";
 import { isDesktopApp } from "@/lib/desktop";
 import { env } from "@/lib/env";
 import { installCommands, installKind } from "@/lib/install-kind";
+import { WHERE_TAGLINE, whereHuntRuns } from "@/lib/where-hunt-runs";
 
 export const metadata: Metadata = { title: "Forgot your password?" };
 
@@ -24,15 +26,9 @@ export default async function ResetPasswordPage() {
   const command = installCommands(installKind())?.showCode?.reset ?? null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-surface px-8 py-12">
+    <AuthFrame>
       <div className="flex w-full max-w-[420px] flex-col gap-8">
-        <div className="flex flex-col items-start gap-2">
-          <BrandMark className="size-10" />
-          <div className="flex flex-col">
-            <div className="font-serif text-[30px] font-medium tracking-[-0.01em]">hunt</div>
-            <div className="text-sm text-muted">Your job search, on your own computer</div>
-          </div>
-        </div>
+        <p className="font-serif text-[22px] leading-[1.3] tracking-[-0.01em] text-balance">{WHERE_TAGLINE[whereHuntRuns((await headers()).get("host"))]}</p>
         {env.DOSSIER_PASSWORD ? (
           <div className="flex flex-col gap-3 text-sm leading-[1.6] text-pretty">
             <h1 className="font-serif text-[28px] leading-[1.15] tracking-[-0.01em]">Forgot your password?</h1>
@@ -48,6 +44,6 @@ export default async function ResetPasswordPage() {
           Back to sign in
         </Link>
       </div>
-    </main>
+    </AuthFrame>
   );
 }

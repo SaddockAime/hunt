@@ -270,7 +270,7 @@ docker compose -f compose.lite.yml up -d
 docker compose -f compose.lite.yml exec app cat /data/setup-code.txt   # the setup code the first page asks for
 ```
 
-With a domain, add `compose.caddy.yml` for HTTPS from Let's Encrypt. [docs/install.md](docs/install.md) has both, what hunt needs to run, and why serverless platforms can't run it. `./hunt.sh` works on a server too: start it with `HUNT_NO_BROWSER=1 ./hunt.sh`. Either way, turn on two-step sign-in in Settings → Sign-in once hunt can be reached from the internet. See [SECURITY.md](SECURITY.md).
+With a domain, add `compose.caddy.yml` for HTTPS from Let's Encrypt. [docs/install.md](docs/install.md) has both, what hunt needs to run, and why serverless platforms can't run it. To run it on a container host or platform, [docs/deploy.md](docs/deploy.md) lists what the host must give and what to set. `./hunt.sh` works on a server too: start it with `HUNT_NO_BROWSER=1 ./hunt.sh`. Either way, turn on two-step sign-in in Settings → Sign-in once hunt can be reached from the internet. See [SECURITY.md](SECURITY.md).
 
 ## Known limitations
 

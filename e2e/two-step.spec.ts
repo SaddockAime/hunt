@@ -47,7 +47,7 @@ test("turns on with an authenticator code, then signs in with a code or a recove
   // Turning it on signed out every other browser: the session the tests share no longer gets in.
   const other = await browser.newContext({ baseURL: `http://localhost:${APP_PORT}`, storageState: STORAGE_STATE });
   const elsewhere = await other.newPage();
-  await elsewhere.goto("/");
+  await elsewhere.goto("/applications");
   await expect(elsewhere).toHaveURL(/\/login/);
   await other.close();
   // This one stays signed in.

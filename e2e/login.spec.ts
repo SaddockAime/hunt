@@ -26,6 +26,32 @@ test("sends a signed-out visitor to sign in, then on to where they were going", 
   await expect(page.getByRole("heading", { level: 1, name: "Applications" })).toBeVisible();
 });
 
+test("shows a signed-out visitor the front door first, which leads to sign-in", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Your job search, kept with you." })).toBeVisible();
+  await expect(page.getByText("It stays on this computer")).toBeVisible();
+  await page.getByRole("link", { name: "Sign in" }).first().click();
+  await expect(page).toHaveURL("/login");
+  await expect(page.getByText("Your job search, kept on your own computer")).toBeVisible();
+  // The sign-in page leads back to the front door, and switches light and dark like it.
+  await page.getByRole("button", { name: /^(Dark|Light) mode$/ }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", /^(dark|light)$/);
+  await page.getByRole("link", { name: "About hunt" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Your job search, kept with you." })).toBeVisible();
+  await page.getByRole("link", { name: "Sign in" }).first().click();
+  await expect(page).toHaveURL("/login");
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  // The same address, now the dashboard.
+  await expect(page.getByRole("heading", { level: 1, name: "Your job search, kept with you." })).toBeHidden();
+  await expect(page).toHaveURL("/");
+  // Signed in, the front door has nothing to say.
+  await page.goto("/home");
+  await expect(page).toHaveURL("/");
+});
+
 test("slows down guessing after five wrong passwords", async ({ page }) => {
   await page.goto("/login");
   const password = page.getByLabel("Password", { exact: true });
