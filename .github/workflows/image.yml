@@ -8,6 +8,12 @@ name: Image
 #
 # Each architecture builds on its own kind of runner (no emulation), then one
 # tag points to both. To publish a tag again: Actions → Image → Run workflow.
+#
+# Nothing gets a tag unless the scan passes: each build is scanned for known
+# vulnerabilities (high or critical ones that have a fix) before it's kept.
+# The published image then gets a software bill of materials and a signed
+# statement of where it was built (GitHub's attestations), which anyone can
+# check with `gh attestation verify` (docs/deploy.md).
 
 on:
   push:
@@ -104,6 +110,19 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
 
+      # Known vulnerabilities with a fix, in the system packages and in the
+      # app's dependencies. A failure stops here: the digest isn't handed on,
+      # so the merge job below never tags it. The remedy is usually a newer
+      # base image (the digest in the Dockerfile) or a newer dependency.
+      - name: Scan it for known vulnerabilities
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+          output-format: table
+
       - name: Keep the digest for the merge
         run: |
           mkdir -p /tmp/digests
@@ -121,7 +140,14 @@ jobs:
     name: Publish
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      # For the signed statements below: GitHub vouches that this workflow
+      # built the image, with a short-lived certificate, not a stored key.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
@@ -158,3 +184,51 @@ jobs:
 
       - name: Check it
         run: docker buildx imagetools inspect "$IMAGE:$(jq -r '.labels["org.opencontainers.image.version"]' <<< "$DOCKER_METADATA_OUTPUT_JSON")"
+
+      # What people pull is the joined image, so that is what gets vouched for.
+      - id: joined
+        name: Its digest
+        run: |
+          version=$(jq -r '.labels["org.opencontainers.image.version"]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          digest=$(docker buildx imagetools inspect "$IMAGE:$version" --format '{{json .Manifest}}' | jq -r .digest)
+          case "$digest" in sha256:*) ;; *) echo "::error::No digest for $IMAGE:$version"; exit 1 ;; esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: A software bill of materials
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.joined.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+
+      - name: Sign where it was built
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.joined.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign what it contains
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.joined.outputs.digest }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Say how to check it
+        run: |
+          {
+            echo "### Published $IMAGE"
+            echo
+            echo "Digest: \`${{ steps.joined.outputs.digest }}\`"
+            echo
+            echo "Check where it came from:"
+            echo
+            echo '```'
+            echo "gh attestation verify oci://$IMAGE@${{ steps.joined.outputs.digest }} --owner ${GITHUB_REPOSITORY_OWNER}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

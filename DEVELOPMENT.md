@@ -543,7 +543,17 @@ The `Dockerfile`'s last stage is the production image (the `dev` stage is what C
 HUNT_NO_BROWSER=1 ./hunt.sh   # builds hunt:local and runs it as the Compose project "hunt"
 ```
 
-hunt publishes no image: `./hunt.sh` builds it from this folder as `hunt:local`.
+`./hunt.sh` builds it from this folder as `hunt:local`. The published image (`ghcr.io/saddockaime/hunt`, from `.github/workflows/image.yml`) is built the same way.
+
+**Keeping the image safe.** The base image is pinned by digest in the `Dockerfile`, so a rebuild is the same base every time. That also means its security fixes only arrive when you change the digest: nothing updates it. Each build in `image.yml` is scanned with Grype for high or critical vulnerabilities that have a fix, and a failure stops that version from getting a tag. When that happens, or about once a month, take the new digest and try the image:
+
+```bash
+curl -sI -H "Authorization: Bearer $(curl -s 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/node:pull' | jq -r .token)" \
+  -H 'Accept: application/vnd.oci.image.index.v1+json' \
+  https://registry-1.docker.io/v2/library/node/manifests/24-trixie-slim | grep -i docker-content-digest
+```
+
+Put that into the first `FROM` line of the `Dockerfile`, then run `scripts/e2e.sh`. After a tag is published, the same workflow signs the image and attaches its bill of materials. `.github/workflows/image-scan.yml` scans `:latest` every Monday and goes red when a new vulnerability with a fix turns up. Action versions in these workflows are pinned by commit, and updated by hand, like the packages.
 
 ## Reset
 

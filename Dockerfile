@@ -2,7 +2,11 @@
 
 # Debian rather than Alpine: PDFs are printed by Playwright's own Chromium,
 # which isn't built for musl (decided in E5-5, #46).
-FROM node:24-trixie-slim AS base
+#
+# Pinned by digest, so a rebuild can't pick up a different base than the one
+# that was tested. To take newer security fixes, change the digest (see
+# "The production image" in DEVELOPMENT.md).
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS base
 WORKDIR /app
 # Swap the image's bundled Yarn 1 for the version pinned in package.json (packageManager).
 RUN corepack enable
