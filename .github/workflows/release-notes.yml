@@ -1,0 +1,55 @@
+name: Release notes
+
+# A release's notes are written in this repository, in docs/releases/<tag>.md
+# (v1.17.0.md), so they're reviewed and kept like the rest of the docs. Pushing
+# a changed notes file to main puts it on that tag's GitHub release. A tag's
+# release gets its notes from the same file when desktop.yml creates it.
+# Nothing else about a release changes: not the tag, the image or the downloads.
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/releases/v*.md"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-notes
+  cancel-in-progress: false
+
+jobs:
+  notes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Put each changed notes file on its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -eu
+          changed=$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- 'docs/releases/v*.md')
+          [ -n "$changed" ] || { echo "No notes changed."; exit 0; }
+          status=0
+          for file in $changed; do
+            case "$file" in
+              docs/releases/v[0-9]*.[0-9]*.[0-9]*.md) ;;
+              *) echo "Skipping $file: not named like a version tag."; continue ;;
+            esac
+            tag=$(basename "$file" .md)
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release edit "$tag" --notes-file "$file" && echo "Updated the notes of $tag."
+            else
+              # The tag's release doesn't exist yet: desktop.yml uses this file when it makes it.
+              echo "No release for $tag yet; nothing to update."
+            fi
+          done
+          exit $status

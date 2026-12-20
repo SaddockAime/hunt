@@ -141,7 +141,13 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber
           else
-            # An annotated tag's message is the notes; a plain tag gets GitHub's list of changes.
-            gh release create "$TAG" "${files[@]}" --verify-tag --notes-from-tag --title "hunt ${TAG#v}" --latest \
-              || gh release create "$TAG" "${files[@]}" --verify-tag --generate-notes --title "hunt ${TAG#v}" --latest
+            # The notes are docs/releases/<tag>.md when it's there (release-notes.yml keeps them
+            # in step); else an annotated tag's message; a plain tag gets GitHub's list of changes.
+            notes="$GITHUB_WORKSPACE/docs/releases/$TAG.md"
+            if [ -f "$notes" ]; then
+              gh release create "$TAG" "${files[@]}" --verify-tag --notes-file "$notes" --title "hunt ${TAG#v}" --latest
+            else
+              gh release create "$TAG" "${files[@]}" --verify-tag --notes-from-tag --title "hunt ${TAG#v}" --latest \
+                || gh release create "$TAG" "${files[@]}" --verify-tag --generate-notes --title "hunt ${TAG#v}" --latest
+            fi
           fi

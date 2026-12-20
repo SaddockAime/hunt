@@ -449,10 +449,13 @@ A view showing a server has no preload and is treated as any web page: other sit
 `.github/workflows/desktop.yml` builds the Linux (AppImage, .deb) and Windows (installer) downloads when a version tag is pushed, and publishes them as that tag's GitHub release, which is also what hunt's update check reads. To release:
 
 ```bash
-# set the same version in package.json and desktop/package.json, commit, then:
+# set the same version in package.json and desktop/package.json, write the notes
+# in docs/releases/v1.16.0.md, commit both, then:
 git tag -a v1.16.0 -m "What's new in 1.16.0"
 git push origin v1.16.0
 ```
+
+The release's notes are `docs/releases/<tag>.md`: the workflow makes the release from that file (a tag without one uses the tag's message). Fixing the notes later is a commit to that file on `main`: `.github/workflows/release-notes.yml` puts it on the existing release, and changes nothing else about it.
 
 To build the Linux app on your own computer (Node 24 and Yarn 4 on the host):
 
