@@ -10,6 +10,7 @@ import { loadSettings } from "@/lib/settings-data";
 import { userTimeZone } from "@/lib/time-zone";
 
 import { ApplicationsScreen } from "./applications-screen";
+import { TRACKED } from "@/lib/tracked-only";
 
 export const metadata: Metadata = { title: "Applications" };
 
@@ -29,7 +30,7 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
 
   const [all, archived, sent] = await Promise.all([
     loadApplicationRows({ archived: params.archived, sort: params.sort }, { timeZone, quietDays: settings.quietDays, replies }),
-    prisma.application.count({ where: { archivedAt: { not: null }, awaitingReview: false } }),
+    prisma.application.count({ where: { ...TRACKED, archivedAt: { not: null }, awaitingReview: false } }),
     prisma.application.count({ where: { sentAt: { not: null } } }),
   ]);
   const q = params.q.toLocaleLowerCase();

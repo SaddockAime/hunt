@@ -1,4 +1,4 @@
-import { Bot, BriefcaseBusiness, CircleHelp, FileText, Gauge, House, Inbox, Rocket, Search, Send, Settings, UserRound, type LucideIcon } from "lucide-react";
+import { Bot, BriefcaseBusiness, CircleHelp, FileText, Files, Gauge, House, Inbox, Rocket, Search, Send, Settings, UserRound, type LucideIcon } from "lucide-react";
 
 // The app's sections, shared by the sidebar and the page bar so they always agree.
 
@@ -42,6 +42,11 @@ export const NAV: { label?: string; items: NavItem[]; profiles?: true }[] = [
       { href: "/startups", label: "Startups", icon: Rocket },
       { href: "/agent", label: "Agent", icon: Bot },
     ],
+  },
+  {
+    // hunt: a resume and cover letter for a kind of role, without a job posting or an application.
+    label: "Write",
+    items: [{ href: "/documents", label: "Documents", icon: Files }],
   },
   {
     label: "Your profiles",

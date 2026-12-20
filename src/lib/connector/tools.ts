@@ -56,6 +56,7 @@ import {
   writtenMatchSchema,
   writtenResumeSchema,
 } from "./write";
+import { TRACKED } from "@/lib/tracked-only";
 
 // The Claude connector's tools (#221, src/app/api/mcp), adapted from Anirudh
 // Sharma's fork of Dossier: search for jobs, read the profile and the
@@ -411,7 +412,7 @@ export function createDossierServer(origin: string): McpServer {
     },
     async ({ status, include_archived, limit }) => {
       const rows = await prisma.application.findMany({
-        where: { awaitingReview: false, ...(status ? { status } : {}), ...(include_archived ? {} : { archivedAt: null }) },
+        where: { ...TRACKED, awaitingReview: false, ...(status ? { status } : {}), ...(include_archived ? {} : { archivedAt: null }) },
         orderBy: { updatedAt: "desc" },
         take: limit ?? 30,
         select: { id: true, title: true, company: true, role: true, location: true, status: true, updatedAt: true, postingUrl: true },

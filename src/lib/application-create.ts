@@ -366,6 +366,8 @@ export type ManualApplicationInput = {
   startupId?: string | null;
   /** The employer's page a job source gave, when the caller has it (the agent's candidate); else it's looked up by the posting's link. */
   applyUrl?: string;
+  /** A set of documents for the Documents screen, not an application. */
+  documentsOnly?: boolean;
 };
 
 /** What the opening chat message says about a letter and resume made without AI. */
@@ -415,6 +417,7 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
         title: [input.role, input.company].filter(Boolean).join(" · ") || "Untitled application",
         company: input.company,
         role: input.role,
+        documentsOnly: input.documentsOnly ?? false,
         deadline: deadlineOf("", input.posting),
         postingUrl: input.postingUrl,
         applyUrl: await applyUrlFor(tx, input.postingUrl, input.applyUrl),

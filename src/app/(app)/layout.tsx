@@ -39,6 +39,7 @@ import { appVersion } from "@/lib/version";
 import { AnnouncementNotice } from "./announcement-notice";
 import { Sidebar } from "./sidebar";
 import { UsagePingDialog } from "./usage-ping-dialog";
+import { TRACKED } from "@/lib/tracked-only";
 
 /**
  * The signed-in shell: sidebar on the left, the screen on the right. Routes
@@ -60,7 +61,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   const [name, settings, jar] = await Promise.all([loadProfileName(), loadSettings(), cookies()]);
   // A fresh install starts with the setup guide, once (E21).
-  if (settings.setupGuide === null && opensSetupGuide({ guide: null, name, applications: await prisma.application.count() })) redirect("/welcome");
+  if (settings.setupGuide === null && opensSetupGuide({ guide: null, name, applications: await prisma.application.count({ where: TRACKED }) })) redirect("/welcome");
   // The backend's notices, if it's time to ask (it costs a page nothing until then).
   after(() => checkAnnouncementsIfDue(settings));
   // The portal catalog, when a read is due (E23-2): at most once a day.
@@ -75,7 +76,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     countApplyQueue().catch(() => 0),
     loadInstalledPortals(),
     // The statuses under Applications (E27-4): archived ones and agent drafts awaiting review don't count.
-    prisma.application.groupBy({ by: ["status"], where: { archivedAt: null, awaitingReview: false }, _count: { _all: true } }),
+    prisma.application.groupBy({ by: ["status"], where: { ...TRACKED, archivedAt: null, awaitingReview: false }, _count: { _all: true } }),
     // Each profile with its strength (E27-5).
     loadSidebarProfiles(),
   ]);

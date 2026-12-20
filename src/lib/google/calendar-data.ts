@@ -8,6 +8,7 @@ import { googleConnection } from "./account";
 import { pullInterviewEvents, workingHours } from "./availability";
 import { listEvents, type CalendarEvent } from "./calendar";
 import { GoogleError } from "./errors";
+import { TRACKED } from "@/lib/tracked-only";
 
 // What the dashboard's calendar shows (E15-6): the events in the calendar
 // chosen in Settings → Google, with the interviews Dossier added linked to
@@ -91,7 +92,7 @@ export async function loadCalendar(days: readonly Day[]): Promise<CalendarData> 
   }
   // hunt: the day each draft has to go out by, all day, so a closing date is seen coming. Sent ones have none to meet.
   const drafts = await prisma.application.findMany({
-    where: { archivedAt: null, status: "DRAFT", deadline: { gte: new Date(`${days[0]}T00:00:00Z`), lte: new Date(`${days[days.length - 1]}T00:00:00Z`) } },
+    where: { ...TRACKED, archivedAt: null, status: "DRAFT", deadline: { gte: new Date(`${days[0]}T00:00:00Z`), lte: new Date(`${days[days.length - 1]}T00:00:00Z`) } },
     select: { id: true, company: true, role: true, title: true, deadline: true },
     orderBy: [{ deadline: "asc" }, { createdAt: "asc" }],
   });

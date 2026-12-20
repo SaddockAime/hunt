@@ -11,6 +11,7 @@ import { logServerError, logServerWarning } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
 
 import type { IncomingMail } from "./incoming";
+import { TRACKED } from "@/lib/tracked-only";
 
 // hunt: what the inbox check does with new mail, whichever mailbox it came
 // from (Gmail, IMAP or Microsoft): match it to applications, keep what's
@@ -23,7 +24,7 @@ const MAX_BODY = 20_000;
 async function matchables(): Promise<MatchableApplication[]> {
   // Agent drafts waiting for review were never sent: no reply can be about them (#195).
   const applications = await prisma.application.findMany({
-    where: { archivedAt: null, awaitingReview: false },
+    where: { ...TRACKED, archivedAt: null, awaitingReview: false },
     select: {
       id: true,
       company: true,

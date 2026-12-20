@@ -5,6 +5,7 @@ import { linkKey } from "@/lib/job-search/search";
 import { logServerError } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
+import { TRACKED } from "@/lib/tracked-only";
 
 // The Archive (E22-7, #393): a posting nobody touched (saved, applied for or
 // dismissed) moves there some days after a search last found it, Settings →
@@ -47,7 +48,7 @@ export async function archiveUntouched({ now = new Date(), days, db = prisma }: 
       },
       select: { id: true, url: true },
     }),
-    db.application.findMany({ where: { postingUrl: { not: "" } }, select: { postingUrl: true } }),
+    db.application.findMany({ where: { ...TRACKED, postingUrl: { not: "" } }, select: { postingUrl: true } }),
   ]);
   const applied = new Set(applications.map((application) => linkKey(application.postingUrl)).filter(Boolean));
   const ids = candidates.filter((posting) => !applied.has(linkKey(posting.url))).map((posting) => posting.id);

@@ -74,12 +74,12 @@ export function WritingPage({ strip, name, waiting }: { strip: ReactNode; name: 
 }
 
 /** "You can leave this page…" · Stop, floating over the canvas. */
-export function WritingNote({ notifies, stopping, onStop }: { notifies: boolean; stopping: boolean; onStop: () => void }) {
+export function WritingNote({ notifies, stopping, onStop, where = "It shows as a Draft on the board" }: { notifies: boolean; stopping: boolean; onStop: () => void; /** Where it can be found meanwhile. */ where?: string }) {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-6 z-20 flex justify-center px-4">
       <p className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border border-line-card bg-card px-4 py-2.5 text-[13.5px] text-muted shadow-menu">
         <span>
-          You can leave this page. It shows as a Draft on the board{notifies ? ", and I'll let you know when it's done." : ", and keeps writing."}
+          You can leave this page. {where}{notifies ? ", and I'll let you know when it's done." : ", and keeps writing."}
         </span>
         <button type="button" aria-disabled={stopping || undefined} onClick={() => !stopping && onStop()} className="font-medium text-ink underline underline-offset-[3px]">
           {stopping ? "Stopping…" : "Stop"}

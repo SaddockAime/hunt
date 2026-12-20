@@ -202,6 +202,20 @@ describe("tailorResume", () => {
     expect(data.find((unit) => unit.id === "project:p1")).not.toHaveProperty("serves");
   });
 
+  it("for a kind of role, not a posting, says so and calls it the role (the Documents screen)", async () => {
+    const provider = model(answer);
+    await tailorResume(provider, { profile, extracted, match: null, facts: [], posting: "", forRole: true }, options);
+    expect(sent(provider).system).toContain("This is not for one posting");
+    expect(sent(provider).system).toContain("Don't invent an employer");
+    expect(prompt(provider)).toContain("The role:");
+    expect(prompt(provider)).not.toContain("The job:");
+    // A posting's own tailoring has neither.
+    const forPosting = model(answer);
+    await tailorResume(forPosting, { profile, extracted, match: null, facts: [], posting }, options);
+    expect(sent(forPosting).system).not.toContain("This is not for one posting");
+    expect(prompt(forPosting)).toContain("The job:");
+  });
+
   it("leaves facts out of the prompt when there are none", async () => {
     const provider = model(answer);
     await tailorResume(provider, { profile: { ...profile, facts: [{ id: "f1", text: "  " }] }, extracted, match: null, facts: [], posting }, options);
@@ -212,7 +226,7 @@ describe("tailorResume", () => {
 
   it("returns units, keeping only real roles and the profile's own skills (APP-4)", async () => {
     const { data, promptVersion } = await tailorResume(model(answer), { profile, extracted, match: null, facts: [], posting }, options);
-    expect(promptVersion).toBe("tailor-resume@11");
+    expect(promptVersion).toBe("tailor-resume@12");
     expect(data.map((unit) => unit.id)).toEqual([
       "summary",
       "experience:e1",
@@ -345,10 +359,21 @@ describe("writeCoverLetter", () => {
     signOff: "Cheers,",
   };
 
+  it("for a kind of role, addresses the hiring team and doesn't say why this company (the Documents screen)", async () => {
+    const provider = model(answer);
+    await writeCoverLetter(provider, { profile, extracted, match: null, tone: "WARM", facts: [], posting: "", forRole: true }, options);
+    expect(sent(provider).system).toContain("so it can be sent to many employers");
+    expect(sent(provider).system).toContain("This is not for one posting");
+    expect(prompt(provider)).toContain("The role:");
+    const forPosting = model(answer);
+    await writeCoverLetter(forPosting, { profile, extracted, match: null, tone: "WARM", facts: [], posting }, options);
+    expect(sent(forPosting).system).not.toContain("many employers");
+  });
+
   it("returns the recipient, greeting, paragraphs and the tone's sign-off for an English letter (APP-10, E8-11)", async () => {
     const provider = model(answer);
     const { data, promptVersion } = await writeCoverLetter(provider, { profile, extracted, match, tone: "FORMAL", facts: [], posting }, options);
-    expect(promptVersion).toBe("write-cover-letter@8");
+    expect(promptVersion).toBe("write-cover-letter@9");
     expect(data).toEqual([
       { id: "recipient", label: "Recipient", text: "Ledgerly · Hiring team\nAmsterdam" },
       { id: "greeting", label: "Greeting", text: "Dear Ledgerly team," },

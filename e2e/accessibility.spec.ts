@@ -57,6 +57,8 @@ const SCREENS = [
   "/agent",
   // hunt: the drafts waiting to go out.
   "/apply",
+  // hunt: a resume and cover letter for a kind of role.
+  "/documents",
   // hunt: "Where I applied".
   "/applications?view=list&sent=1",
   "/inbox",

@@ -8,6 +8,7 @@ import { worthSuggesting } from "@/lib/google/matching";
 import { sortRows, updatedAgo, type Sort } from "@/lib/applications-list";
 import { formatCalendarDate, formatDateTime, formatShortDay } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
+import { TRACKED } from "@/lib/tracked-only";
 
 /** An application as the board and the list show it (E9-2, E9-3, E29). */
 export type ApplicationRow = {
@@ -75,7 +76,7 @@ export type RowOptions = {
 /** Every application, archived ones only when asked for, sorted for the list; agent drafts once approved (#195). */
 export async function loadApplicationRows({ archived, sort }: { archived: boolean; sort: Sort }, { timeZone, quietDays = 7, replies, now = new Date() }: RowOptions = {}) {
   const applications = await prisma.application.findMany({
-    where: { awaitingReview: false, ...(archived ? {} : { archivedAt: null }) },
+    where: { ...TRACKED, awaitingReview: false, ...(archived ? {} : { archivedAt: null }) },
     select: {
       id: true,
       title: true,

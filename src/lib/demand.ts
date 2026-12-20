@@ -7,6 +7,7 @@ import { inBatches } from "@/lib/query-batches";
 import { firstProfileId, loadProfileSettings } from "@/lib/profiles";
 
 import { countDemand, skillKey, type Ask, type Demand, type DemandSource } from "./demand-count";
+import { TRACKED } from "@/lib/tracked-only";
 
 /** How far back "What employers ask for" looks (E33-3). */
 const DEMAND_DAYS = 90;
@@ -33,7 +34,7 @@ export async function loadDemand(profileId: string, now = new Date()): Promise<D
     }),
     prisma.application.findMany({
       // An application with no profile belongs to the first one (E24-6); an agent draft isn't applied for yet.
-      where: { awaitingReview: false, createdAt: { gte: since }, OR: [{ profileId }, ...(first ? [{ profileId: null }] : [])] },
+      where: { ...TRACKED, awaitingReview: false, createdAt: { gte: since }, OR: [{ profileId }, ...(first ? [{ profileId: null }] : [])] },
       select: { id: true, company: true, match: true, extracted: true, createdAt: true, knownGaps: { select: { requirement: true } } },
     }),
     loadProfileSettings(profileId),

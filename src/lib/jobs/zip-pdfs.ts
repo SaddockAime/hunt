@@ -16,6 +16,7 @@ import { loadProfileName } from "@/lib/profile-data";
 import { loadSettings } from "@/lib/settings-data";
 
 import { defineJob } from "./runner";
+import { TRACKED } from "@/lib/tracked-only";
 
 /** Where finished zips wait to be downloaded, in DOSSIER_DATA_DIR. */
 export const downloadsDir = () => path.join(env.DOSSIER_DATA_DIR, "downloads");
@@ -64,7 +65,7 @@ const PRINTED = [DocumentKind.RESUME, DocumentKind.COVER_LETTER];
 
 /** The tailored documents there are to zip. */
 export async function countTailoredDocuments(): Promise<number> {
-  return prisma.document.count({ where: { kind: { in: PRINTED } } });
+  return prisma.document.count({ where: { kind: { in: PRINTED }, application: TRACKED } });
 }
 
 /**
@@ -87,7 +88,7 @@ export const zipPdfsJob = defineJob({
     await removeOldZips(now.getTime());
     const [applications, name, settings] = await Promise.all([
       prisma.application.findMany({
-        where: { documents: { some: { kind: { in: PRINTED } } } },
+        where: { ...TRACKED, documents: { some: { kind: { in: PRINTED } } } },
         orderBy: { createdAt: "asc" },
         select: { id: true, company: true, role: true, documents: { where: { kind: { in: PRINTED } }, select: { kind: true }, orderBy: { kind: "asc" } } },
       }),

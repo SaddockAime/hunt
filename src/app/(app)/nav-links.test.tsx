@@ -36,6 +36,7 @@ describe("NavLinks", () => {
       "Positions",
       "Startups",
       "Agent",
+      "Documents",
       "Profile",
       "Base resume",
       "Usage",
@@ -44,6 +45,7 @@ describe("NavLinks", () => {
     ]);
     expect(screen.getByText("Track")).toBeInTheDocument();
     expect(screen.getByText("Find work")).toBeInTheDocument();
+    expect(screen.getByText("Write")).toBeInTheDocument();
   });
 
   it("marks exactly one current section", () => {

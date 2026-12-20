@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { applyHow } from "@/lib/apply-way";
 import { cache } from "react";
 
@@ -87,6 +88,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       sendingRoute(),
       loadMailAccount(),
     ]);
+  // A set of documents lives on the Documents screen: a link to it (a notification, an old tab) lands there.
+  if (application.documentsOnly) redirect(`/documents/${id}${tab === "letter" ? "?tab=letter" : ""}`);
   // New application still writing its documents (E31-5): what it writes, and whether a notification will say when it's done.
   const last = writingJobs.at(-1);
   const writingInput = last ? writeApplicationJob.input.safeParse(last.input) : null;

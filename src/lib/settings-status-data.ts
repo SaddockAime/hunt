@@ -31,6 +31,7 @@ import { twoStepView } from "@/lib/auth/two-step-store";
 import { isDesktopApp } from "@/lib/desktop";
 import { availableUpdate } from "@/lib/update-check";
 import { appVersion } from "@/lib/version";
+import { TRACKED } from "@/lib/tracked-only";
 
 /** How many recent searches a portal's trouble is read from (E34-1). */
 const RECENT_SEARCHES = 20;
@@ -129,7 +130,7 @@ export async function loadSettingsStatus(now = new Date()): Promise<SettingsStat
     listChannels(),
     listDeliveries(),
     listBackups(),
-    prisma.application.count({ where: { awaitingReview: false } }),
+    prisma.application.count({ where: { ...TRACKED, awaitingReview: false } }),
     mailboxView(),
   ]);
   const update = availableUpdate(settings);

@@ -80,6 +80,8 @@ vi.mock("./actions", () => ({
   undoEmailRewrite: vi.fn(async () => ({ ok: true, data: null })),
   stopWritingApplication: vi.fn(async () => ({ ok: true, data: null })),
 }));
+vi.mock("../../documents/actions", () => ({ duplicateSet: vi.fn(async () => ({ ok: true, data: "set-2" })), turnIntoApplication: vi.fn(async () => ({ ok: true, data: "app-1" })) }));
+vi.mock("@/lib/application-actions", () => ({ deleteApplication: vi.fn(async () => ({ ok: true, data: null })), setArchived: vi.fn(async () => ({ ok: true, data: null })) }));
 vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("@/lib/jobs/actions", () => ({ retry: vi.fn(async () => ({ ok: true, data: null })) }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
@@ -1641,5 +1643,37 @@ describe("writing a new application's documents (E31-5)", () => {
     render(<ApplicationView {...props} resume={null} letter={null} writingApplication={writing} />);
     report({ id: "write-1", type: "write-application", status: "FAILED", error: "The model took too long to answer." });
     expect(toast).toHaveBeenCalledWith("The model took too long to answer. What's written stays: write the rest from here.");
+  });
+});
+
+describe("a set of documents (the Documents screen)", () => {
+  const set: ApplicationViewProps = { ...props, documentsOnly: true, application: { ...props.application, title: "Programme officer", role: "Programme officer", company: "" } };
+
+  it("has only the resume and the cover letter, and no status, fit or sending", () => {
+    render(<ApplicationView {...set} />);
+    expect(within(screen.getByRole("tablist", { name: "Application" })).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Resume", "Cover letter"]);
+    expect(screen.queryByRole("button", { name: /^Status:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Review and send/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ready to send/)).not.toBeInTheDocument();
+    // Named by its title, under Documents, with its own actions.
+    expect(screen.getByRole("heading", { level: 1, name: "Programme officer" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute("href", "/documents");
+    expect(screen.getByRole("button", { name: "Use for an application" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More actions" })).toBeInTheDocument();
+  });
+
+  it("still edits and refines its documents like an application's", async () => {
+    render(<ApplicationView {...set} />);
+    expect(screen.getByRole("textbox", { name: "Ask for a change" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download the tailored resume as a PDF" })).toBeInTheDocument();
+  });
+
+  it("says where it's kept while it's being written, and that nothing is sent", async () => {
+    const writing = { jobId: "write-1", write: "both" as const, notifies: false };
+    render(<ApplicationView {...set} resume={null} letter={null} writingApplication={writing} />);
+    expect(screen.getByText(/It's saved in Documents/)).toBeInTheDocument();
+    expect(screen.queryByText(/shows as a Draft on the board/)).not.toBeInTheDocument();
+    report({ id: "write-1", type: "write-application", status: "DONE", step: "Checking every line against your profile" });
+    expect(toast).toHaveBeenCalledWith("Your documents are ready. Nothing is sent from here.");
   });
 });

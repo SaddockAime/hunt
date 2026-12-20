@@ -24,6 +24,7 @@ export function ApplicationHeader({
   actions,
   crumb,
   edit,
+  section,
 }: {
   role: string;
   company: string;
@@ -39,6 +40,8 @@ export function ApplicationHeader({
   crumb?: Crumb;
   /** After the title: ✎ to edit it (E31-3). */
   edit?: ReactNode;
+  /** A page below a section other than Applications, e.g. a set of documents: its link in place of the status's. */
+  section?: Crumb;
 }) {
   const what = role.trim() || title.trim() || "Untitled application";
   const at = company.trim() && company.trim() !== what ? company.trim() : "";
@@ -46,7 +49,7 @@ export function ApplicationHeader({
     <PageBar compact>
       <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-0.5">
         <Breadcrumb
-          items={[
+          items={section ? [section, { label: at ? `${what} at ${at}` : what, hidden: true }] : [
             { label: "Applications", href: "/applications" },
             {
               ...(crumb ?? { label: statusInfo(status).label, href: statusHref(status) }),

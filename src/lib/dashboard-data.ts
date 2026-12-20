@@ -6,6 +6,7 @@ import { pendingSuggestions } from "@/lib/application-events";
 import { latestContact } from "@/lib/application-flag";
 import { sourceInfo } from "@/lib/job-search/sources";
 import { prisma } from "@/lib/prisma";
+import { TRACKED } from "@/lib/tracked-only";
 
 /**
  * Every dashboard figure, from all applications, archived ones included
@@ -21,7 +22,7 @@ export async function loadDashboardApplications(): Promise<DashboardApplication[
   // hunt: what an app said was sent, waiting for the user's answer.
   const suggested = new Set((await pendingSuggestions()).map((suggestion) => suggestion.applicationId));
   const applications = await prisma.application.findMany({
-    where: { awaitingReview: false },
+    where: { ...TRACKED, awaitingReview: false },
     select: {
       id: true,
       title: true,

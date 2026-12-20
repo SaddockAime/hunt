@@ -45,7 +45,11 @@ import { cleanUnitText, isPublicationUnit, isVerbatimUnit, unitName } from "@/li
 const GONE = "That application no longer exists.";
 const PART_GONE = "That part of the document no longer exists. Reload the page to see what's there now.";
 
-const refresh = (id: string) => revalidatePath(`/applications/${id}`);
+// A set of documents shows the same documents on its own page.
+const refresh = (id: string) => {
+  revalidatePath(`/applications/${id}`);
+  revalidatePath(`/documents/${id}`);
+};
 
 /** The Resume tab's layout switch (APP-4): the theme's own layout, or a single column. */
 export const setFollowThemeLayout = action(

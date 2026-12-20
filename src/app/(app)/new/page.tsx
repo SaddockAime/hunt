@@ -15,6 +15,7 @@ import { getStartup, startupPostingText } from "@/lib/startups/store";
 
 import { roleLabel } from "../applications/[id]/meta";
 import { NewApplication } from "./new-application";
+import { TRACKED } from "@/lib/tracked-only";
 
 export const metadata: Metadata = { title: "New application" };
 
@@ -26,7 +27,7 @@ export default async function NewApplicationPage({ searchParams }: PageProps<"/n
   const [aiReady, writeInClaude, applications, settings, fromFindJobs, startup, profiles, defaultProfileId, points, experience] = await Promise.all([
     isAiConfigured(),
     isAiUsable().then(handsOffToClaude),
-    prisma.application.count({ where: { awaitingReview: false } }),
+    prisma.application.count({ where: { ...TRACKED, awaitingReview: false } }),
     loadSettings(),
     // "Start application" on Find jobs (E14-8).
     typeof posting === "string" ? prisma.posting.findUnique({ where: { id: posting } }) : null,

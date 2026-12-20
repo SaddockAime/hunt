@@ -83,6 +83,7 @@ import { FitSummary } from "./fit-summary";
 import { WriteMissingDocument } from "./write-missing-document";
 import { ApplicationHeader } from "./application-header";
 import { ApplicationMenu } from "./application-menu";
+import { SetActions } from "../../documents/set-actions";
 import { ConversationTab } from "./conversation-tab";
 import { EmailTab, type Attachments } from "./email-tab";
 import type { GmailSender } from "./send-with-gmail";
@@ -294,6 +295,12 @@ export type ApplicationViewProps = {
   /** A reply still being written, e.g. since before a reload. */
   refining: string | null;
   suggestions: RefineSuggestions;
+  /**
+   * A set of documents (the Documents screen), not an application: the same
+   * documents and tools, without the status, posting, email, notes, fit or
+   * anything to send.
+   */
+  documentsOnly?: boolean;
 };
 
 /**
@@ -356,6 +363,7 @@ export function ApplicationView({
   history = [],
   refining,
   suggestions,
+  documentsOnly = false,
 }: ApplicationViewProps) {
   const router = useRouter();
   const [tab, setTab] = useState(initialTab);
@@ -437,7 +445,7 @@ export function ApplicationView({
     if (job.status === "DONE" || job.status === "FAILED") {
       setWritingApp(null);
       setStopping(false);
-      if (job.status === "DONE") toast("Your application is ready. Nothing gets sent until you say so.");
+      if (job.status === "DONE") toast(documentsOnly ? "Your documents are ready. Nothing is sent from here." : "Your application is ready. Nothing gets sent until you say so.");
       else toast(job.error === "Cancelled." ? "Stopped. What's written stays." : `${job.error ?? "Writing it didn't work."} What's written stays: write the rest from here.`);
       router.refresh();
       return;
@@ -1179,22 +1187,28 @@ export function ApplicationView({
         <JobWatcher<WriteEmailResult> key={emailJob.jobId} id={emailJob.jobId} revision={emailJob.revision} onChange={emailChanged} />
       )}
       <ApplicationHeader
-        role={application.role}
-        company={application.company}
+        // A set is named by its title, which holds the role and the employer, and "(copy)" for a copy.
+        role={documentsOnly ? application.title : application.role}
+        company={documentsOnly ? "" : application.company}
         title={application.title}
         status={application.status}
-        flag={flag}
+        flag={documentsOnly ? null : flag}
+        section={documentsOnly ? { label: "Documents", href: "/documents" } : undefined}
         tabs={
           <TabsList variant="pills" aria-label="Application" className="max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[&>*]:shrink-0">
             <TabsTrigger value="resume">Resume{dot(null)}</TabsTrigger>
             <TabsTrigger value="letter">Cover letter{dot(null)}</TabsTrigger>
-            <TabsTrigger value="email">Email{dot(application.status === "DRAFT" && email && posting.apply?.way !== "SITE" ? "ready" : null)}</TabsTrigger>
-            {gmail && (gmail.reading || gmail.emails.length > 0) && <TabsTrigger value="conversation">Conversation{dot(waiting > 0 ? `${waiting} new` : null)}</TabsTrigger>}
-            <TabsTrigger value="posting">Job posting{dot(null)}</TabsTrigger>
-            {/* In the ⋯ menu on narrow windows (E30-3). */}
-            <TabsTrigger value="notes" className="max-[1500px]:hidden">
-              Notes{dot(null)}
-            </TabsTrigger>
+            {!documentsOnly && (
+              <>
+                <TabsTrigger value="email">Email{dot(application.status === "DRAFT" && email && posting.apply?.way !== "SITE" ? "ready" : null)}</TabsTrigger>
+                {gmail && (gmail.reading || gmail.emails.length > 0) && <TabsTrigger value="conversation">Conversation{dot(waiting > 0 ? `${waiting} new` : null)}</TabsTrigger>}
+                <TabsTrigger value="posting">Job posting{dot(null)}</TabsTrigger>
+                {/* In the ⋯ menu on narrow windows (E30-3). */}
+                <TabsTrigger value="notes" className="max-[1500px]:hidden">
+                  Notes{dot(null)}
+                </TabsTrigger>
+              </>
+            )}
           </TabsList>
         }
         actions={
@@ -1205,6 +1219,17 @@ export function ApplicationView({
                 From the job agent · waiting for review
               </Link>
             )}
+            {documentsOnly ? (
+              <>
+                {writingApp && (
+                  <Button variant="secondary" aria-disabled="true">
+                    Writing…
+                  </Button>
+                )}
+                <SetActions id={application.id} company={application.company} writing={writingApp !== null} />
+              </>
+            ) : (
+              <>
             <StatusControl id={application.id} status={application.status} interviewAt={application.nextInterviewAt} timeZone={timeZone} />
             {writingApp ? (
               <Button variant="secondary" aria-disabled="true">
@@ -1227,6 +1252,8 @@ export function ApplicationView({
               </Button>
             )}
             <ApplicationMenu id={application.id} archived={application.archived} onNotes={() => selectTab("notes")} />
+              </>
+            )}
           </>
         }
       />
@@ -1243,6 +1270,7 @@ export function ApplicationView({
         />
       )}
       <div className="flex min-h-0 flex-1">
+      {!documentsOnly && (
       <FitColumn match={match} open={fitOpen} onOpenChange={setFitOpen}>
         {application.status === "OFFER" && !showFit ? (
           <OfferPanel
@@ -1325,6 +1353,7 @@ export function ApplicationView({
         </>
         )}
       </FitColumn>
+      )}
       {/* The composer floats over the canvas; each tab leaves room for it under its content. */}
       <div className="@container relative flex min-h-0 min-w-0 flex-1 [--composer-space:15rem]">
         <TabsContent value="resume" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
@@ -1432,6 +1461,8 @@ export function ApplicationView({
           )}
         </TabsContent>
 
+        {!documentsOnly && (
+          <>
         <TabsContent value="email" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
           <EmailTab
             applicationId={application.id}
@@ -1460,8 +1491,10 @@ export function ApplicationView({
         <TabsContent value="notes" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
           <NotesTab applicationId={application.id} activity={activity} />
         </TabsContent>
+          </>
+        )}
 
-        {writingApp && <WritingNote notifies={writingApp.notifies} stopping={stopping} onStop={() => void stopWriting()} />}
+        {writingApp && <WritingNote notifies={writingApp.notifies} stopping={stopping} onStop={() => void stopWriting()} where={documentsOnly ? "It's saved in Documents" : undefined} />}
         {tab !== "notes" && !writingApp && (
           <Composer
             tab={tab}

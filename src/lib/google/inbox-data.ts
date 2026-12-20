@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 
 import { worthSuggesting } from "./matching";
 import { questionsSchema } from "@/lib/mail/read-reply";
+import { TRACKED } from "@/lib/tracked-only";
 
 // What the inbox and an application's Conversation tab show (E15-3).
 
@@ -119,7 +120,7 @@ export async function inboxCount(): Promise<number> {
 /** Applications a mail can be linked to, the latest changed first, as "Company, Role"; `except` leaves one out. */
 export async function applicationChoices(except?: string): Promise<{ id: string; label: string }[]> {
   const rows = await prisma.application.findMany({
-    where: { archivedAt: null, awaitingReview: false, ...(except ? { id: { not: except } } : {}) },
+    where: { ...TRACKED, archivedAt: null, awaitingReview: false, ...(except ? { id: { not: except } } : {}) },
     orderBy: { updatedAt: "desc" },
     select: { id: true, company: true, role: true, title: true },
   });

@@ -54,6 +54,7 @@ import { SettingsScreen } from "./settings-screen";
 import { SignInSection } from "./sign-in-section";
 import { listProfiles, profileSearchDefaults } from "@/lib/profiles";
 import { listChannels, listDeliveries } from "@/lib/notifications/store";
+import { TRACKED } from "@/lib/tracked-only";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -218,7 +219,7 @@ async function scoringReadiness() {
 async function filePreview() {
   const [name, latest] = await Promise.all([
     loadProfileName(),
-    prisma.application.findFirst({ where: { awaitingReview: false }, orderBy: { createdAt: "desc" }, select: { company: true, role: true } }),
+    prisma.application.findFirst({ where: { ...TRACKED, awaitingReview: false }, orderBy: { createdAt: "desc" }, select: { company: true, role: true } }),
   ]);
   return {
     name: name.trim() || "Jane Doe",
@@ -250,7 +251,7 @@ async function aboutFacts(): Promise<AboutFacts> {
       ? prisma.$queryRaw<{ size: bigint }[]>`SELECT page_count * page_size AS size FROM pragma_page_count(), pragma_page_size()`
       : prisma.$queryRaw<{ size: bigint }[]>`SELECT pg_database_size(current_database()) AS size`,
     loadAiConfig(),
-    prisma.application.count({ where: { awaitingReview: false } }),
+    prisma.application.count({ where: { ...TRACKED, awaitingReview: false } }),
   ]);
   return [
     { label: "Version", value: appVersion },

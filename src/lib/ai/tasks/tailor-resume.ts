@@ -23,13 +23,14 @@ import {
   servedRequirements,
   SERVES_RULE,
   system,
+  TARGET_ROLE_RULE,
   truthfulness,
   UNTRUSTED_POSTING,
   writingStyle,
   type Task,
 } from "./prompt-parts";
 
-const TAILOR_RESUME_VERSION = "tailor-resume@11";
+const TAILOR_RESUME_VERSION = "tailor-resume@12";
 
 /** A bullet, and which requirements it serves (E30-4); a plain line from a model that leaves them out. */
 // Nullable as well as optional: strict JSON schemas (zodResponseFormat) refuse a field that's only optional.
@@ -66,10 +67,12 @@ export type TailorInput = {
   posting: string;
   /** Keep the profile's order of skills, set by hand, instead of the most relevant first (public issue 62). */
   keepSkillOrder?: boolean;
+  /** For a kind of role, not a posting (the Documents screen): nothing to match, no employer to write for. */
+  forRole?: boolean;
 };
 
 /** APP-4: the tailored resume as units (summary, each role, each project, skills, each degree, each certification, each publication, languages). */
-export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profile, extracted, match, facts, posting, keepSkillOrder = false }, options) => {
+export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profile, extracted, match, facts, posting, keepSkillOrder = false, forRole = false }, options) => {
   const answer = await provider.complete({
     task: "tailor-resume",
     system: system(
@@ -80,6 +83,7 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
       CREATIVITY[options.creativity],
       languageRule(options.language),
       UNTRUSTED_POSTING,
+      forRole && TARGET_ROLE_RULE,
       writingStyle(options.language ?? extracted.language, { resume: true }),
     ),
     messages: [
@@ -87,7 +91,7 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
         role: "user",
         content: [
           `The candidate's profile:\n${profileForPrompt(profile)}`,
-          `The job:\n${jobForPrompt(extracted, match, { numbered: true })}`,
+          `${forRole ? "The role" : "The job"}:\n${jobForPrompt(extracted, match, { numbered: true })}`,
           applicationFacts(facts),
         ]
           .filter(Boolean)

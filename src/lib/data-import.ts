@@ -5,6 +5,7 @@ import { encryptApiKey } from "@/lib/ai/api-key";
 import { agentSearchInputSchema, countInWords, legacyAgentQuery, MAX_AGENT_SEARCHES } from "@/lib/agent/search";
 import { lockAgentSearches } from "@/lib/agent/searches";
 import { ActionError } from "@/lib/action";
+import { TRACKED } from "@/lib/tracked-only";
 import { EXPORT_FORMAT, EXPORT_SCHEMA_VERSION, EXPORT_SCHEMA_VERSIONS, exportSchema, INSTALL_SETTINGS, SECRET_SETTINGS, type DossierExport } from "@/lib/data-export";
 import { moveJobSettings } from "@/lib/job-search/config";
 import { moveAgentFinds } from "@/lib/agent/move-in";
@@ -54,7 +55,8 @@ export function parseExport(text: string): { ok: true; data: DossierExport } | {
 /** What a file holds, for "replace this with that". */
 export function summarizeExport(data: DossierExport): ImportSummary {
   return {
-    applications: data.applications.length,
+    // Sets of documents aren't applications, here or in what the database holds.
+    applications: data.applications.filter((application) => !application.documentsOnly).length,
     roles: data.profile.experience.length,
     skills: data.profile.skills.length,
     themes: data.themes.length,
@@ -65,7 +67,7 @@ export function summarizeExport(data: DossierExport): ImportSummary {
 /** What the database holds now, the same way. */
 export async function currentSummary(db: PrismaClient): Promise<ImportSummary> {
   const [applications, roles, skills, themes, notes] = await Promise.all([
-    db.application.count(),
+    db.application.count({ where: TRACKED }),
     db.experience.count(),
     db.skill.count(),
     db.theme.count({ where: { builtIn: false } }),

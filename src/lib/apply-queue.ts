@@ -20,6 +20,7 @@ import { checkPosting, type SafetyCheck } from "@/lib/safety/rules";
 import { loadSettings } from "@/lib/settings-data";
 import { userTimeZone } from "@/lib/time-zone";
 import { signOffFor } from "@/lib/writing/packs";
+import { TRACKED } from "@/lib/tracked-only";
 
 // hunt: "To apply" (/apply). Every draft the user has approved and that has
 // its documents, the soonest closing date first, to send one after another
@@ -75,7 +76,7 @@ export type ApplyQueue = {
   unwritten: number;
 };
 
-const READY = { status: ApplicationStatus.DRAFT, archivedAt: null, awaitingReview: false } as const;
+const READY = { ...TRACKED, status: ApplicationStatus.DRAFT, archivedAt: null, awaitingReview: false } as const;
 const WRITTEN = { documents: { some: { kind: { in: [DocumentKind.RESUME, DocumentKind.COVER_LETTER] } } } };
 
 /** How many drafts wait to be sent, for the sidebar. */

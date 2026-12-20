@@ -8,6 +8,7 @@ import { statusLabel } from "@/lib/applications-list";
 
 import { SECTIONS as PROFILE_SECTIONS } from "../profile/sections";
 import { SETTINGS_SECTIONS, settingsSectionHref } from "../settings/sections";
+import { TRACKED } from "@/lib/tracked-only";
 
 // Jump to (E27-6, SH3): screens, applications (archived ones marked), saved
 // and new postings, profiles and their sections, and Settings sections. One
@@ -65,7 +66,7 @@ export async function searchJump(rawQuery: string): Promise<JumpGroup[]> {
 
   if (!query) {
     const recent = await prisma.application.findMany({
-      where: { archivedAt: null, awaitingReview: false },
+      where: { ...TRACKED, archivedAt: null, awaitingReview: false },
       orderBy: { updatedAt: "desc" },
       take: 5,
       select: { id: true, role: true, company: true, status: true },
@@ -78,12 +79,14 @@ export async function searchJump(rawQuery: string): Promise<JumpGroup[]> {
     return groups;
   }
 
-  const [applications, postings, profiles] = await Promise.all([
+  const [applications, sets, postings, profiles] = await Promise.all([
     prisma.application.findMany({
-      where: { awaitingReview: false },
+      where: { ...TRACKED, awaitingReview: false },
       orderBy: { updatedAt: "desc" },
       select: { id: true, role: true, company: true, status: true, archivedAt: true },
     }),
+    // The Documents screen's sets (hunt): a resume and letter for a kind of role.
+    prisma.application.findMany({ where: { documentsOnly: true }, orderBy: { updatedAt: "desc" }, select: { id: true, role: true, company: true, title: true } }),
     // Saved and new ones (SH3): not dismissed, archived, removed or merged into another.
     prisma.posting.findMany({
       where: { removedAt: null, mergedIntoId: null, dismissedAt: null, archivedAt: null, OR: [{ savedAt: { not: null } }, { seenAt: null }] },
@@ -101,6 +104,15 @@ export async function searchJump(rawQuery: string): Promise<JumpGroup[]> {
       label: applicationLabel(application),
       detail: [statusLabel(application.status), application.archivedAt ? "Archived" : ""].filter(Boolean).join(" · "),
       href: `/applications/${application.id}`,
+    })),
+  );
+  add(
+    "Documents",
+    best(sets, (set) => `${set.role} ${set.company} ${set.title}`, query).map((set) => ({
+      id: `document-set:${set.id}`,
+      label: [set.role || set.title, set.company].filter(Boolean).join(", ") || "Untitled",
+      detail: "Documents",
+      href: `/documents/${set.id}`,
     })),
   );
   add(

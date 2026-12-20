@@ -614,6 +614,9 @@ model Application {
   /// The prompt version that wrote `match`.
   matchedWith         String?
   status              ApplicationStatus @default(DRAFT)
+  /// hunt: a set of documents made for a kind of role, not an application (the Documents screen): kept out of the
+  /// board, the dashboard, reminders and the tracker's exports. src/lib/tracked-only.ts is how lists leave it out.
+  documentsOnly       Boolean           @default(false)
   /// Its place in its board column; null until reordered, and again after a status change. Null comes first, newest first.
   boardSort           Int?
   /// The furthest stage ever reached; null while never sent. Only the status module changes it.
@@ -676,6 +679,7 @@ model Application {
 
   @@index([status])
   @@index([updatedAt])
+  @@index([documentsOnly, updatedAt])
 }
 
 /// hunt: the record of an application: what the user did or confirmed

@@ -61,6 +61,28 @@ describe("importExport (E10-6)", () => {
     expect(await prisma().fact.count()).toBe(3);
   });
 
+  it("keeps a set of documents as one, out of the applications count, and reads older files as having none", async () => {
+    const tracked = await prisma().application.count();
+    await prisma().application.create({ data: { id: "set-1", title: "Programme officer", role: "Programme officer", documentsOnly: true, documents: { create: { kind: "RESUME", units: [] } } } });
+    const file = await asFile();
+    expect(file.applications.find((application) => application.id === "set-1")?.documentsOnly).toBe(true);
+
+    await prisma().application.deleteMany({ where: { id: "set-1" } });
+    await importExport(prisma(), file);
+    const back = await prisma().application.findUniqueOrThrow({ where: { id: "set-1" }, include: { documents: true } });
+    expect(back.documentsOnly).toBe(true);
+    expect(back.documents).toHaveLength(1);
+    // Not counted as an application, in the file or in the database.
+    expect((await currentSummary(prisma())).applications).toBe(tracked);
+
+    // A file from before sets has no flag: everything in it is an application.
+    const older = { ...file, schemaVersion: 20, applications: file.applications.filter((application) => application.id !== "set-1").map((application) => Object.fromEntries(Object.entries(application).filter(([key]) => key !== "documentsOnly"))) };
+    const parsed = parseExport(JSON.stringify(older));
+    if (!parsed.ok) throw new Error(parsed.error);
+    await importExport(prisma(), parsed.data);
+    expect(await prisma().application.count({ where: { documentsOnly: true } })).toBe(0);
+  });
+
   it("keeps the next interview's date, and reads older files without it (E9-9)", async () => {
     const file = await asFile();
     const at = file.applications.find((application) => application.company === "Northstar Health")!.nextInterviewAt;
@@ -101,7 +123,7 @@ describe("importExport (E10-6)", () => {
     await prisma().agentSearch.create({ data: { id: "go-search", name: "Go", query: { keywords: "Go", place: "", country: "nl", radiusKm: 50, remoteOnly: false, postedWithin: "any" }, profileId: "backend" } });
     await prisma().startup.create({ data: { id: "go-startup", source: "HN", externalId: "go", company: "Gopher", roles: [], emails: [], links: [], reasons: [], profileId: "backend" } });
     const file = await asFile();
-    expect(file.schemaVersion).toBe(20);
+    expect(file.schemaVersion).toBe(21);
     expect(file.profiles?.map((profile) => profile.name)).toEqual(["Senior Product Designer", "Backend"]);
     await prisma().profile.deleteMany({ where: { id: "backend" } });
 

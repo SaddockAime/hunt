@@ -31,6 +31,7 @@ const WORDS: readonly [string, string][] = [
   ["Scam check", "Signs of a fake job in a posting's wording, such as a fee to apply or contact only over WhatsApp. It can miss one, and can warn about a real job."],
   ["Reads as generic", "A line in a letter that sounds like stock wording or machine writing. It's marked “~” in the document, with a plainer way to say it."],
   ["Base resume", "Your resume before it's tailored to a posting. Each application starts from it."],
+  ["Set of documents", "A resume and cover letter made for a kind of role, kept in Documents. It isn't an application: it's never on the board, and nothing is sent from it."],
 ];
 
 /**
@@ -106,6 +107,12 @@ export default function HelpPage() {
           <p>
             Each application has its resume, cover letter and email, which you can edit line by line, rewrite with AI, or refine in a chat
             beside them. A “~” beside a line means it reads as generic; a “!” means it says something your profile doesn&apos;t show.
+          </p>
+          <p>
+            No posting yet? <To href="/documents">Documents</To> makes a resume and cover letter for a kind of role, such as “Programme
+            officer, health”, and keeps them in a list. Paste a description if you have one and hunt writes toward what it asks for;
+            without one, it leads with what in your profile suits the role and never invents a requirement. When you find the job,{" "}
+            <strong className="font-medium">Use for an application</strong> makes it a Draft.
           </p>
           <p>
             <To href="/apply">To apply</To> holds the drafts you approved. <strong className="font-medium">Start applying</strong> goes

@@ -19,6 +19,17 @@ import { defineJob } from "./runner";
 /** A posting's score as the reading gives it: with its breakdown, whose requirements are How you match. */
 const fitSchema = z.object({ score: z.number().int(), reasons: z.array(z.string()), redFlags: z.array(z.string()), breakdown: breakdownSchema.nullable().optional() });
 
+const readPostingResult = z.object({
+  extracted: extractedSchema,
+  extractedWith: z.string(),
+  match: matchSchema,
+  matchedWith: z.string(),
+  /** Its score against the profile (E25-7); missing in readings from before. */
+  fit: fitSchema.optional(),
+  /** Why it wasn't compared with the profile (#518): its levels aren't chosen yet. */
+  scoreWaits: z.object({ message: z.string(), href: z.string() }).optional(),
+});
+
 /**
  * Reads a pasted posting and compares it with one profile (E7-2, NEW-2,
  * NEW-3, E25-7): the AI model picks out its details, and the scoring engine
@@ -38,62 +49,62 @@ export const readPostingJob = defineJob({
     /** The posting in Positions it is, for its kept score (E25-7). */
     scored: z.object({ source: z.string(), externalId: z.string() }).optional(),
   }),
-  result: z.object({
-    extracted: extractedSchema,
-    extractedWith: z.string(),
-    match: matchSchema,
-    matchedWith: z.string(),
-    /** Its score against the profile (E25-7); missing in readings from before. */
-    fit: fitSchema.optional(),
-    /** Why it wasn't compared with the profile (#518): its levels aren't chosen yet. */
-    scoreWaits: z.object({ message: z.string(), href: z.string() }).optional(),
-  }),
-  async run({ posting, profileId: asked, scored }, { step, signal }) {
-    await step(READ_POSTING_STEPS[0]);
-    const profileId = await profileIdOr(asked);
-    const [provider, options] = await Promise.all([getAiProvider(), loadTaskOptions()]);
+  result: readPostingResult,
+  run: (input, context) => readPosting(input, context),
+});
 
-    await step(READ_POSTING_STEPS[1]);
-    const extraction = await extractPosting(provider, { posting }, { ...options, signal });
+export type ReadPostingResult = z.infer<typeof readPostingResult>;
 
-    await step(READ_POSTING_STEPS[2]);
-    const kept = scored ? await prisma.postingScore.findUnique({ where: { source_externalId_profileId: { ...scored, profileId } } }) : null;
-    const keptBreakdown = kept ? breakdownOf(kept.breakdown) : null;
-    const waiting = kept && keptBreakdown ? null : await levelsProblem(profileId);
-    if (waiting) {
-      return {
-        extracted: extraction.data,
-        extractedWith: extraction.promptVersion,
-        match: matchFromRequirements([]),
-        matchedWith: "",
-        scoreWaits: { message: `${waiting.message} Choose them in Profile → Jobs it's for.`, href: waiting.href },
-      };
-    }
-    let fit: PostingFit;
-    let scoredWith: string;
-    if (kept && keptBreakdown) {
-      fit = { score: kept.score, reasons: stringsOf(kept.reasons), redFlags: stringsOf(kept.redFlags), breakdown: keptBreakdown };
-      scoredWith = kept.scoredWith;
-    } else {
-      const [score, profile] = await Promise.all([loadPostingScorer(), loadScoringProfile(profileId)]);
-      const extracted = extraction.data;
-      const remote = /\b(remote|home ?office)\b/i.test(extracted.mode ?? "") ? true : null;
-      ({ data: fit, scoredWith } = await score(
-        { title: extracted.title ?? extracted.role ?? "", company: extracted.company ?? "", place: extracted.location ?? "", remote, salary: extracted.salary ?? "", description: posting },
-        profile,
-        signal,
-      ));
-      if (scored) await saveScore(scored, fit, scoredWith, profileId);
-    }
+/** What reading a posting needs: its text, the profile to compare with, and the posting in Positions it is, if any. */
+type ReadPostingInput = { posting: string; profileId?: string; scored?: { source: string; externalId: string } };
 
+/**
+ * The reading itself, which the Documents screen's sets use too when they're
+ * made from a description (src/lib/jobs/write-application.ts).
+ */
+export async function readPosting({ posting, profileId: asked, scored }: ReadPostingInput, { step, signal }: { step: (name: string) => Promise<void>; signal: AbortSignal }): Promise<ReadPostingResult> {
+  await step(READ_POSTING_STEPS[0]);
+  const profileId = await profileIdOr(asked);
+  const [provider, options] = await Promise.all([getAiProvider(), loadTaskOptions()]);
+
+  await step(READ_POSTING_STEPS[1]);
+  const extraction = await extractPosting(provider, { posting }, { ...options, signal });
+
+  await step(READ_POSTING_STEPS[2]);
+  const kept = scored ? await prisma.postingScore.findUnique({ where: { source_externalId_profileId: { ...scored, profileId } } }) : null;
+  const keptBreakdown = kept ? breakdownOf(kept.breakdown) : null;
+  const waiting = kept && keptBreakdown ? null : await levelsProblem(profileId);
+  if (waiting) {
     return {
       extracted: extraction.data,
       extractedWith: extraction.promptVersion,
-      match: matchFromRequirements(fit.breakdown?.requirements ?? []),
-      matchedWith: scoredWith,
-      fit,
+      match: matchFromRequirements([]),
+      matchedWith: "",
+      scoreWaits: { message: `${waiting.message} Choose them in Profile → Jobs it's for.`, href: waiting.href },
     };
-  },
-});
+  }
+  let fit: PostingFit;
+  let scoredWith: string;
+  if (kept && keptBreakdown) {
+    fit = { score: kept.score, reasons: stringsOf(kept.reasons), redFlags: stringsOf(kept.redFlags), breakdown: keptBreakdown };
+    scoredWith = kept.scoredWith;
+  } else {
+    const [score, profile] = await Promise.all([loadPostingScorer(), loadScoringProfile(profileId)]);
+    const extracted = extraction.data;
+    const remote = /\b(remote|home ?office)\b/i.test(extracted.mode ?? "") ? true : null;
+    ({ data: fit, scoredWith } = await score(
+      { title: extracted.title ?? extracted.role ?? "", company: extracted.company ?? "", place: extracted.location ?? "", remote, salary: extracted.salary ?? "", description: posting },
+      profile,
+      signal,
+    ));
+    if (scored) await saveScore(scored, fit, scoredWith, profileId);
+  }
 
-export type ReadPostingResult = z.infer<typeof readPostingJob.result>;
+  return {
+    extracted: extraction.data,
+    extractedWith: extraction.promptVersion,
+    match: matchFromRequirements(fit.breakdown?.requirements ?? []),
+    matchedWith: scoredWith,
+    fit,
+  };
+}
