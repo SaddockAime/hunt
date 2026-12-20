@@ -8,6 +8,7 @@
       "/applications",
       "/applications/[id]",
       "/apply",
+      "/documents",
       "/help",
       "/inbox",
       "/jobs",
@@ -101,6 +102,13 @@
       "/settings",
       "/welcome"
     ],
+    "e2e/documents.spec.ts": [
+      "/api/jobs/[id]/events",
+      "/applications",
+      "/applications/[id]",
+      "/documents",
+      "/documents/[id]"
+    ],
     "e2e/email.spec.ts": [
       "/api/jobs/[id]/events",
       "/applications",
@@ -153,6 +161,7 @@
     "e2e/login.spec.ts": [
       "/",
       "/applications",
+      "/home",
       "/login"
     ],
     "e2e/new-application.spec.ts": [
@@ -272,6 +281,7 @@
     ],
     "e2e/two-step.spec.ts": [
       "/",
+      "/applications",
       "/login",
       "/settings"
     ],
