@@ -557,7 +557,7 @@ curl -sI -H "Authorization: Bearer $(curl -s 'https://auth.docker.io/token?servi
   https://registry-1.docker.io/v2/library/node/manifests/24-trixie-slim | grep -i docker-content-digest
 ```
 
-Put that into the first `FROM` line of the `Dockerfile`, then run `scripts/e2e.sh`. After a tag is published, the same workflow signs the image and attaches its bill of materials. `.github/workflows/image-scan.yml` scans `:latest` every Monday and goes red when a new vulnerability with a fix turns up. Action versions in these workflows are pinned by commit, and updated by hand, like the packages.
+Put that into the first `FROM` line of the `Dockerfile`, then run `scripts/e2e.sh`. After a tag is published, the same workflow signs the image and attaches its bill of materials. `.github/workflows/image-scan.yml` scans `:latest` when you run it by hand (Actions → Image scan → Run workflow) and goes red when a vulnerability with a fix has turned up; nothing runs it on a timer. Action versions in these workflows are pinned by commit, and updated by hand, like the packages.
 
 ## Reset
 

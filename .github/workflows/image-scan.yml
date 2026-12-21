@@ -1,14 +1,13 @@
 name: Image scan
 
-# New vulnerabilities are found after an image is published. Once a week this
-# scans the image people are running, `:latest`, for known high or critical
-# ones that have a fix. A failure here means the run goes red and GitHub emails
-# the repository's owner; nothing is changed or published by it. The fix is a
-# new release (image.yml scans every build before it's tagged).
+# New vulnerabilities are found after an image is published. When it's run by
+# hand (Actions → Image scan → Run workflow), this scans the image people are
+# running, `:latest`, for known high or critical ones that have a fix. It runs
+# on no schedule. A failure here means the run goes red; nothing is changed or
+# published by it. The fix is a new release (image.yml scans every build
+# before it's tagged).
 
 on:
-  schedule:
-    - cron: "17 5 * * 1"
   workflow_dispatch:
 
 permissions:
