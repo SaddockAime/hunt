@@ -61,6 +61,9 @@ describe("resolveJobSearchConfig", () => {
       ["LEVER", false],
       ["ASHBY", false],
       ["WORKABLE", false],
+      ["RECRUITEE", false],
+      ["TEAMTAILOR", false],
+      ["BAMBOOHR", false],
       ["ARBEITSAGENTUR", false],
     ]);
   });

@@ -1,0 +1,116 @@
+{
+  "format": 1,
+  "id": "TEAMTAILOR",
+  "name": "Teamtailor",
+  "version": "1.0.0",
+  "description": "The career sites of companies you choose that hire with Teamtailor, read from each site's job feed, with whole postings.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://www.teamtailor.com/en/terms-and-conditions/",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "*.teamtailor.com"
+  ],
+  "maxMegabytes": 20,
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Boards",
+      "max": 25,
+      "default": [],
+      "help": "A company's name on Teamtailor, as in acme.teamtailor.com, or a link to its career site there."
+    }
+  ],
+  "kind": "feed",
+  "search": {
+    "url": "https://{each}.teamtailor.com/jobs.rss",
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "items": "rss.channel.item",
+    "posting": {
+      "id": {
+        "first": [
+          "guid.#text",
+          "guid",
+          "link"
+        ]
+      },
+      "url": {
+        "path": "link",
+        "link": true
+      },
+      "applyLink": {
+        "join": [
+          {
+            "value": "https://"
+          },
+          {
+            "template": "{each}"
+          },
+          {
+            "value": ".teamtailor.com/jobs/"
+          },
+          {
+            "path": "link",
+            "after": "/jobs/"
+          },
+          {
+            "value": "/applications/new"
+          }
+        ],
+        "with": ""
+      },
+      "title": {
+        "path": "title",
+        "clean": "html",
+        "squash": true
+      },
+      "company": {
+        "template": "{each|title}"
+      },
+      "place": {
+        "join": [
+          {
+            "each": "tt:locations.tt:location",
+            "take": "tt:city",
+            "unique": true
+          },
+          {
+            "each": "tt:locations.tt:location",
+            "take": "tt:country",
+            "unique": true
+          }
+        ],
+        "with": ", "
+      },
+      "remote": {
+        "path": "remoteStatus",
+        "equals": "fully"
+      },
+      "postedAt": {
+        "as": "iso",
+        "path": "pubDate"
+      },
+      "description": {
+        "path": "description",
+        "clean": "htmlText"
+      },
+      "complete": "description"
+    },
+    "keepMinutes": 30,
+    "localFilter": true
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "country": "us",
+    "keywords": "engineer"
+  }
+}

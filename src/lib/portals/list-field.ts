@@ -1,10 +1,14 @@
 // A list field's value (E23, #238): one entry a line, as the user typed or
 // pasted them. An entry is a name such as a company's job board ("acme"), or
 // a link to it, from which the name is taken: the `for` of an embedded board
-// ("…/embed/job_board?for=acme") or the address's first part
-// ("https://jobs.lever.co/acme").
+// ("…/embed/job_board?for=acme"), the company's own name on a site that gives
+// each one an address of its own ("https://acme.recruitee.com", hunt), or the
+// address's first part ("https://jobs.lever.co/acme").
 
 const ENTRY = /^[A-Za-z0-9._-]{1,100}$/;
+
+/** The sites whose boards are at <company>.<site>. */
+const BOARD_SITES = ["recruitee.com", "teamtailor.com", "bamboohr.com"];
 
 /** The name an entry stands for; "" when it isn't one. */
 export function entryOf(line: string): string {
@@ -12,7 +16,9 @@ export function entryOf(line: string): string {
   if (!/^https?:\/\//i.test(text)) return ENTRY.test(text) ? text : "";
   try {
     const url = new URL(text);
-    const name = url.searchParams.get("for") ?? url.pathname.split("/").find(Boolean) ?? "";
+    const host = url.hostname.toLowerCase();
+    const site = BOARD_SITES.find((domain) => host.endsWith(`.${domain}`));
+    const name = site ? host.slice(0, -site.length - 1) : (url.searchParams.get("for") ?? url.pathname.split("/").find(Boolean) ?? "");
     return ENTRY.test(name) ? name : "";
   } catch {
     return "";

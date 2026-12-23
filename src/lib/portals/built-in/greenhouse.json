@@ -54,6 +54,9 @@
         "link": true,
         "path": "absolute_url"
       },
+      "applyLink": {
+        "template": "https://job-boards.greenhouse.io/{each}/jobs/{id}"
+      },
       "place": "location.name",
       "title": "title",
       "remote": {

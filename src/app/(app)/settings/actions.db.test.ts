@@ -260,6 +260,9 @@ describe("job search settings (E14-4, E22-3)", () => {
       ["LEVER", false],
       ["ASHBY", false],
       ["WORKABLE", false],
+      ["RECRUITEE", false],
+      ["TEAMTAILOR", false],
+      ["BAMBOOHR", false],
       ["ARBEITSAGENTUR", false],
     ]);
     await setPortalOn({ portal: "FREEHIRE", on: true });

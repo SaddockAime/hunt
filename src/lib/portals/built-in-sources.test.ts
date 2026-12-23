@@ -149,6 +149,19 @@ describe("company boards: Greenhouse, Lever, Ashby and Workable", () => {
     expect(page.postings[1].remote).toBe(true);
   });
 
+  it("Greenhouse: keeps the board's own link to apply on when the posting's page is the company's careers site", async () => {
+    stubFetch(() =>
+      json({
+        jobs: [{ id: 7805425003, title: "Software Engineer", absolute_url: "https://www.zipline.com/open-roles/7805425003?gh_jid=7805425003", location: { name: "Rwanda" }, company_name: "Zipline", content: "" }],
+      }),
+    );
+    const page = await portalAdapter(builtInPortal("GREENHOUSE")!).search(rwanda, fields("flyzipline"), null);
+    expect(page.postings[0]).toMatchObject({
+      url: "https://www.zipline.com/open-roles/7805425003?gh_jid=7805425003",
+      applyUrl: "https://job-boards.greenhouse.io/flyzipline/jobs/7805425003",
+    });
+  });
+
   it("Ashby: reads the main place and the others, and drops a job with places that aren't Rwanda's", async () => {
     const job = (id: string, location: string, others: string[]) => ({
       id,
@@ -219,5 +232,103 @@ describe("company boards: Greenhouse, Lever, Ashby and Workable", () => {
     stubFetch(({ url }) => (url.pathname.endsWith("/nope/jobs") ? json({ message: "not found" }, { status: 404 }) : json({ jobs: [] })));
     const page = await portalAdapter(builtInPortal("GREENHOUSE")!).search(rwanda, fields("alu\nnope"), null);
     expect(page.note).toBe("Couldn't read nope.");
+  });
+});
+
+describe("company boards at each company's own address: Recruitee, Teamtailor and BambooHR", () => {
+  const fields = (boards: string) => ({ boards });
+  const rwanda = { ...EMPTY_QUERY, country: "rw" };
+
+  it("Recruitee: reads each board's offers, whole, with pay and the board's own form to apply on", async () => {
+    const requests = stubFetch(() =>
+      json({
+        offers: [
+          {
+            id: 2859976,
+            slug: "data-analyst",
+            title: "Data Analyst",
+            careers_url: "https://jobs.acme.example/o/data-analyst",
+            company_name: "Acme",
+            location: "Kigali, Rwanda",
+            remote: false,
+            published_at: "2026-12-08 09:00:31 UTC",
+            close_at: "2027-01-15",
+            salary: { min: "1000", max: "2000", currency: "USD", period: "month" },
+            description: "<p>Analyse data.</p>",
+            requirements: "<p>SQL.</p>",
+          },
+          { id: 2, slug: "sales-lead", title: "Sales Lead", careers_url: "https://jobs.acme.example/o/sales-lead", location: "Utrecht, Netherlands", description: "" },
+        ],
+      }),
+    );
+    const page = await portalAdapter(builtInPortal("RECRUITEE")!).search(rwanda, fields("acme"), null);
+    expect(requests.map(({ url }) => url.href)).toEqual(["https://acme.recruitee.com/api/offers/"]);
+    expect(page.postings).toHaveLength(1);
+    expect(page.postings[0]).toMatchObject({
+      source: "RECRUITEE",
+      externalId: "2859976",
+      title: "Data Analyst",
+      company: "Acme",
+      place: "Kigali, Rwanda",
+      url: "https://jobs.acme.example/o/data-analyst",
+      applyUrl: "https://acme.recruitee.com/o/data-analyst/c/new",
+      postedAt: "2026-12-08T09:00:31.000Z",
+      closesAt: "2027-01-15",
+      description: "Analyse data.\n\nSQL.",
+      complete: true,
+    });
+    expect(page.postings[0].salary).toMatch(/^USD 1,000–2,000/);
+  });
+
+  it("Teamtailor: reads each career site's feed, with its places, and the site's own form to apply on", async () => {
+    const requests = stubFetch(() =>
+      xml(`<?xml version="1.0"?><rss version="2.0" xmlns:tt="https://teamtailor.com/locations"><channel><item>
+        <title>Field Engineer</title><description>&lt;p&gt;Fix things.&lt;/p&gt;</description>
+        <pubDate>Fri, 18 Dec 2026 10:07:01 +0100</pubDate><link>https://careers.acme.example/jobs/8909987-field-engineer</link>
+        <remoteStatus>none</remoteStatus><guid>7bb98116-ac13-4759-8aae-a83fa0459006</guid>
+        <tt:locations><tt:location><tt:name>Kigali office</tt:name><tt:city>Kigali</tt:city><tt:country>Rwanda</tt:country></tt:location></tt:locations>
+      </item></channel></rss>`),
+    );
+    const page = await portalAdapter(builtInPortal("TEAMTAILOR")!).search(rwanda, fields("acme-energy"), null);
+    expect(requests.map(({ url }) => url.href)).toEqual(["https://acme-energy.teamtailor.com/jobs.rss"]);
+    expect(page.postings[0]).toMatchObject({
+      externalId: "7bb98116-ac13-4759-8aae-a83fa0459006",
+      title: "Field Engineer",
+      company: "Acme Energy",
+      place: "Kigali, Rwanda",
+      remote: false,
+      url: "https://careers.acme.example/jobs/8909987-field-engineer",
+      applyUrl: "https://acme-energy.teamtailor.com/jobs/8909987-field-engineer/applications/new",
+      postedAt: "2026-12-18T09:07:01.000Z",
+      description: "Fix things.",
+    });
+  });
+
+  it("BambooHR: reads each board's list, and a posting's whole text from its details when it's opened", async () => {
+    const requests = stubFetch(({ url }) =>
+      url.pathname.endsWith("/detail")
+        ? json({ result: { jobOpening: { jobOpeningName: "Support Engineer", description: "<p>Keep payments running.</p>" } } })
+        : json({ meta: { totalCount: 1 }, result: [{ id: "305", jobOpeningName: "Support Engineer", location: { city: "Kigali", state: "Kigali" }, atsLocation: { country: "Rwanda" }, locationType: "2" }] }),
+    );
+    const bamboo = portalAdapter(builtInPortal("BAMBOOHR")!);
+    const page = await bamboo.search(rwanda, fields("cellulant"), null);
+    expect(page.postings[0]).toMatchObject({
+      externalId: "cellulant/305",
+      title: "Support Engineer",
+      company: "Cellulant",
+      place: "Kigali, Kigali, Rwanda",
+      remote: false,
+      url: "https://cellulant.bamboohr.com/careers/305",
+      complete: false,
+    });
+    expect(await bamboo.details(page.postings[0], fields("cellulant"))).toBe("Keep payments running.");
+    expect(requests.map(({ url }) => url.href)).toEqual(["https://cellulant.bamboohr.com/careers/list", "https://cellulant.bamboohr.com/careers/305/detail"]);
+  });
+
+  it("starts BambooHR with boards that hire in Africa, and Recruitee and Teamtailor empty", () => {
+    const start = (id: string) => builtInPortal(id)!.fields.find((field) => field.name === "boards");
+    expect(start("BAMBOOHR")).toMatchObject({ default: ["cellulant", "busara", "akros"] });
+    expect(start("RECRUITEE")).toMatchObject({ default: [] });
+    expect(start("TEAMTAILOR")).toMatchObject({ default: [] });
   });
 });

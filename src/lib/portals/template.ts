@@ -10,7 +10,7 @@ export const OTHER_NAMES = ["base", "id"] as const;
 export const EACH_NAME = "each";
 
 /** What a filter after "|" does to a value. */
-const FILTERS = ["upper", "lower", "title", "default", "map", "base64", "url", "raw"] as const;
+const FILTERS = ["upper", "lower", "title", "default", "map", "base64", "url", "raw", "before", "after"] as const;
 
 export type TemplateValues = Readonly<Record<string, string>>;
 export type Tables = Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -60,6 +60,9 @@ function filtered(value: string, filters: Placeholder["filters"], tables: Tables
     else if (filter === "base64") out = Buffer.from(out).toString("base64");
     else if (filter === "url") out = encodeURIComponent(out);
     else if (filter === "raw") raw = true;
+    // hunt: "acme/305" → "acme" with |before:/ and "305" with |after:/; the whole value without it.
+    else if (filter === "before") out = out.includes(argument) ? out.slice(0, out.indexOf(argument)) : out;
+    else if (filter === "after") out = out.includes(argument) ? out.slice(out.indexOf(argument) + argument.length) : out;
   }
   return { value: out, raw };
 }

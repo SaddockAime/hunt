@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "id": "BAMBOOHR",
+  "name": "BambooHR",
+  "version": "1.0.0",
+  "description": "The job boards of companies you choose that hire with BambooHR, read straight from each board; a posting's whole text comes when you open it.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://www.bamboohr.com/legal/terms-of-service",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "*.bamboohr.com"
+  ],
+  "maxMegabytes": 5,
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Boards",
+      "max": 25,
+      "default": [
+        "cellulant",
+        "busara",
+        "akros"
+      ],
+      "help": "A company's name on BambooHR, as in acme.bamboohr.com, or a link to its careers page."
+    }
+  ],
+  "kind": "json",
+  "search": {
+    "url": "https://{each}.bamboohr.com/careers/list",
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "items": "result",
+    "posting": {
+      "id": {
+        "join": [
+          {
+            "template": "{each}"
+          },
+          {
+            "path": "id"
+          }
+        ],
+        "with": "/"
+      },
+      "url": {
+        "join": [
+          {
+            "value": "https://"
+          },
+          {
+            "template": "{each}"
+          },
+          {
+            "value": ".bamboohr.com/careers/"
+          },
+          {
+            "path": "id"
+          }
+        ],
+        "with": ""
+      },
+      "title": {
+        "path": "jobOpeningName",
+        "squash": true
+      },
+      "company": {
+        "template": "{each|title}"
+      },
+      "place": {
+        "join": [
+          "location.city",
+          "location.state",
+          "atsLocation.country"
+        ],
+        "with": ", "
+      },
+      "remote": {
+        "path": "locationType",
+        "equals": "1"
+      },
+      "complete": false
+    },
+    "keepMinutes": 30,
+    "localFilter": true
+  },
+  "details": {
+    "type": "request",
+    "url": "https://{id|before:/}.bamboohr.com/careers/{id|after:/}/detail",
+    "description": {
+      "path": "result.jobOpening.description",
+      "clean": "htmlText"
+    }
+  },
+  "test": {
+    "country": "us",
+    "keywords": "engineer"
+  }
+}

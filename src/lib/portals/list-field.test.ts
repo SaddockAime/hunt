@@ -10,6 +10,9 @@ describe("list fields", () => {
     expect(entryOf("https://boards.greenhouse.io/embed/job_board?for=airbnb")).toBe("airbnb");
     expect(entryOf("https://jobs.lever.co/palantir")).toBe("palantir");
     expect(entryOf("https://jobs.ashbyhq.com/ramp")).toBe("ramp");
+    expect(entryOf("https://channable.recruitee.com/o/customer-success-manager")).toBe("channable");
+    expect(entryOf("https://lunar.teamtailor.com/jobs")).toBe("lunar");
+    expect(entryOf("https://cellulant.bamboohr.com/careers/305")).toBe("cellulant");
   });
 
   it("refuses what isn't a name", () => {

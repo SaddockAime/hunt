@@ -22,11 +22,23 @@ const LOCAL_HOST = /(^|\.)(localhost|local|internal|lan|home\.arpa)\.?$/i;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
 /** A host name a config may reach: a public DNS name, never an IP address or a local name. */
+// hunt: "*.recruitee.com" stands for every company's own name there, as in acme.recruitee.com.
 const hostSchema = z
   .string()
   .max(253)
-  .regex(/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/, "A host is a lower-case DNS name, such as api.example.com.")
+  .regex(
+    /^(?=.{1,253}$)(\*\.(?=[^.]+\.[^.]+))?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/,
+    "A host is a lower-case DNS name, such as api.example.com, or *.example.com for every name under it.",
+  )
   .refine((host) => !IPV4.test(host) && !LOCAL_HOST.test(host), "A host must be on the public internet, not an IP address or a local name.");
+
+/** Whether a host is one of these: named, or under a "*." one (hunt). */
+export function hostListed(hosts: Iterable<string>, host: string): boolean {
+  for (const listed of hosts) {
+    if (listed === host || (listed.startsWith("*.") && host.endsWith(listed.slice(1)))) return true;
+  }
+  return false;
+}
 
 const httpsUrl = z.url({ protocol: /^https$/, error: "Use an https:// address." }).max(2000);
 
@@ -322,10 +334,9 @@ export const portalConfigSchema = z
     test: z.strictObject({ keywords: z.string().min(1).max(100), place: z.string().max(100).default(""), country: z.string().regex(/^[a-z]{2}$/) }),
   })
   .superRefine((config, issue) => {
-    const listed = new Set(config.hosts);
     const reached = [config.base, ...config.fields.flatMap((field) => (field.type === "choice" ? field.options.map((option) => option.base) : []))];
     for (const address of reached) {
-      if (address && !listed.has(new URL(address).hostname)) issue.addIssue({ code: "custom", message: `${new URL(address).hostname} isn't in hosts.`, path: ["hosts"] });
+      if (address && !hostListed(config.hosts, new URL(address).hostname)) issue.addIssue({ code: "custom", message: `${new URL(address).hostname} isn't in hosts.`, path: ["hosts"] });
     }
     if (config.kind !== "jobposting" && !config.search.items) issue.addIssue({ code: "custom", message: "Say where the list of postings is.", path: ["search", "items"] });
     if (config.search.each) {

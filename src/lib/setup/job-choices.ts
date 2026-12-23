@@ -67,6 +67,21 @@ export const PORTAL_GUIDES: Readonly<Record<string, PortalGuide>> = {
     cost: "Free, with no key.",
     steps: [],
   },
+  RECRUITEE: {
+    about: "The job boards of companies that hire with Recruitee, read straight from each board, with whole postings. Its list starts empty: add a company's name on Recruitee, or paste a link to its board, in Settings.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  TEAMTAILOR: {
+    about: "The career sites of companies that hire with Teamtailor, read from each site's job feed. Its list starts empty: add a company's name on Teamtailor, or paste a link to its career site there, in Settings.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
+  BAMBOOHR: {
+    about: "The job boards of companies that hire with BambooHR, read straight from each board; a posting's whole text comes when you open it. It starts with Cellulant, Busara and Akros, which hire in Africa; change the list in Settings.",
+    cost: "Free, with no key.",
+    steps: [],
+  },
   WEWORKREMOTELY: {
     about: "Remote jobs from We Work Remotely, many open to people anywhere in the world.",
     cost: "Free, with no key.",

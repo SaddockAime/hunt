@@ -12,7 +12,7 @@ import { EMPTY_QUERY, experienceAskedFor, experienceRangeAskedFor, POSTED_WITHIN
 import { fetchPosting, guardedLookup } from "@/lib/posting-fetch";
 import { robotsAllowed, robotsAnswered } from "@/lib/startups/robots";
 
-import type { PortalConfig, PostingSpec } from "./format";
+import { hostListed, type PortalConfig, type PostingSpec } from "./format";
 import { JOBPOSTING_SPEC, jobPostingsIn } from "./jobposting";
 import { listEntries } from "./list-field";
 import { allHold, EACH_NAME, fill, type Tables, type TemplateValues } from "./template";
@@ -184,7 +184,7 @@ async function answerOnce(config: PortalConfig, start: URL, headers: Record<stri
   let url = start;
   for (let redirects = 0; ; redirects++) {
     if (url.protocol !== "https:" && !(url.protocol === "http:" && ownHosts.has(url.hostname))) throw fail("changed", `${url.pathname}: not https`);
-    if (!hosts.has(url.hostname)) throw fail("changed", `${url.pathname}: ${url.hostname} isn't in the config's hosts`);
+    if (!hostListed(hosts, url.hostname)) throw fail("changed", `${url.pathname}: ${url.hostname} isn't in the config's hosts`);
     // hunt: a feed or a page is read only where the site's robots.txt allows; an API is used as its terms say, so it isn't checked.
     if (config.kind !== "json" && !(await robotsAllowed(url.href))) {
       throw (await robotsAnswered(url.href)) ? fail("robots", `${url.pathname}: robots.txt asks programs not to read it`) : fail("unavailable", `${url.pathname}: robots.txt couldn't be read`);

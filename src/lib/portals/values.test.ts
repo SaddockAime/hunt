@@ -13,6 +13,8 @@ describe("templates", () => {
     expect(fill("{base}/jobs/{id}/{keywords}", { ...context.values, base: "https://x.example/a b" }, {}, { inUrl: true })).toBe("https://x.example/a b/jobs/a%2Fb/UX%20designer");
     expect(fill("{id|base64|raw}", { id: "10000-1234" }, {}, { inUrl: true })).toBe("MTAwMDAtMTIzNA==");
     expect(fill("{week|map:posted}", { week: "week" }, context.tables)).toBe("7");
+    expect(fill("https://{id|before:/}.example/{id|after:/}", { id: "acme/305" }, {}, { inUrl: true })).toBe("https://acme.example/305");
+    expect(fill("{id|before:/}-{id|after:/}", { id: "305" }, {})).toBe("305-305");
   });
 
   it("decides when a parameter is sent", () => {

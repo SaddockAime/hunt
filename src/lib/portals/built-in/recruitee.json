@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "id": "RECRUITEE",
+  "name": "Recruitee",
+  "version": "1.0.0",
+  "description": "The job boards of companies you choose that hire with Recruitee, read straight from each board, with whole postings.",
+  "tag": "Companies you choose · free, no key",
+  "termsUrl": "https://recruitee.com/terms",
+  "countries": null,
+  "kinds": [
+    "any"
+  ],
+  "radius": false,
+  "hosts": [
+    "*.recruitee.com"
+  ],
+  "maxMegabytes": 20,
+  "fields": [
+    {
+      "name": "boards",
+      "type": "list",
+      "label": "Boards",
+      "max": 25,
+      "default": [],
+      "help": "A company's board name, as in acme.recruitee.com, or a link to its board."
+    }
+  ],
+  "kind": "json",
+  "search": {
+    "url": "https://{each}.recruitee.com/api/offers/",
+    "each": {
+      "field": "boards",
+      "atOnce": 4
+    },
+    "items": "offers",
+    "posting": {
+      "id": "id",
+      "url": {
+        "path": "careers_url",
+        "link": true
+      },
+      "applyLink": {
+        "join": [
+          {
+            "value": "https://"
+          },
+          {
+            "template": "{each}"
+          },
+          {
+            "value": ".recruitee.com/o/"
+          },
+          {
+            "path": "slug"
+          },
+          {
+            "value": "/c/new"
+          }
+        ],
+        "with": ""
+      },
+      "title": {
+        "path": "title",
+        "squash": true
+      },
+      "company": {
+        "first": [
+          "company_name",
+          {
+            "template": "{each|title}"
+          }
+        ]
+      },
+      "place": "location",
+      "remote": "remote",
+      "salary": {
+        "min": "salary.min",
+        "max": "salary.max",
+        "currency": "salary.currency",
+        "period": "salary.period"
+      },
+      "postedAt": {
+        "as": "iso",
+        "path": "published_at"
+      },
+      "closesAt": "close_at",
+      "description": {
+        "join": [
+          {
+            "path": "description",
+            "clean": "htmlText"
+          },
+          {
+            "path": "requirements",
+            "clean": "htmlText"
+          }
+        ],
+        "with": "\n\n"
+      },
+      "complete": "description"
+    },
+    "keepMinutes": 30,
+    "localFilter": true
+  },
+  "details": {
+    "type": "none"
+  },
+  "test": {
+    "country": "us",
+    "keywords": "engineer"
+  }
+}

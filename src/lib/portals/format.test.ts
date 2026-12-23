@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parsePortalConfig, portalConfigSchema } from "./format";
+import { hostListed, parsePortalConfig, portalConfigSchema } from "./format";
 import { boardsSample, feedSample, jobPostingSample, jsonSample } from "./samples.test-data";
 
 const problems = (config: unknown) => {
@@ -29,6 +29,16 @@ describe("portal configs", () => {
     expect(problems(hosts("localhost"))).not.toEqual([]);
     expect(problems({ ...jsonSample, base: "https://elsewhere.example/v2" })).toEqual(["hosts: elsewhere.example isn't in hosts."]);
     expect(problems({ ...jsonSample, base: "http://api.sample.example/v2" })).toEqual([expect.stringContaining("https://")]);
+  });
+
+  it("lets a host stand for every name under a site, and nothing wider (hunt)", () => {
+    expect(problems({ ...jsonSample, hosts: ["api.sample.example", "*.recruitee.com"] })).toEqual([]);
+    expect(problems({ ...jsonSample, hosts: ["api.sample.example", "*.com"] })).not.toEqual([]);
+    expect(problems({ ...jsonSample, hosts: ["api.sample.example", "acme.*.com"] })).not.toEqual([]);
+    expect(hostListed(["*.recruitee.com"], "acme.recruitee.com")).toBe(true);
+    expect(hostListed(["*.recruitee.com"], "recruitee.com")).toBe(false);
+    expect(hostListed(["*.recruitee.com"], "acme.recruitee.com.evil.example")).toBe(false);
+    expect(hostListed(["*.recruitee.com"], "evilrecruitee.com")).toBe(false);
   });
 
   it("checks the names and filters its templates and conditions use", () => {
