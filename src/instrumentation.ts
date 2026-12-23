@@ -69,6 +69,12 @@ export async function register() {
       startAgentSchedule();
     });
 
+    await step("autopilot schedule", async () => {
+      // hunt: autopilot's sends, every 30 seconds while it's on; a send a restart interrupted waits for the user.
+      const { startAutopilotSchedule } = await import("@/lib/autopilot/schedule");
+      startAutopilotSchedule();
+    });
+
     await step("notification schedule", async () => {
       // Notifications' deliveries that are due, every minute (E26-1).
       const { startNotificationSchedule } = await import("@/lib/notifications/notify");

@@ -27,6 +27,7 @@ import { setupHref, setupStepFromParam } from "@/lib/setup-guide";
 
 import { ProfileImport } from "../../(app)/profile/import/profile-import";
 import { AiStep } from "./ai-step";
+import { EmailStep } from "./email-step";
 import { GoogleStep } from "./google-step";
 import { JobsStep } from "./jobs-step";
 import { ScoringStep } from "./scoring-step";
@@ -50,8 +51,8 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
         lead={
           <>
             <p>
-              A few steps get it ready: an AI to write your resumes and letters, where to look for jobs, how to judge them, your Gmail and
-              calendar, and your profile.
+              A few steps get it ready: an AI to write your resumes and letters, your profile, where to look for jobs, how to judge them, and
+              how to send your applications.
             </p>
             <p className="mt-3">
               Each step says where to go, what to click and what to copy back here. You can skip any of them and come back later from Settings.
@@ -81,12 +82,15 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
     const choice = choiceOf(view.provider, view.baseUrl);
     const rows = [
       { label: "AI", value: usable ? (choice ? aiChoice(choice).name : providerOption(view.provider).name) : null, href: "/settings?section=ai" },
+      { label: "Profile", value: name.trim() || null, href: "/profile" },
       { label: "Job search", value: portalNames(enabledPortals(jobs)) || null, href: "/settings?section=jobs" },
       { label: "Scoring", value: SCORER_INFO[scoring.scorer].name, href: "/settings?section=scoring" },
-      { label: "Gmail and Calendar", value: connection.status === "connected" ? connection.email : null, href: "/settings?section=google" },
-      // hunt: the other way to send and to find replies, without Google (Settings → Mailbox).
-      { label: "Mailbox", value: mailbox?.email ?? null, href: "/settings?section=mailbox" },
-      { label: "Profile", value: name.trim() || null, href: "/profile" },
+      // hunt: how applications go out by email: Google, a mailbox, or the mail app, which needs nothing.
+      {
+        label: "Email",
+        value: connection.status === "connected" ? connection.email : (mailbox?.email ?? "Your mail app"),
+        href: connection.status === "connected" ? "/settings?section=google" : "/settings?section=mailbox",
+      },
     ];
     return (
       <SetupFrame step="done" title="You're all set" complete lead="Anything you skipped waits in Settings, and so does this guide, under About.">
@@ -176,35 +180,42 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
   }
 
   if (step === "scoring") {
-    const view = scoringView(await loadScoringConfig());
+    const [view, aiUsable] = await Promise.all([loadScoringConfig().then(scoringView), isAiUsable()]);
     return (
       <SetupFrame
         step="scoring"
         title="How to judge a posting"
-        complete={view.scorer === "AI" || view.scorer === "BASIC" || view.keys[view.scorer] === "set" || view.keys[view.scorer] === "env"}
+        complete={(view.scorer === "AI" && aiUsable) || view.scorer === "BASIC" || view.keys[view.scorer] === "set" || view.keys[view.scorer] === "env"}
         lead="Score in Positions and the job agent say how well a posting fits your profile, so you can see the good ones first. Without an AI, the basic match scores them for free. Tailored resumes and letters are written by your AI; without one, you make them from your base resume."
       >
-        <ScoringStep initial={view} />
+        <ScoringStep initial={view} aiUsable={aiUsable} />
       </SetupFrame>
     );
   }
 
   if (step === "google") {
-    const [connection, client, origin] = await Promise.all([googleView(), googleClientView(), requestOrigin()]);
+    const [connection, client, origin, mailbox] = await Promise.all([googleView(), googleClientView(), requestOrigin(), loadMailAccount()]);
     const uri = redirectUri(origin);
+    const connected =
+      connection.status === "connected" ? { via: "google" as const, email: connection.email } : mailbox ? { via: "mailbox" as const, email: mailbox.email } : null;
     return (
       <SetupFrame
         step="google"
-        title="Gmail and Calendar"
-        complete={connection.status === "connected"}
-        lead="Optional, and the longest step. With your Google account connected, hunt sends applications from your Gmail, links employers' replies to them, drafts your answers and offers times you're free. It takes a few pages in Google Cloud, done once."
+        title="Sending your applications"
+        complete={connected !== null}
+        lead="Optional. When a posting asks for an email, hunt writes it for you. Choose how it goes out: from your own mail app needs no setup at all. Nothing is ever sent without your click."
       >
-        <GoogleStep
-          connection={connection}
-          client={client}
-          redirectUri={uri}
-          addressProblem={googleAddressProblem(uri)}
-          outcome={typeof google === "string" ? google : null}
+        <EmailStep
+          connected={connected}
+          google={
+            <GoogleStep
+              connection={connection}
+              client={client}
+              redirectUri={uri}
+              addressProblem={googleAddressProblem(uri)}
+              outcome={typeof google === "string" ? google : null}
+            />
+          }
         />
       </SetupFrame>
     );

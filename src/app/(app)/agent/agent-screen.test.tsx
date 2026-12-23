@@ -80,9 +80,9 @@ describe("AgentScreen (E16-6)", () => {
     const search = { id: "one", name: "Incomplete", query: { keywords: "Designer", place: "", country: "", radiusKm: 25 as const, remoteOnly: false, postedWithin: "any" as const }, enabled: false, sort: 0, profileId: null, allProfiles: false, createdAt: new Date(), updatedAt: new Date() };
     open({ searches: [search], searchHistory: [{ searchId: "one", searchName: search.name, found: 3, fresh: 0, error: null, at: "Tue 20 Oct, 07:00", batchMessage }] });
     expect(screen.getByText("Designer · No country selected")).toBeInTheDocument();
-    expect(screen.getByText(/Last source request completed:/)).toBeInTheDocument();
+    expect(screen.getByText(/Last looked:/)).toBeInTheDocument();
     expect(screen.queryByText(/Last success/)).not.toBeInTheDocument();
-    expect(screen.getByText(batchMessage ? `Batch outcome: ${batchMessage}` : "Batch pending or still processing; discovery counts may be incomplete.")).toBeInTheDocument();
+    expect(screen.getByText(batchMessage ? `What happened: ${batchMessage}` : "Still working on this run; the numbers may change.")).toBeInTheDocument();
   });
 
   it("shows quota, per-search results and historical attribution without changing review actions", () => {
@@ -96,14 +96,14 @@ describe("AgentScreen (E16-6)", () => {
       searchResults: [result, { ...result, searchId: "gone", searchName: "Removed", error: null }],
       drafts: [card("d1", 84, { applicationId: "app-1", searches: [{ searchId: "one", searchName: "Original" }, { searchId: null, searchName: "Removed" }] })],
     });
-    expect(screen.getByText("Requests left in 24 hours").nextElementSibling).toHaveTextContent("JSearch: 1 of 3 · FreeHire: 3 of 3");
-    expect(screen.getByText("Whole-batch quota eligibility").nextElementSibling).toHaveTextContent("Wed 21 Oct, 07:00 (Europe/Berlin)");
-    expect(screen.getByText("Renamed · Enabled")).toBeInTheDocument();
-    expect(screen.getByText(/Last source request failed:/)).toHaveTextContent("10 found · 4 new to agent");
+    expect(screen.getByText("Lookups left today, per job site").nextElementSibling).toHaveTextContent("JSearch: 1 of 3 · FreeHire: 3 of 3");
+    expect(screen.getByText("Can run again from").nextElementSibling).toHaveTextContent("Wed 21 Oct, 07:00 (Europe/Berlin)");
+    expect(screen.getByText("Renamed · On")).toBeInTheDocument();
+    expect(screen.getByText(/Last look failed:/)).toHaveTextContent("10 found · 4 new");
     expect(screen.getByText("Run as “Original”")).toBeInTheDocument();
     expect(screen.getByText(/Removed \(deleted search\):/)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Facts" })).toHaveTextContent("Found byOriginal, Removed (deleted search)");
-    expect(screen.getByText(/Found counts may overlap/)).toBeInTheDocument();
+    expect(screen.getByText(/numbers don.t add up to a total/)).toBeInTheDocument();
   });
 
   it("says what it searches, when it ran and when it runs next (E32-5)", () => {
@@ -113,7 +113,7 @@ describe("AgentScreen (E16-6)", () => {
     expect(bar.getByText("Next run Wed 21 Oct, 07:00")).toBeInTheDocument();
     expect(bar.getByText("Ran Tue 20 Oct, 07:00 · 3 of 3 requests left today")).toBeInTheDocument();
     expect(screen.getByText("Last run: 2 new postings are waiting for a look.")).toBeInTheDocument();
-    expect(screen.getByText("Enabled searches").nextElementSibling).toHaveTextContent("0 of 0");
+    expect(screen.getByText("Searches switched on").nextElementSibling).toHaveTextContent("0 of 0");
     expect(screen.getByText("Next run").nextElementSibling).toHaveTextContent("Wed 21 Oct, 07:00");
   });
 

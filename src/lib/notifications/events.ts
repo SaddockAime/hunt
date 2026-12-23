@@ -45,6 +45,10 @@ export type EventData = {
   "deadline.soon": { applications: { id: string; title: string; company: string; days: number }[] };
   /** A new version of Dossier (E26-7). */
   "version.new": { version: string; url: string };
+  /** hunt: autopilot sent an application the user let it send. */
+  "autopilot.sent": { applicationId: string; title: string; company: string; via: "email" | "site" };
+  /** hunt: autopilot left an application to the user, with hunt's reason. */
+  "autopilot.needs-you": { applicationId: string; title: string; company: string; why: string };
 };
 
 export type EventName = keyof EventData;
@@ -109,6 +113,26 @@ export const EVENTS: { [N in EventName]: EventDefinition<N> } = {
       title: `A draft is ready: ${data.title}`,
       text: `The job agent prepared a draft for ${data.title}${data.company ? ` at ${data.company}` : ""}${data.coverage ? `, which covers ${data.coverage.hit} of ${data.coverage.total} requirements` : ""}. It waits for your review.`,
       path: "/agent",
+    }),
+  },
+  "autopilot.sent": {
+    label: "Autopilot sent an application",
+    hint: "Each time autopilot sends an application you let it send. Only while autopilot is on.",
+    on: true,
+    message: (data) => ({
+      title: `Autopilot sent: ${data.title}`,
+      text: `Your application${data.company ? ` to ${data.company}` : ""} went out ${data.via === "email" ? "by email, with your PDFs" : "on their site"}.`,
+      path: `/applications/${data.applicationId}`,
+    }),
+  },
+  "autopilot.needs-you": {
+    label: "Autopilot needs you",
+    hint: "When autopilot leaves an application to you: a robot check, a sign-in, or a question it can't answer.",
+    on: true,
+    message: (data) => ({
+      title: `Needs you: ${data.title}`,
+      text: `${data.company ? `${data.company}: ` : ""}${data.why}`,
+      path: `/applications/${data.applicationId}`,
     }),
   },
   "documents.written": {

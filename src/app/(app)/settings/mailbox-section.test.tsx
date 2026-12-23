@@ -45,6 +45,10 @@ describe("MailboxSection (hunt)", () => {
     const form = screen.getByRole("form", { name: "Connect a mailbox" });
     expect(within(form).getByRole("link", { name: /Make an app password/ })).toHaveAttribute("href", "https://myaccount.google.com/apppasswords");
     await user.selectOptions(within(form).getByLabelText("Provider"), "icloud");
+    // A known provider's servers are filled in and folded away, with its app password steps shown.
+    expect(within(form).getByRole("list", { name: "Making an app password for iCloud Mail" })).toHaveTextContent("App-Specific Passwords");
+    expect(within(form).queryByLabelText("IMAP server (reading)")).not.toBeInTheDocument();
+    await user.click(within(form).getByRole("button", { name: "Change them" }));
     expect(within(form).getByLabelText("IMAP server (reading)")).toHaveValue("imap.mail.me.com");
     expect(within(form).getByLabelText("SMTP port")).toHaveValue("587");
     await user.type(within(form).getByLabelText("Email address"), "jane@icloud.com");

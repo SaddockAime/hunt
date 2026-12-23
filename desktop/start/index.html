@@ -17,19 +17,19 @@
         <div class="options">
           <button type="button" class="option" id="pick-local" disabled aria-describedby="local-note">
             <span class="option-title">On this computer</span>
-            <span class="option-text">Everything stays in one file on this computer, with no server or Docker. Scheduled work only runs while the app is open.</span>
-            <span id="local-note" class="option-note">Not ready yet</span>
+            <span class="option-text">Best for most people. Everything stays in one file on this computer, with nothing else to install. The daily job search runs only while the app is open.</span>
+            <span id="local-note" class="option-note">Not part of this download: choose “On my server”, or download the full app again from hunt&#8217;s Releases page on GitHub</span>
           </button>
           <button type="button" class="option" id="pick-server">
             <span class="option-title">On my server</span>
-            <span class="option-text">Connect to your own hunt. Your data stays on your server, and this app is its window.</span>
+            <span class="option-text">Only if you already run hunt yourself, such as with Docker. Your data stays there, and this app is its window.</span>
           </button>
         </div>
       </section>
 
       <section id="server" hidden>
         <h1>Connect to your server</h1>
-        <p class="lead">The address you open hunt at in a browser.</p>
+        <p class="lead">The address you open hunt at in a browser, such as http://localhost:3000.</p>
         <form id="server-form" novalidate>
           <label for="address">Your server's address</label>
           <input id="address" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://hunt.example.com" aria-describedby="server-message" />

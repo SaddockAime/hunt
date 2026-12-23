@@ -5,6 +5,10 @@ import { APP_PORT, appEnv, FAKE_AI_PORT, FAKE_GOOGLE_PORT, FAKE_JOBS_PORT, SHARD
 // End-to-end tests (E11-2): a production build (`yarn build` first) with its
 // own database, a fake AI server and fake job sources, in headless Chromium.
 // See DEVELOPMENT.md → "End-to-end tests".
+
+// The static files the standalone server doesn't copy itself; scripts/e2e.sh copies them once for all its runs.
+const copyStatic = process.env.E2E_STATIC_COPIED ? "" : "cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/ && ";
+
 export default defineConfig({
   testDir: "e2e",
   // hunt: runs side by side (scripts/e2e.sh --shards) keep their traces apart.
@@ -63,10 +67,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      // The standalone server, as in the production image, with the static
-      // files it doesn't copy itself.
-      command:
-        "yarn prisma migrate deploy && cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/ && node .next/standalone/server.js",
+      // The standalone server, as in the production image.
+      command: `yarn prisma migrate deploy && ${copyStatic}node .next/standalone/server.js`,
       url: `http://localhost:${APP_PORT}/login`,
       env: { ...appEnv(), HOSTNAME: "127.0.0.1" },
       reuseExistingServer: false,

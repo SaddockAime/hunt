@@ -12,6 +12,8 @@ export type MailboxPreset = {
   /** Where the provider makes app passwords. */
   appPasswords: string | null;
   note: string;
+  /** hunt: how to make the app password, step by step, for someone who has never made one. */
+  steps?: readonly string[];
 };
 
 export const MAILBOX_PRESETS: readonly MailboxPreset[] = [
@@ -22,6 +24,11 @@ export const MAILBOX_PRESETS: readonly MailboxPreset[] = [
     smtp: { host: "smtp.gmail.com", port: 465 },
     appPasswords: "https://myaccount.google.com/apppasswords",
     note: "Needs 2-Step Verification on your Google account, then an app password. The simplest way to connect Gmail: no Google Cloud project.",
+    steps: [
+      "Turn on 2-Step Verification in your Google Account's Security page, if it isn't on already. Google asks for it before it makes app passwords.",
+      "Open Make an app password (below), type hunt as its name, and press Create.",
+      "Google shows a password of 16 letters once. Copy it and paste it below as the App password.",
+    ],
   },
   {
     id: "yahoo",
@@ -30,6 +37,11 @@ export const MAILBOX_PRESETS: readonly MailboxPreset[] = [
     smtp: { host: "smtp.mail.yahoo.com", port: 465 },
     appPasswords: "https://login.yahoo.com/myaccount/security/",
     note: "Make an app password under Account security.",
+    steps: [
+      "Open Make an app password (below) and sign in to Yahoo.",
+      "Find Generate app password (or App passwords), name it hunt, and press Generate.",
+      "Copy the password Yahoo shows and paste it below as the App password.",
+    ],
   },
   {
     id: "icloud",
@@ -38,6 +50,11 @@ export const MAILBOX_PRESETS: readonly MailboxPreset[] = [
     smtp: { host: "smtp.mail.me.com", port: 587 },
     appPasswords: "https://account.apple.com/account/manage",
     note: "Make an app-specific password under Sign-In and Security. The user name is your iCloud address.",
+    steps: [
+      "Open Make an app password (below) and sign in with your Apple Account.",
+      "Under Sign-In and Security, choose App-Specific Passwords, press the +, and name it hunt.",
+      "Copy the password Apple shows and paste it below as the App password.",
+    ],
   },
   {
     id: "fastmail",

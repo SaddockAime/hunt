@@ -130,7 +130,9 @@ export function OwnerCodeForm({
       <div className="flex flex-col gap-2 text-sm leading-[1.6] text-pretty">
         <h1 className="font-serif text-[28px] leading-[1.15] tracking-[-0.01em]">{purpose === "setup" ? "Choose your password" : "Enter the code"}</h1>
         {purpose === "setup" && <p className="text-muted">To show this is your copy of hunt, enter its setup code.</p>}
-        {command ? (
+        {initialCode ? (
+          <p className="text-muted">The code is filled in for you already: just choose a password you&apos;ll remember.</p>
+        ) : command ? (
           <>
             <p className="text-muted">On the computer hunt runs on, run this to see the code:</p>
             <Commands label={purpose === "setup" ? "Show the setup code" : "Show the reset code"} lines={[command]} />
@@ -141,9 +143,9 @@ export function OwnerCodeForm({
           </>
         ) : (
           <p className="text-muted">
-            Open the file {fileCode} in hunt&apos;s data folder: the <code className="font-mono text-label">DOSSIER_DATA_DIR</code> in{" "}
+            {purpose === "setup" && "The easiest place to find it is the window where you started hunt: it shows the code there. "}
+            Or open the file {fileCode} in hunt&apos;s data folder: the <code className="font-mono text-label">DOSSIER_DATA_DIR</code> in{" "}
             <code className="font-mono text-label">.env</code> (<code className="font-mono text-label">data-local</code> if you followed the README).
-            {purpose === "setup" && " hunt also shows it in the terminal when it starts."}
           </p>
         )}
         {purpose === "reset" && <p className="text-meta text-muted">The code works once, for {minutes} minutes.</p>}

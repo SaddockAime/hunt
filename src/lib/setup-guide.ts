@@ -3,16 +3,19 @@ import { z } from "zod";
 // The setup guide (E21): a few steps at /welcome that get a fresh install
 // ready, for people who have never seen an API key.
 
-export const SETUP_STEPS = ["start", "ai", "jobs", "scoring", "google", "profile", "done"] as const;
+// hunt: the profile comes early, right after the AI that can read a resume into it, since
+// everything hunt writes is built from it; email ("google", its id kept for saved guides
+// and Google's return address) comes last, and offers ways that need no setup.
+export const SETUP_STEPS = ["start", "ai", "profile", "jobs", "scoring", "google", "done"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 /** The steps in the guide's rail; Start and Done are the ends around them. */
 export const SETUP_RAIL: readonly { step: Exclude<SetupStep, "start" | "done">; name: string }[] = [
   { step: "ai", name: "AI" },
+  { step: "profile", name: "Profile" },
   { step: "jobs", name: "Job search" },
   { step: "scoring", name: "Scoring" },
-  { step: "google", name: "Gmail and Calendar" },
-  { step: "profile", name: "Profile" },
+  { step: "google", name: "Email" },
 ];
 
 /** Where the guide was left, and whether it's finished or was left for good. Saved in Settings as `setupGuide`. */

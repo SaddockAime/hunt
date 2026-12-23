@@ -39,7 +39,6 @@ describe("NavLinks", () => {
       "Documents",
       "Profile",
       "Base resume",
-      "Usage",
       "Settings",
       "Help",
     ]);
@@ -54,7 +53,8 @@ describe("NavLinks", () => {
     expect(currentItem("/resume")).toEqual(["Base resume"]);
     expect(currentItem("/jobs")).toEqual(["Positions"]);
     expect(currentItem("/startups")).toEqual(["Startups"]);
-    expect(currentItem("/usage")).toEqual(["Usage"]);
+    // hunt: Usage is reached from Settings → AI provider, so Settings stays current there.
+    expect(currentItem("/usage")).toEqual(["Settings"]);
     expect(currentItem("/settings")).toEqual(["Settings"]);
   });
 

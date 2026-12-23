@@ -197,7 +197,7 @@ const external = (href: string, children: ReactNode) => (
 );
 
 /** The IMAP and SMTP form; Connect signs in to both before anything is saved. */
-function ImapForm({ mailbox, onDone }: { mailbox: MailboxView; onDone: () => void }) {
+export function ImapForm({ mailbox, onDone }: { mailbox: MailboxView; onDone?: () => void }) {
   const router = useRouter();
   const saved = mailbox?.kind === "imap" ? mailbox : null;
   const [preset, setPreset] = useState(saved ? (MAILBOX_PRESETS.find((entry) => entry.imap.host === saved.imapHost)?.id ?? "other") : "gmail");
@@ -212,6 +212,9 @@ function ImapForm({ mailbox, onDone }: { mailbox: MailboxView; onDone: () => voi
     smtpPort: String(saved?.smtpPort ?? chosen.smtp.port),
   });
   const [connecting, start] = useSafeTransition();
+  // hunt: a known provider's servers are filled in and folded away; they show for another provider, or on request.
+  const [servers, setServers] = useState(false);
+  const showServers = servers || preset === "other";
   const set = (name: keyof typeof fields) => (event: { target: { value: string } }) => setFields({ ...fields, [name]: event.target.value });
 
   const choose = (id: string) => {
@@ -235,7 +238,7 @@ function ImapForm({ mailbox, onDone }: { mailbox: MailboxView; onDone: () => voi
         }),
       );
       if (result.ok) {
-        onDone();
+        onDone?.();
         router.refresh();
       }
     });
@@ -255,6 +258,13 @@ function ImapForm({ mailbox, onDone }: { mailbox: MailboxView; onDone: () => voi
           <p className="text-meta text-muted">
             {chosen.note} {chosen.appPasswords && external(chosen.appPasswords, "Make an app password")}
           </p>
+          {chosen.steps && (
+            <ol aria-label={`Making an app password for ${chosen.label}`} className="ml-5 flex list-decimal flex-col gap-1 text-meta text-muted">
+              {chosen.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          )}
         </div>
         <div className="grid grid-cols-1 gap-x-[18px] gap-y-5 sm:grid-cols-2">
           <Input label="Email address" type="email" autoComplete="email" required value={fields.email} onChange={set("email")} />
@@ -268,15 +278,29 @@ function ImapForm({ mailbox, onDone }: { mailbox: MailboxView; onDone: () => voi
             value={fields.password}
             onChange={set("password")}
           />
-          <span aria-hidden className="max-sm:hidden" />
-          <Input label="IMAP server (reading)" spellCheck={false} required value={fields.imapHost} onChange={set("imapHost")} />
-          <Input label="IMAP port" inputMode="numeric" required value={fields.imapPort} onChange={set("imapPort")} />
-          <Input label="SMTP server (sending)" spellCheck={false} required value={fields.smtpHost} onChange={set("smtpHost")} />
-          <Input label="SMTP port" inputMode="numeric" required value={fields.smtpPort} onChange={set("smtpPort")} />
+          {showServers && (
+            <>
+              <span aria-hidden className="max-sm:hidden" />
+              <Input label="IMAP server (reading)" spellCheck={false} required value={fields.imapHost} onChange={set("imapHost")} />
+              <Input label="IMAP port" inputMode="numeric" required value={fields.imapPort} onChange={set("imapPort")} />
+              <Input label="SMTP server (sending)" spellCheck={false} required value={fields.smtpHost} onChange={set("smtpHost")} />
+              <Input label="SMTP port" inputMode="numeric" required value={fields.smtpPort} onChange={set("smtpPort")} />
+            </>
+          )}
         </div>
-        <p className="text-meta text-muted">
-          Ports 993 and 465 are encrypted from the start; any other port must offer STARTTLS, or hunt won&apos;t send the password.
-        </p>
+        {showServers ? (
+          <p className="text-meta text-muted">
+            Ports 993 and 465 are encrypted from the start; any other port must offer STARTTLS, or hunt won&apos;t send the password.
+          </p>
+        ) : (
+          <p className="text-meta text-muted">
+            hunt knows {chosen.label}&apos;s mail servers.{" "}
+            <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setServers(true)}>
+              Change them
+            </button>{" "}
+            only if your provider told you to.
+          </p>
+        )}
         <Button type="submit" className="self-start" disabled={connecting}>
           {connecting ? "Signing in…" : "Connect"}
         </Button>

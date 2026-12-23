@@ -10,12 +10,9 @@ import { toast } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { emailAddresses } from "@/lib/application-email";
 import { sendWithGmail } from "@/lib/google/actions";
+import type { GmailSender } from "@/lib/mail/sender";
 
-/**
- * Whether Gmail can send, for the Email tab: the account it sends from, or
- * why not. hunt: `via` the mailbox in Settings → Mailbox when Gmail isn't connected.
- */
-export type GmailSender = { from: string; via?: "gmail" | "imap" | "microsoft" } | { from: null; reason: "not-configured" | "not-connected" | "no-permission" };
+export type { GmailSender } from "@/lib/mail/sender";
 
 /**
  * "Send with Gmail" (E15-2): sends the email from the connected account with
@@ -28,6 +25,8 @@ export function SendWithGmail({
   subject,
   attachments,
   sentBefore,
+  onSent,
+  undoable = true,
 }: {
   applicationId: string;
   sender: GmailSender;
@@ -36,6 +35,10 @@ export function SendWithGmail({
   attachments: string[];
   /** It went out through Gmail already. */
   sentBefore: boolean;
+  /** Once it went out, e.g. the apply session moving on to the next application. */
+  onSent?: () => void;
+  /** Whether the sent toast offers Undo; not where the screen has already moved on, as the apply session has. */
+  undoable?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -63,7 +66,9 @@ export function SendWithGmail({
       setOpen(false);
       const result = await sendWithGmail({ id: applicationId });
       if (!result.ok) return toast(result.error);
-      toastWithUndo(result.toast, result.data.eventId);
+      if (undoable) toastWithUndo(result.toast, result.data.eventId);
+      else if (result.toast) toast(result.toast);
+      onSent?.();
       router.refresh();
     });
 

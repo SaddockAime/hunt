@@ -5,14 +5,17 @@ import Link from "next/link";
 import { useState } from "react";
 import { useSafeTransition } from "@/hooks/use-safe-transition";
 
+import { AutopilotLine } from "@/components/autopilot-line";
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
 import { EmployerCheck } from "@/components/employer-check";
 import { SafetyNotice } from "@/components/safety-notice";
 import { toast, toastResult } from "@/components/toast";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AnswerItem } from "@/lib/answers";
+import { attachedNames, mailtoHref, type EmailFiles, type EmailParts } from "@/lib/application-email";
 import type { AppliedBefore } from "@/lib/applied-before";
+import type { AutopilotState } from "@/lib/autopilot/data";
 import type { ApplyHow } from "@/lib/apply-way";
 import { copyText } from "@/lib/copy-text";
 import type { Basics } from "@/lib/profile";
@@ -21,12 +24,15 @@ import type { SafetyCheck } from "@/lib/safety/rules";
 
 import { saveApplyWay, savePostingLink } from "./actions";
 import { AppliedBeforeNotice, ApplyBy, CopyChip, FormQuestions, StillOpenNotice, type ApplyByDay } from "./apply-helpers";
+import { MailAppSteps } from "./mail-app-steps";
+import { SendWithGmail, type GmailSender } from "./send-with-gmail";
 import { MarkAsSent } from "./status-control";
 
 // Ready to send (hunt, C9): everything a Draft needs to go out, in one
 // place, for the employer's own form or email: their page, the PDFs, and
-// what forms ask for, a click to copy each. hunt never sends anything; Mark
-// as sent says the user did.
+// what forms ask for, a click to copy each. Nothing goes out without the
+// user's click: an email only on "Send now" in its confirmation, a form only
+// by the user on the employer's site. Mark as sent says the user did.
 
 /** What application forms ask for most, in the order they ask, from the profile's basics. */
 const FIELDS: readonly { key: keyof Basics; label: string }[] = [
@@ -57,6 +63,11 @@ export function ReadyToSend({
   answers = [],
   before = [],
   aiReady = false,
+  email = null,
+  files = { resume: null, letter: null },
+  sender = null,
+  onEmailSent,
+  autopilot = null,
 }: {
   applicationId: string;
   /** The saved link to the posting, or "". */
@@ -83,12 +94,23 @@ export function ReadyToSend({
   before?: readonly AppliedBefore[];
   /** With AI, a form's own questions can be pasted for draft answers. */
   aiReady?: boolean;
+  /** In the session: the email written on the Email tab, to send right here; null before it's written. */
+  email?: EmailParts | null;
+  /** In the session: the PDFs' file names, which a sent email attaches. */
+  files?: EmailFiles;
+  /** In the session: who the email goes out from when a mailbox or Gmail can send; null when only the mail app can. */
+  sender?: GmailSender | null;
+  /** In the session: the email went out on the user's "Send now". */
+  onEmailSent?: () => void;
+  /** hunt: where it stands with autopilot, on the application's page; null when autopilot has nothing of it. */
+  autopilot?: AutopilotState | null;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   // The way the user chose here shows at once; the server's answer follows when the page is read again.
   const [chosen, setChosen] = useState<"EMAIL" | "SITE" | null>(null);
   const base: ApplyHow = apply ?? { way: "UNKNOWN", email: "", url: postingUrl, said: false };
   const how: ApplyHow = chosen ? { ...base, way: chosen, said: true } : base;
+  const byEmail = how.way === "EMAIL";
   const fields = FIELDS.flatMap(({ key, label }) => {
     const value = basics[key];
     return typeof value === "string" && value.trim() ? [{ key, label, value: value.trim() }] : [];
@@ -112,10 +134,12 @@ export function ReadyToSend({
             Ready to send
           </h2>
           <p className="text-meta text-muted">
-            {how.way === "EMAIL" ? "This posting asks for an email. Send it with these." : "Apply on the employer's page with these."} hunt never sends anything for you.
+            {byEmail ? "This posting asks for an email. Send it with these." : "Apply on the employer's page with these."}
+            {autopilot ? "" : " hunt never sends anything for you."}
           </p>
         </div>
       )}
+      {!inSession && autopilot && <AutopilotLine applicationId={applicationId} state={autopilot} />}
 
       {/* Before anything goes out: what to look at first, when there's something. */}
       {inSession && <StillOpenNotice applicationId={applicationId} hasLink={Boolean(postingUrl)} />}
@@ -124,8 +148,19 @@ export function ReadyToSend({
       {employer && <EmployerCheck company={employer.company} url={postingUrl} description={employer.description} initial={employer.found} />}
 
       <ol className="flex flex-col gap-3.5 text-sm">
-        <Step n={1} title={how.way === "EMAIL" ? "Send it by email" : "Open where to apply"}>
-          {how.way === "EMAIL" ? (
+        <Step n={1} title={byEmail ? "Send it by email" : "Open where to apply"}>
+          {byEmail && inSession ? (
+            <SessionEmail
+              applicationId={applicationId}
+              address={how.email}
+              email={email}
+              files={files}
+              sender={sender}
+              onSent={onEmailSent}
+              copy={copy}
+              copied={copied}
+            />
+          ) : byEmail ? (
             <EmailWay applicationId={applicationId} email={how.email} copy={(value) => copy("address", "The address", value)} copied={copied === "address"} />
           ) : (
             <>
@@ -140,6 +175,7 @@ export function ReadyToSend({
                   </Link>
                 </p>
               )}
+              <SiteTips email={basics.email?.trim() ?? ""} />
             </>
           )}
           <WayChoice applicationId={applicationId} way={how.way} said={how.said} onChosen={setChosen} />
@@ -160,11 +196,25 @@ export function ReadyToSend({
                 </DownloadPdfButton>
               )}
             </div>
+            <p className="text-meta text-muted">{downloadHint(byEmail, inSession && Boolean(sender?.from))}</p>
           </Step>
         )}
 
-        <Step n={hasResume || hasLetter ? 3 : 2} title="Fill in the form">
+        <Step n={hasResume || hasLetter ? 3 : 2} title={byEmail ? "If they have a form too" : "Fill in the form"}>
+          {fields.length > 0 && (
+            <p className="text-meta text-muted">Press a button to copy that detail, then paste it into the form&apos;s box: Ctrl+V on a computer, or press and hold on a phone.</p>
+          )}
           <ul aria-label="Copy into the form" className="flex flex-wrap gap-1.5">
+            {fields.length > 1 && (
+              <li>
+                <CopyChip
+                  label="All my details"
+                  title="Each detail on its own line, to paste where a form has one big box, or to keep beside you"
+                  done={copied === "all"}
+                  onClick={() => void copy("all", "Your details", fields.map(({ label, value }) => `${label}: ${value}`).join("\n"))}
+                />
+              </li>
+            )}
             {fields.map(({ key, label, value }) => (
               <li key={key}>
                 <CopyChip label={label} title={value} done={copied === key} onClick={() => void copy(key, label, value)} />
@@ -220,6 +270,134 @@ export function ReadyToSend({
   );
 }
 
+/** Where the downloaded PDFs go, and what to do with them. */
+function downloadHint(byEmail: boolean, sendsFromHere: boolean): string {
+  if (!byEmail) {
+    return "They save to your Downloads folder. On their site, choose the resume where the form asks for a resume or CV, and the letter where it asks for a cover letter, or paste the letter's text with the button below.";
+  }
+  if (sendsFromHere) return "Sending from here attaches them by itself. For your mail app, download them first: they save to your Downloads folder.";
+  return "Download them, they save to your Downloads folder, then attach them to the email.";
+}
+
+/** The application's Email tab, in a new tab so the session keeps its place. */
+function EmailTabLink({ applicationId, children }: { applicationId: string; children: string }) {
+  return (
+    <a href={`/applications/${applicationId}?tab=email`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-link underline-offset-2 hover:underline">
+      {children} <ExternalLink size={13} aria-hidden="true" />
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+/**
+ * Step 1 in the session when the posting asks for an email: the email itself,
+ * to send from the connected mailbox (after its confirmation) or from the
+ * user's own mail app, so the session never has to be left for it. Before
+ * it's written, the Email tab opens in a new tab, which keeps the session.
+ */
+function SessionEmail({
+  applicationId,
+  address,
+  email,
+  files,
+  sender,
+  onSent,
+  copy,
+  copied,
+}: {
+  applicationId: string;
+  /** The address the posting gives, or "". */
+  address: string;
+  email: EmailParts | null;
+  files: EmailFiles;
+  sender: GmailSender | null;
+  onSent?: () => void;
+  copy: (key: string, label: string, value: string) => Promise<void>;
+  copied: string | null;
+}) {
+  if (!email) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        {address && (
+          <p className="text-ink">
+            Send your application to <strong className="font-medium">{address}</strong>
+          </p>
+        )}
+        <p className="text-meta text-muted">The email isn&apos;t written yet. Write it on the application&apos;s Email tab: it opens in a new tab, so you keep your place here.</p>
+        <EmailTabLink applicationId={applicationId}>Write the email</EmailTabLink>
+      </div>
+    );
+  }
+  // Only the address on the email is sent to; the posting's is offered for the mail app and to copy.
+  const to = email.to.trim();
+  const shown = to || address;
+  const attachments = attachedNames(files);
+  return (
+    <div className="flex flex-col gap-2">
+      <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1">
+        <dt className="text-meta text-muted">To</dt>
+        <dd className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
+          {to || (
+            <span className="text-meta text-muted">
+              {address ? <>Not on the email yet. The posting gives <span className="text-ink">{address}</span>: add it on the Email tab.</> : "No address yet: add one on the Email tab."}
+            </span>
+          )}
+          {shown && <CopyChip label="Address" title={shown} done={copied === "address"} onClick={() => void copy("address", "The address", shown)} />}
+        </dd>
+        <dt className="text-meta text-muted">Subject</dt>
+        <dd className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
+          {email.subject}
+          {email.subject && <CopyChip label="Subject" title={email.subject} done={copied === "subject"} onClick={() => void copy("subject", "The subject", email.subject)} />}
+        </dd>
+      </dl>
+      <div aria-label="The email's message" className="max-h-40 overflow-y-auto rounded-control border border-line bg-canvas px-3 py-2 text-meta break-words whitespace-pre-wrap text-ink">
+        {email.body}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {sender?.from && (
+          <SendWithGmail applicationId={applicationId} sender={sender} to={to} subject={email.subject} attachments={attachments} sentBefore={false} onSent={onSent} undoable={false} />
+        )}
+        <CopyChip label="Message" title="The email's text, to paste into your mail app" done={copied === "body"} onClick={() => void copy("body", "The message", email.body)} />
+        <a href={mailtoHref({ ...email, to: shown })} className={buttonClassName("secondary", "sm")}>
+          Open in mail app
+        </a>
+      </div>
+      {sender?.from ? (
+        <p className="text-meta text-muted">“Send” shows what goes out and asks once more. It attaches your PDFs itself and moves this application to Sent.</p>
+      ) : (
+        <>
+          <MailAppSteps hasFiles={attachments.length > 0} done="I applied" />
+          <p className="text-meta text-muted">
+            To send straight from hunt next time, with the PDFs attached for you,{" "}
+            <a href="/settings?section=mailbox" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">
+              connect your mailbox in Settings
+            </a>
+            .
+          </p>
+        </>
+      )}
+      <EmailTabLink applicationId={applicationId}>Change the email</EmailTabLink>
+    </div>
+  );
+}
+
+/** What a non-technical person meets on an employer's site: an account, the upload, a robot check, the confirmation. */
+function SiteTips({ email }: { email: string }) {
+  return (
+    <div className="text-meta text-muted">
+      <p className="text-ink">What to expect on their site</p>
+      <ul aria-label="What to expect on their site" className="mt-1 ml-4 flex list-disc flex-col gap-0.5">
+        <li>
+          Some sites ask you to make an account first. Use {email ? <span className="text-ink">{email}</span> : "your usual email address"} and a password you&apos;ll remember: your browser can save it for you.
+        </li>
+        <li>Upload your resume where it asks for a resume or CV. Some sites then fill in parts of the form from it: check what they filled.</li>
+        <li>A box like “I&apos;m not a robot” is for you to tick yourself.</li>
+        <li>After you submit, look for a confirmation page or email: that&apos;s your proof it arrived. Then come back here and say so.</li>
+      </ul>
+    </div>
+  );
+}
+
 /** Step 1 when the posting asks for an email: who to send it to, and the Email tab, where it's written. hunt sends nothing. */
 function EmailWay({ applicationId, email, copy, copied }: { applicationId: string; email: string; copy: (value: string) => Promise<void>; copied: boolean }) {
   return (
@@ -229,7 +407,7 @@ function EmailWay({ applicationId, email, copy, copied }: { applicationId: strin
           <span className="text-ink">
             Send your application to <strong className="font-medium">{email}</strong>
           </span>
-          <CopyChip label="address" title={email} done={copied} onClick={() => void copy(email)} />
+          <CopyChip label="Address" title={email} done={copied} onClick={() => void copy(email)} />
         </div>
       ) : (
         <p className="text-meta text-muted">The posting says to email it but doesn&apos;t give an address we could read. Add one on the Email tab.</p>
@@ -312,7 +490,7 @@ function PostingLink({ applicationId, initial, listing = false }: { applicationI
           {listing ? "See the listing" : "Open the posting"} on {siteOf(url)} <ExternalLink size={13} aria-hidden="true" />
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
-        <button type="button" className="text-meta text-muted underline-offset-2 hover:text-ink hover:underline" onClick={() => setEditing(true)}>
+        <button type="button" className="min-h-6 text-meta text-muted underline-offset-2 hover:text-ink hover:underline" onClick={() => setEditing(true)}>
           Change link
         </button>
       </div>

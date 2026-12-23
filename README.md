@@ -5,13 +5,24 @@
 <h1 align="center">hunt</h1>
 
 <p align="center">
-  Your job search, on your own computer: find jobs in Rwanda, across Africa and anywhere remote, get a tailored CV and cover letter for each one, and track every application. Free without any AI, sharper with one. You always press Submit yourself.
+  Your job search, on your own computer: find jobs in Rwanda, across Africa and anywhere remote, get a tailored CV and cover letter for each one, and track every application. Free without any AI, sharper with one. You press Send yourself, unless you turn on autopilot.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs">
 </p>
+
+## Start here: the easy way
+
+No commands to type, and nothing else to install:
+
+1. Open the [latest release](https://github.com/SaddockAime/hunt/releases/latest) and download the file for your computer: the `.exe` for **Windows**, or the `.AppImage` for **Linux**.
+2. Open the file you downloaded. On Windows a blue box may say "Windows protected your PC": that's because hunt is free and isn't signed by a company. Choose **More info**, then **Run anyway**.
+3. When hunt asks where to keep your data, choose **On this computer**.
+4. The setup guide walks you through the rest, one question at a time. You can skip anything and come back later.
+
+On a Mac, or to use hunt from your phone too, run it with Docker: see [Which devices](#which-devices).
 
 ## What it saves you
 
@@ -21,20 +32,21 @@
 - **Losing track:** every application, where it stands, what you sent, and what needs you this week.
 - **Scams:** every posting is checked for the signs of a fake job before you spend time on it.
 
-hunt never sends an application on its own: you always press Send yourself.
+hunt never sends an application on its own unless you turn on **autopilot**, and even then only what you approve, after a wait in which you can stop it.
 
 ## What hunt does
 
 - **One profile, every CV:** write it once, or import an existing resume (PDF, Word or Markdown), and print a clean base resume in one of twelve themes.
 - **Documents without a job:** make a resume and cover letter for a kind of role ("Programme officer, health, Kigali"), with or without a posting to aim at, and keep them in a list. They aren't applications: nothing is tracked or sent from there, and one click turns a set into a Draft application when you find the role. See [docs/documents.md](docs/documents.md).
-- **Find jobs:** ReliefWeb (NGO, UN and development jobs in every country), Himalayas and We Work Remotely (remote jobs, many open to Rwanda), MyJobMag Kenya, company boards (Greenhouse, Lever, Ashby and Workable, starting with ones that hire in Rwanda and East Africa, such as African Leadership University and One Acre Fund) and remote feeds from the portal catalog, plus JSearch and Adzuna if you add their free keys. The same job from several sources shows once.
+- **Find jobs:** ReliefWeb (NGO, UN and development jobs in every country), Himalayas and We Work Remotely (remote jobs, many open to Rwanda), MyJobMag Kenya, company boards (Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor and BambooHR, starting with ones that hire in Rwanda and East Africa, such as African Leadership University, One Acre Fund and Cellulant) and remote feeds from the portal catalog, plus JSearch and Adzuna if you add their free keys. The same job from several sources shows once.
 - **A job agent that never applies:** up to five saved searches, run once a day. It scores what's new against your profile and keeps the best for you to review: Apply, Later or Skip, by keyboard if you like.
 - **A scam check on every posting:** hunt reads each posting's wording for the signs of a fake job, such as a fee to apply, a request for bank details, ID copies or codes, pay by mobile money or crypto, or contact only over WhatsApp, and says "Likely a scam" or "Check before you apply" with the posting's own words. The job agent never scores or drafts a likely scam. **Check this employer** reads the employer's own website and how old its web address is, and **Never show this company** keeps a company out for good. It works without AI, and it can't prove an employer is real: it shows you what there is to see.
 - **A tailored CV and cover letter for each job,** using only facts from your profile. What the posting asks for and you don't have is shown as a gap, never made up. Documents can be in English, French, Swahili, Kinyarwanda and more.
 - **Writing that reads like you wrote it:** letters and emails follow the usual way of writing them in each language: French letters close with "Veuillez agréer…", German ones with "Mit freundlichen Grüßen". hunt leaves out the stock phrases that give AI writing away ("passionate about", "leverage", "I am thrilled to"), and marks any that slip in with **Reads as generic** and a plainer way to say it. Paste a letter you wrote yourself under **Your writing voice**, and drafts follow your style.
-- **Ready to send:** the employer's page, both PDFs, and your details a click away to copy into their form. Then **Mark as sent**. hunt never sends anything for you.
+- **Ready to send:** the employer's page, both PDFs, and your details a click away to copy into their form. Then **Mark as sent**. Without autopilot, hunt never sends anything for you.
 - **To apply, one after another:** every draft you've approved waits in one list, the soonest closing date first. **Start applying** goes through them one at a time: check the posting, open the employer's page, attach the PDFs, copy what the form asks for, then **I applied**. You apply yourself each time; hunt only records that you did, and how.
 - **Less typing:** write the answers forms always ask for (salary, notice period, right to work) once, and copy each with a click where you apply. hunt keeps each job's closing date, from the job source or the posting's own words: Positions says "Closes in 3 days" and can sort by it, the job agent puts what closes soon first and skips what has closed, and the dashboard's calendar shows the days your drafts must go out by. Before you spend time on an application, hunt looks once at the posting's page and says if it has gone. A second application to the same company says what you sent there before. A follow-up is filled in from a template you write once.
+- **Autopilot, if you want it (off until you turn it on):** in Settings → Job agent, let hunt send the applications you approve. Each one waits a few minutes first (you choose how long), so you can stop it on **To apply**. It sends at most the number a day you choose, only for postings that cover enough of what they ask, never for one the scam check or **Check this employer** flags, and never one you approved before turning it on. Email applications go out from your connected Gmail or mailbox with your PDFs. In the desktop app, it can also fill in and submit forms on Greenhouse, Lever, Ashby, Workable, Recruitee and Teamtailor, in a hidden window that is never signed in anywhere: it submits only a form it filled in completely, and leaves any form with a sign-in, an “I'm not a robot” check or a question it can't answer filled in for you to finish. It ticks a box saying you read the employer's privacy notice only if you let it, and never any other box. Forms on BambooHR, SmartRecruiters and other sites stay yours to fill in. The dashboard's **Autopilot today** says what went out and what needs you.
 - **Always know where you applied:** each application keeps its record: when you approved it, when you sent it and how. **Where I applied** lists everything you sent, and downloads it as a CSV file for a spreadsheet. If you use hunt from Claude, Claude can't mark an application as sent: it can only say so, and hunt asks you to confirm.
 - **Track everything:** a board from draft to offer, and a dashboard with your week-by-week progress and what's worth a look next.
 - **The whole journey of each application:** its stages across the top, each with the day it got there, and one timeline of everything that happened: when you approved and sent it, replies, follow-ups, interviews and the offer. No Gmail needed: log a reply with **They replied** and a follow-up with **I followed up**.
@@ -116,7 +128,7 @@ The setup guide asks for the essentials. These are the settings that make the bi
 4. **Settings → Job search:** turn on your sources and add their free keys:
    - **ReliefWeb:** NGO, UN and development jobs, strong in Rwanda and across Africa. Free, but it needs an app name that ReliefWeb approves, which can take a few days. Request it early.
    - **Himalayas** (remote jobs, filtered to the ones open to people in your country), **We Work Remotely**, **MyJobMag Kenya** and **FreeHire:** free, with no key.
-   - **Greenhouse, Lever, Ashby and Workable:** the job boards of companies you choose, free, with no key. Each starts with a list of boards that hire in Rwanda and East Africa (Lever's starts empty); add a company by pasting its board's name or link in Settings → Job search. Switched off until you switch them on.
+   - **Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor and BambooHR:** the job boards of companies you choose, free, with no key. Most start with a list of boards that hire in Rwanda and East Africa (Lever's, Recruitee's and Teamtailor's start empty); add a company by pasting its board's name or link in Settings → Job search. Switched off until you switch them on.
    - **Adzuna:** a free developer key, with no card.
    - **JSearch** (LinkedIn, Indeed and more): a free plan from OpenWeb Ninja, with a small number of searches each month.
    - **Browse portals:** more company boards and remote job feeds from the catalog.

@@ -13,6 +13,10 @@ import type { ApplyItem, ApplyQueue } from "@/lib/apply-queue";
 import { cn } from "@/lib/cn";
 
 import { approveAgentDraft } from "../agent/actions";
+import type { GmailSender } from "../applications/[id]/send-with-gmail";
+import { AutopilotLine } from "@/components/autopilot-line";
+import type { AutopilotState } from "@/lib/autopilot/data";
+
 import { ApplySession } from "./apply-session";
 
 // hunt: To apply. The drafts the user approved, the soonest closing date
@@ -24,7 +28,20 @@ const row = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line py
 
 const name = (item: { company: string; role: string }) => [item.company, item.role].filter(Boolean).join(", ");
 
-export function ApplyScreen({ queue, aiReady = false }: { queue: ApplyQueue; /** With AI, a form's own questions can be pasted in the session for draft answers. */ aiReady?: boolean }) {
+export function ApplyScreen({
+  queue,
+  aiReady = false,
+  senders = {},
+  autopilot = null,
+}: {
+  queue: ApplyQueue;
+  /** With AI, a form's own questions can be pasted in the session for draft answers. */
+  aiReady?: boolean;
+  /** Who each email would go out from, when a mailbox or Gmail can send; missing or null when only the mail app can. */
+  senders?: Readonly<Record<string, GmailSender | null>>;
+  /** hunt: where each draft stands with autopilot, while it's on or something of its waits. */
+  autopilot?: { on: boolean; states: Readonly<Record<string, AutopilotState>> } | null;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useSafeTransition();
   /** The session's queue, as it was when it started, and where it begins. */
@@ -40,7 +57,11 @@ export function ApplyScreen({ queue, aiReady = false }: { queue: ApplyQueue; /**
     <>
       <PageHeader
         title="To apply"
-        description="The drafts you've approved, the soonest closing date first. You apply on the employer's own page and say so here. hunt never sends an application for you."
+        description={
+          autopilot?.on
+            ? "The drafts you've approved, the soonest closing date first. Autopilot sends the ones it may, each after a wait you can stop; the rest are yours to send."
+            : "The drafts you've approved, the soonest closing date first. Apply the way each posting asks, by email or on the employer's own page, and say so here. Nothing goes out without your click."
+        }
         actions={
           <Button aria-disabled={queue.ready.length === 0 || undefined} onClick={() => queue.ready.length > 0 && begin()}>
             Start applying
@@ -122,6 +143,7 @@ export function ApplyScreen({ queue, aiReady = false }: { queue: ApplyQueue; /**
                   <Button variant="secondary" size="sm" onClick={() => begin(index)}>
                     Apply <span className="sr-only">to {name(item)}</span>
                   </Button>
+                  {autopilot?.states[item.id] && <AutopilotLine applicationId={item.id} state={autopilot.states[item.id]} about={name(item)} className="basis-full" />}
                 </li>
               ))}
             </ul>
@@ -142,6 +164,7 @@ export function ApplyScreen({ queue, aiReady = false }: { queue: ApplyQueue; /**
           start={session.start}
           answers={queue.answers}
           aiReady={aiReady}
+          senders={senders}
           onClose={() => {
             setSession(null);
             router.refresh();

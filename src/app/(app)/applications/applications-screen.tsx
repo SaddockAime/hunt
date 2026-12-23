@@ -44,7 +44,7 @@ export type ApplicationsScreenProps = {
 };
 
 const HINTS: Record<View, string> = {
-  board: "Drag a card to change its status",
+  board: "Drag a card, or open it, to change its status",
   list: "Click a row to open it",
 };
 

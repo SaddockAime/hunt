@@ -62,6 +62,9 @@ if [ "$shards" -le 1 ]; then
 fi
 
 mkdir -p test-results
+# The static files, copied once here: runs side by side that each copied them collided ("File exists").
+cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/
+export E2E_STATIC_COPIED=1
 pids=""
 i=1
 while [ "$i" -le "$shards" ]; do

@@ -160,16 +160,17 @@ export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
   };
 
   const labels = (
-    <ol className="relative h-[76px]">
+    // hunt: on a phone the stages wrap in two columns; from sm up they sit over their columns of the picture.
+    <ol className="grid grid-cols-2 gap-4 sm:relative sm:block sm:h-[76px]">
       {funnel.map((step, index) => (
         <li
           key={step.stage}
-          className={`absolute top-0 flex flex-col gap-1 whitespace-nowrap ${index === last ? "right-0 items-end text-right" : ""}`}
+          className={`flex flex-col gap-1 sm:absolute sm:top-0 sm:whitespace-nowrap ${index === last ? "sm:right-0 sm:items-end sm:text-right" : ""}`}
           style={index === last ? undefined : { left: percentOf(column(index, last)) }}
         >
           <Link
             href={stageHref(step.stage)}
-            className={`flex flex-col gap-1 rounded-control text-ink no-underline hover:text-ink [&:hover>span:first-child]:underline ${index === last ? "items-end" : ""}`}
+            className={`flex flex-col gap-1 rounded-control text-ink no-underline hover:text-ink [&:hover>span:first-child]:underline ${index === last ? "sm:items-end" : ""}`}
           >
             <span className="text-sm underline-offset-3">{stageLabel(step.stage)}</span>
             <span className="font-serif text-2xl leading-none tabular-nums">{step.count}</span>
@@ -183,7 +184,7 @@ export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
   if (sent === 0) {
     return (
       <div className="relative overflow-x-auto">
-        <div className="min-w-[760px]">{labels}</div>
+        <div className="sm:min-w-[760px]">{labels}</div>
       </div>
     );
   }
@@ -235,10 +236,11 @@ export function FunnelChart({ funnel }: { funnel: readonly FunnelStep[] }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="relative overflow-x-auto">
-        <div className="min-w-[760px] pb-1">
+        <div className="pb-1 sm:min-w-[760px]">
           {labels}
           {/* The picture; the labels above and the table below have the same numbers for screen readers and keyboards. */}
-          <div className="relative" style={{ height }}>
+          {/* hunt: too narrow to read on a phone, where the stages above and the table below say it all. */}
+          <div className="relative max-sm:hidden" style={{ height }}>
             <div ref={picture} aria-hidden="true" className="absolute inset-0">
               <svg viewBox={`0 0 ${WIDTH} ${height}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
                 {funnel.map((step, index) => {

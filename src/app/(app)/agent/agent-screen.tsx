@@ -180,21 +180,21 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
         />
         {view.lastRun?.message && !running && <p className="text-meta text-muted">Last run: {view.lastRun.message}</p>}
         <details className="text-meta text-muted">
-          <summary className="cursor-pointer hover:text-ink">Runs, searches and limits</summary>
+          <summary className="cursor-pointer hover:text-ink">Runs, searches and limits: the details</summary>
           <div className="mt-3 flex max-w-[860px] flex-col gap-4">
             <dl className="rounded-card border border-line-card bg-card px-5 py-1">
               <Fact label="Agent">{view.enabled ? "Enabled" : "Off"}</Fact>
-              <Fact label="Enabled searches">
+              <Fact label="Searches switched on">
                 {enabled.length} of {view.searches.length}
               </Fact>
               <Fact label="Last run">{view.lastRun ? view.lastRun.at : "Not yet"}</Fact>
               <Fact label="Next run">{view.nextRun ?? "Off"}</Fact>
-              <Fact label="Requests left in 24 hours">
+              <Fact label="Lookups left today, per job site">
                 {view.budget.length > 0
                   ? view.budget.map((portal) => `${portal.name}: ${Math.max(0, AGENT_MAX_SOURCE_REQUESTS_PER_DAY - portal.used)} of ${AGENT_MAX_SOURCE_REQUESTS_PER_DAY}`).join(" · ")
-                  : "No portal the agent can ask"}
+                  : "No job site the agent can ask"}
               </Fact>
-              <Fact label="Whole-batch quota eligibility">
+              <Fact label="Can run again from">
                 {view.nextEligibility} ({view.timeZone})
               </Fact>
             </dl>
@@ -203,23 +203,23 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
                 {view.searches.map((search) => {
                   const last = view.searchHistory.find((result) => result.searchId === search.id);
                   return <li key={search.id} className="border-t border-line pt-3 text-sm">
-                    <p className="break-words font-medium">{search.name} · {search.enabled ? "Enabled" : "Disabled"}</p>
+                    <p className="break-words font-medium">{search.name} · {search.enabled ? "On" : "Off"}</p>
                     <p className="text-meta text-muted break-words">{search.query.keywords}{search.query.place ? ` · ${search.query.place}` : ""} · {search.query.country.toUpperCase() || "No country selected"}</p>
-                    <p className="text-meta text-muted">{last ? `${last.error ? "Last source request failed" : "Last source request completed"}: ${last.at} · ${last.found} found · ${last.fresh} new to agent` : "Not run yet (no retained result)."}</p>
-                    {last && <p className="text-xs text-muted">{last.batchMessage ? `Batch outcome: ${last.batchMessage}` : "Batch pending or still processing; discovery counts may be incomplete."}</p>}
+                    <p className="text-meta text-muted">{last ? `${last.error ? "Last look failed" : "Last looked"}: ${last.at} · ${last.found} found · ${last.fresh} new` : "Not run yet."}</p>
+                    {last && <p className="text-xs text-muted">{last.batchMessage ? `What happened: ${last.batchMessage}` : "Still working on this run; the numbers may change."}</p>}
                     {last?.searchName !== undefined && last.searchName !== search.name && <p className="text-xs text-muted">Run as “{last.searchName}”</p>}
                     {last?.error && <p className="text-meta text-error">{last.error}</p>}
                   </li>;
                 })}
               </ol>}
               {view.searchResults.length > 0 && <div className="border-t border-line pt-3">
-                <h3 className="text-field font-medium">Last batch discovery results</h3>
+                <h3 className="text-field font-medium">What the last run found</h3>
                 <ul className="mt-2 flex flex-col gap-2 text-meta text-muted">{view.searchResults.map((result) => <li key={result.searchId} className="break-words">
-                  {result.searchName}{!view.searches.some((search) => search.id === result.searchId) ? " (deleted search)" : ""}: {result.found} found · {result.fresh} new to agent{result.error ? ` · ${result.error}` : " · Every portal answered"}
+                  {result.searchName}{!view.searches.some((search) => search.id === result.searchId) ? " (deleted search)" : ""}: {result.found} found · {result.fresh} new{result.error ? ` · ${result.error}` : " · Every job site answered"}
                 </li>)}</ul>
               </div>}
-              <p className="text-meta text-muted">Found counts may overlap between searches; do not add them up as unique postings. New to agent is counted at each search, before the shared batch is deduplicated and scored. Candidates retain the search names used when found, even after renaming or deletion.</p>
-              <p className="text-meta text-muted">Each enabled search asks every portal switched on that covers its country for its first page; the Bundesagentur für Arbeit is never asked. Each portal takes at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests in a rolling 24 hours, including failed attempts, on top of its own plan. A run waits until the whole batch fits; manual runs also wait at least an hour after the previous run. Each run shares a limit of {view.maxScores} AI scores{view.autoDraft ? ` and ${view.maxDrafts} automatic drafts` : "; automatic drafts are off"} across all searches; what it doesn&apos;t score stays in Positions unscored.</p>
+              <p className="text-meta text-muted">Two searches can find the same posting, so the numbers don&apos;t add up to a total. “New” means the agent hadn&apos;t seen it before; duplicates are removed before scoring. A posting keeps the name of the search that found it, even if you rename or delete that search later.</p>
+              <p className="text-meta text-muted">Each search that&apos;s on asks the job sites you switched on for its country, one page each; the Bundesagentur für Arbeit is never asked. To be polite to them, hunt asks each site at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} times a day, failed tries included, and waits until a whole run fits; a run you start yourself also waits an hour after the last one. One run scores at most {view.maxScores} postings with your AI{view.autoDraft ? ` and writes at most ${view.maxDrafts} drafts` : "; it doesn't write drafts on its own"}. Anything left unscored waits in Positions.</p>
             </section>
           </div>
         </details>

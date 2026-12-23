@@ -15,7 +15,8 @@ import { sendSmtp } from "./smtp";
 // hunt: which mailbox hunt sends from when the user presses Send: Gmail when
 // it's connected and may send, otherwise the mailbox in Settings → Mailbox,
 // otherwise Gmail anyway, whose refusal says what to fix.
-// Each send is the user's own click; nothing here sends on its own.
+// Each send is the user's own click, or autopilot's for an application the user
+// let it send (src/lib/autopilot); nothing here decides to send on its own.
 
 export type SendingRoute = { kind: "gmail" | "imap" | "microsoft"; address: string };
 

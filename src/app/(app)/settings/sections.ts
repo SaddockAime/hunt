@@ -9,11 +9,11 @@ export const SETTINGS_SECTIONS = [
   // hunt: any mailbox, or Microsoft.
   { id: "mailbox", label: "Mailbox" },
   { id: "notifications", label: "Notifications" },
-  { id: "connector", label: "MCP connector" },
   // hunt: two-step sign-in.
   { id: "signin", label: "Sign-in" },
   { id: "data", label: "Data and backups" },
   { id: "about", label: "About" },
+  { id: "connector", label: "MCP connector" },
 ] as const;
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
@@ -25,8 +25,10 @@ export type SettingsPage = SettingsSectionId | "overview";
 export const SETTINGS_GROUPS: readonly { label: string; sections: readonly SettingsSectionId[] }[] = [
   { label: "Writing", sections: ["ai", "documents", "scoring"] },
   { label: "Finding work", sections: ["jobs", "agent"] },
-  { label: "Connected", sections: ["google", "mailbox", "notifications", "connector"] },
+  { label: "Connected", sections: ["google", "mailbox", "notifications"] },
   { label: "Your data · About", sections: ["signin", "data", "about"] },
+  // hunt: for people who also use Claude's apps; most never need it.
+  { label: "Extras", sections: ["connector"] },
 ];
 
 export const settingsLabel = (id: SettingsSectionId) => SETTINGS_SECTIONS.find((section) => section.id === id)!.label;

@@ -22,6 +22,14 @@ export function emailParts(units: Unit[]): EmailParts {
   return { to: text("to"), subject: text("subject"), body: text("body") };
 }
 
+/** The PDFs an application's email carries, by file name. */
+export type EmailFiles = { resume: string | null; letter: string | null };
+
+/** The names of the PDFs there are, the resume first. */
+export function attachedNames(files: EmailFiles): string[] {
+  return [files.resume, files.letter].filter((name): name is string => name !== null);
+}
+
 /** The units of an email, in order. */
 export function emailUnits(parts: EmailParts): Unit[] {
   return EMAIL_UNITS.map((id) => ({ id, label: EMAIL_LABELS[id], text: parts[id] }));

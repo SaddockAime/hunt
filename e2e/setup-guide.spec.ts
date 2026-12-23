@@ -52,6 +52,11 @@ test("opens by itself on a fresh install and walks through every step", { tag: "
   expect(saved.count).toBe(0);
   await page.getByRole("link", { name: "Continue →" }).click();
 
+  // Profile, right after the AI: the import, inside the guide.
+  await expect(page.getByRole("heading", { name: "Your profile" })).toBeVisible();
+  await expect(page.locator("input[type=file]")).toBeAttached();
+  await page.getByRole("link", { name: "Skip this step →" }).click();
+
   // Job search (E22-9): where and what, then JSearch ticked with a key, checked against the fake source.
   await expect(page.getByRole("heading", { name: "Where to look for jobs" })).toBeVisible();
   await page.getByRole("radio", { name: "Any kind of job" }).click();
@@ -61,8 +66,10 @@ test("opens by itself on a fresh install and walks through every step", { tag: "
   await expect(page.getByText("It works: hunt can search JSearch.")).toBeVisible();
   await page.getByRole("link", { name: "Continue →" }).click();
 
-  // Scoring: your AI is the choice already; the other scoring models come with their key steps and a check (E25-8).
+  // Scoring: your AI is the choice already; the other scoring models, folded away, come with their key steps and a check (E25-8).
   await expect(page.getByRole("radio", { name: "Your AI" })).toBeChecked();
+  await expect(page.getByRole("radio")).toHaveCount(2);
+  await page.getByRole("button", { name: "Other ways to score, with a key of their own" }).click();
   await expect(page.getByRole("radio")).toHaveCount(5);
   await page.getByRole("radio", { name: /^OpenRouter/ }).click();
   await expect(page.getByRole("list", { name: "Setting up OpenRouter" })).toBeVisible();
@@ -75,21 +82,22 @@ test("opens by itself on a fresh install and walks through every step", { tag: "
   await expect(page.getByRole("radio", { name: "Your AI" })).toBeChecked();
   await page.getByRole("link", { name: "Continue →" }).click();
 
-  // Google: the steps, the address to copy, and Connect once a client is saved.
-  await expect(page.getByRole("heading", { name: "Gmail and Calendar" })).toBeVisible();
+  // Email: the mail app needs nothing; a mailbox takes an app password; Google Cloud has its steps, the address to copy, and Connect.
+  await expect(page.getByRole("heading", { name: "Sending your applications" })).toBeVisible();
+  await page.getByRole("radio", { name: "Just my mail app" }).click();
+  await expect(page.getByText("That's all: nothing to set up.")).toBeVisible();
+  await page.getByRole("radio", { name: "Connect my mailbox" }).click();
+  await expect(page.getByRole("form", { name: "Connect a mailbox" })).toBeVisible();
+  await page.getByRole("radio", { name: "Gmail and Calendar, through Google Cloud" }).click();
   await expect(page.getByText(/\/api\/google\/callback$/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect Google" })).toHaveAttribute("aria-disabled", "true");
   await expectAccessible(page);
   await page.getByRole("link", { name: "Skip this step →" }).click();
 
-  // Profile: the import, inside the guide.
-  await expect(page.getByRole("heading", { name: "Your profile" })).toBeVisible();
-  await expect(page.locator("input[type=file]")).toBeAttached();
-  await page.getByRole("link", { name: "Skip this step →" }).click();
-
   // Done: what's set up, and the usage ping question once the guide is behind.
   await expect(page.getByRole("heading", { name: "You're all set" })).toBeVisible();
   await expect(page.getByRole("definition").filter({ hasText: "JSearch" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "Your mail app" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Fill in your profile" })).toBeVisible();
   await page.getByRole("link", { name: "Go to the dashboard" }).click();
   await expect(page).toHaveURL("/");

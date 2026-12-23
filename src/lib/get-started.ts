@@ -73,7 +73,7 @@ const ITEMS: readonly Omit<GetStartedItem, "done">[] = [
   {
     id: "notifications",
     title: "Get the agent's finds on your phone",
-    why: "By email, ntfy or a webhook.",
+    why: "A message when the agent finds something: by email, or on your phone with the free ntfy app.",
     href: "/settings?section=notifications",
     optional: true,
   },

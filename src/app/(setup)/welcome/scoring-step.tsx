@@ -17,24 +17,47 @@ import { InstructionList } from "./instruction-list";
 
 type Status = { state: "idle" } | { state: "checking" } | { state: "connected" } | { state: "failed"; message: string };
 
-const OPTIONS: readonly { value: Scorer; name: string; description: string; tag: string }[] = SCORERS.map((scorer) =>
-  scorer === "AI"
-    ? { value: scorer, name: "Your AI", description: "The AI you chose scores each posting and says in its own words why it fits. Nothing more to set up.", tag: "Recommended" }
-    : { value: scorer, name: SCORER_INFO[scorer].name, description: SCORER_INFO[scorer].description, tag: SCORER_INFO[scorer].tag },
-);
+type Option = { value: Scorer; name: string; description: string; tag: string };
+
+/** The two everyone can choose between; the scorers that need a key of their own come under "Other ways". */
+const MAIN: readonly Scorer[] = ["AI", "BASIC"];
+
+/** The choices, with the one that suits this install marked: your AI when there's one, else the free basic match. */
+function options(aiUsable: boolean): Option[] {
+  const option = (scorer: Scorer): Option => {
+    if (scorer === "AI") {
+      return {
+        value: scorer,
+        name: "Your AI",
+        description: aiUsable
+          ? "The AI you chose scores each posting and says in its own words why it fits. Nothing more to set up."
+          : "Scores with an AI, which isn't set up yet: choose one in the AI step first, or pick the basic match for now.",
+        tag: aiUsable ? "Recommended" : "Needs an AI",
+      };
+    }
+    const { name, description, tag } = SCORER_INFO[scorer];
+    return { value: scorer, name, description, tag: scorer === "BASIC" && !aiUsable ? `Recommended · ${tag}` : tag };
+  };
+  // Without an AI, the basic match comes first: it's the one that works.
+  const order = aiUsable ? SCORERS : ["BASIC" as const, ...SCORERS.filter((scorer) => scorer !== "BASIC")];
+  return order.map(option);
+}
 
 /**
  * The guide's scoring step (E21-4, E25-8): Score in Positions and the job
  * agent use your AI unless you choose another scoring model from the list,
  * which comes with its key steps and a check.
  */
-export function ScoringStep({ initial }: { initial: ScoringView }) {
+export function ScoringStep({ initial, aiUsable = true }: { initial: ScoringView; /** An AI is set up and ready, so "Your AI" is the one to recommend. */ aiUsable?: boolean }) {
   const router = useRouter();
   const [scorer, setScorer] = useState<Scorer>(initial.scorer);
   const [key, setKey] = useState("");
   const [model, setModel] = useState(initial.openrouterModel === OPENROUTER_SCORING_MODEL ? "" : initial.openrouterModel);
   const [status, setStatus] = useState<Status>({ state: "idle" });
   const info = SCORER_INFO[scorer];
+  const all = options(aiUsable);
+  // The scorers with a key of their own stay folded away unless one is already chosen.
+  const [more, setMore] = useState(!MAIN.includes(initial.scorer));
 
   const choose = async (next: Scorer) => {
     setScorer(next);
@@ -58,7 +81,14 @@ export function ScoringStep({ initial }: { initial: ScoringView }) {
 
   return (
     <div className="flex flex-col gap-8">
-      <ChoiceCards label="Score postings with" options={OPTIONS} value={scorer} onChange={(next) => void choose(next)} />
+      <div className="flex flex-col gap-3">
+        <ChoiceCards label="Score postings with" options={more ? all : all.filter((option) => MAIN.includes(option.value))} value={scorer} onChange={(next) => void choose(next)} />
+        {!more && (
+          <Button variant="text" size="sm" className="self-start" onClick={() => setMore(true)}>
+            Other ways to score, with a key of their own
+          </Button>
+        )}
+      </div>
       {info.key && info.setup && (
         <Card className="flex flex-col gap-6">
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[140px_1fr]">

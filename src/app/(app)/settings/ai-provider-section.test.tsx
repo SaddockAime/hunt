@@ -227,6 +227,9 @@ describe("AiProviderSection", () => {
 
   it("takes a timeout in seconds, empty for the default, which follows the card (public issue 118)", async () => {
     render(<AiProviderSection initial={local} />);
+    // Rarely changed, so it shows once asked for.
+    expect(screen.queryByLabelText("Timeout, in seconds")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "How long to wait for an answer" }));
     const field = screen.getByLabelText("Timeout, in seconds");
     expect(field).toHaveAttribute("placeholder", "300");
     expect(screen.getByText(/Empty uses 300, the default for a model on your own hardware\./)).toBeInTheDocument();

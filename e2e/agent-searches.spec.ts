@@ -170,7 +170,7 @@ test("all searches share scores/quota, retain partial source results and immutab
   // Three searches, and the one the fake answers with a 503 is asked once more (hunt: a gateway error is read again).
   expect(await fakeJobSearches()).toBe(before + 4);
   // The runs and limits are one click away (E32-5).
-  await page.getByText("Runs, searches and limits").click();
+  await page.getByText("Runs, searches and limits: the details").click();
   // hunt lets each portal be asked ten times a day: three are spent.
   await expect(page.getByText("JSearch: 7 of 10", { exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "What it found" })).toBeVisible();
@@ -178,9 +178,9 @@ test("all searches share scores/quota, retain partial source results and immutab
   expect(await sql(`SELECT count(*)::int AS count FROM "AgentCandidate" WHERE "skipReason" IS NULL`)).toEqual([{ count: 2 }]);
   expect(await sql(`SELECT "skipReason", count(*)::int AS count FROM "AgentCandidate" WHERE "skipReason" IS NOT NULL GROUP BY "skipReason"`)).toEqual([{ skipReason: "budget", count: 1 }]);
   expect(await sql(`SELECT s."searchName", count(*)::int AS count FROM "AgentCandidateSearch" s JOIN "AgentCandidate" c ON c.id = s."candidateId" WHERE c."skipReason" IS NULL GROUP BY s."searchName" ORDER BY s."searchName"`)).toEqual([{ searchName: "Design", count: 2 }, { searchName: "Overlap", count: 2 }]);
-  await expect(page.getByText(/Unavailable: 0 found · 0 new to agent · JSearch isn't answering right now/)).toBeVisible();
-  await expect(page.getByText(/Design: 3 found · 3 new to agent · Every portal answered/)).toBeVisible();
-  await expect(page.getByText(/Overlap: 3 found · 3 new to agent · Every portal answered/)).toBeVisible();
+  await expect(page.getByText(/Unavailable: 0 found · 0 new · JSearch isn't answering right now/)).toBeVisible();
+  await expect(page.getByText(/Design: 3 found · 3 new · Every job site answered/)).toBeVisible();
+  await expect(page.getByText(/Overlap: 3 found · 3 new · Every job site answered/)).toBeVisible();
   await page.getByRole("button", { name: "Run all now", exact: true }).click();
   // Requests are left, but a run by hand waits an hour after the last: nothing is asked.
   await expect(page.getByText(/The agent ran less than an hour ago\. Try again in \d+ minutes?\./).first()).toBeVisible();
@@ -197,7 +197,7 @@ test("all searches share scores/quota, retain partial source results and immutab
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete search", exact: true }).click();
   await expect(page.getByRole("switch", { name: "Overlap", exact: true })).toHaveCount(0);
   await page.goto("/agent");
-  await page.getByText("Runs, searches and limits").click();
+  await page.getByText("Runs, searches and limits: the details").click();
   await expect(page.getByText("Run as “Design”", { exact: true })).toBeVisible();
   await expect(page.getByText(/Overlap \(deleted search\): 3 found/)).toBeVisible();
   // In Positions, what it found keeps the names its searches had (E22-8).

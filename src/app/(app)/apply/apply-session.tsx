@@ -15,12 +15,15 @@ import type { ApplyItem } from "@/lib/apply-queue";
 import { copyText } from "@/lib/copy-text";
 
 import { ReadyToSend } from "../applications/[id]/ready-to-send";
+import type { GmailSender } from "../applications/[id]/send-with-gmail";
 import { MarkAsSent } from "../applications/[id]/status-control";
 
 // hunt: the apply session. The drafts ready to go out, one at a time: check
 // the posting, open the employer's page, attach the PDFs, copy what the form
-// asks for, then say "I applied". hunt sends nothing: every application goes
-// out by the user's own hand, and "I applied" only records that it did.
+// asks for, then say "I applied". For a posting that wants an email, the
+// email is right here, to send from the connected mailbox after a confirmation
+// or from the user's own mail app. Nothing goes out without the user's click,
+// and "I applied" only records what they did.
 // Keys: L for later, O to open the posting, Esc to stop.
 
 type Outcome = "applied" | "later" | "dropped";
@@ -33,11 +36,17 @@ export function recordedLine(company: string, via?: SentVia): string {
   return `Recorded: you sent this to ${company.trim() || "the employer"} yourself${(via && WAY[via]) ?? ""}. hunt sent nothing.`;
 }
 
+/** What's said once an email went out from the mailbox on the user's "Send now". */
+export function sentLine(company: string): string {
+  return `Sent: your email went to ${company.trim() || "the employer"} from your mailbox, with your PDFs. hunt moved it to Sent, and replies will show in the Inbox.`;
+}
+
 export function ApplySession({
   items,
   start = 0,
   answers = [],
   aiReady = false,
+  senders = {},
   onClose,
 }: {
   /** The queue as it was when the session started; it doesn't shift while the page refreshes. */
@@ -48,6 +57,8 @@ export function ApplySession({
   answers?: readonly AnswerItem[];
   /** With AI, a form's own questions can be pasted for draft answers. */
   aiReady?: boolean;
+  /** Who each email would go out from; missing or null when only the mail app can send it. */
+  senders?: Readonly<Record<string, GmailSender | null>>;
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(start);
@@ -100,8 +111,9 @@ export function ApplySession({
             </p>
           </div>
           <Dialog.Description className="text-meta text-muted">
-            {item?.apply.way === "EMAIL" ? "Send it by email, then say so here." : "Apply on the employer's own page, then say so here."} hunt never sends anything: “I applied” only records what you
-            did.
+            {item?.apply.way === "EMAIL"
+              ? "This one asks for an email: send it from here or from your mail app. Nothing goes out until you press Send."
+              : "Apply on the employer's own page, then come back and press “I applied”. hunt never fills in or sends anything there: “I applied” only records what you did."}
           </Dialog.Description>
 
           {recorded && (
@@ -143,6 +155,10 @@ export function ApplySession({
                 answers={answers}
                 before={item.before}
                 aiReady={aiReady}
+                email={item.email}
+                files={item.files}
+                sender={senders[item.id] ?? null}
+                onEmailSent={() => next("applied", sentLine(item.company))}
               />
 
               <div className={`flex flex-wrap items-center gap-2 border-t border-line pt-4 ${PHONE_ACTIONS}`}>

@@ -10,19 +10,19 @@ import { prisma } from "@/lib/prisma";
 // hunt: the record of an application (ApplicationEvent): what the user did or
 // confirmed themselves, each with its date, what was only suggested to
 // them, and what they logged by hand: a reply that came outside Gmail, a
-// follow-up they sent themselves. hunt never sends an application, so "sent" is always the user's word:
-// this is where that word is kept.
+// follow-up they sent themselves. "Sent" is the user's word, or autopilot's when the user turned it on
+// and let it send (detail.by): this is where that word is kept.
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
-const EVENT_KINDS = ["APPROVED", "SENT_CONFIRMED", "SENT_SUGGESTED", "SAFETY_ACKNOWLEDGED", "REPLY_LOGGED", "FOLLOW_UP_SENT"] as const;
+const EVENT_KINDS = ["APPROVED", "SENT_CONFIRMED", "SENT_SUGGESTED", "SAFETY_ACKNOWLEDGED", "REPLY_LOGGED", "FOLLOW_UP_SENT", "AUTOPILOT_ALLOWED"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 const details = {
   /** Approved: nothing more to say. */
   APPROVED: z.object({}).nullable().catch(null),
-  /** How it went out, when the user said. */
-  SENT_CONFIRMED: z.object({ via: z.enum(SentVia).nullable().catch(null) }).catch({ via: null }),
+  /** How it went out, when the user said; `by` autopilot when it sent it. */
+  SENT_CONFIRMED: z.object({ via: z.enum(SentVia).nullable().catch(null), by: z.enum(["autopilot"]).optional().catch(undefined) }).catch({ via: null }),
   /** The status asked for, and by which app. */
   SENT_SUGGESTED: z.object({ status: z.enum(ApplicationStatus).catch(ApplicationStatus.SENT), by: z.string().catch("") }).catch({ status: ApplicationStatus.SENT, by: "" }),
   SAFETY_ACKNOWLEDGED: z.object({}).nullable().catch(null),
@@ -32,6 +32,8 @@ const details = {
     .catch({ kind: ReplyKind.OTHER, text: "", summary: "" }),
   /** The user followed up themselves, outside hunt. */
   FOLLOW_UP_SENT: z.object({}).nullable().catch(null),
+  /** The user let autopilot send this draft. */
+  AUTOPILOT_ALLOWED: z.object({}).nullable().catch(null),
 } satisfies Record<EventKind, z.ZodType>;
 
 export type EventDetail<K extends EventKind> = z.output<(typeof details)[K]>;
@@ -63,7 +65,7 @@ export async function loadRecord(applicationId: string, db: Db = prisma): Promis
 export function recordLines(record: readonly ApplicationRecord[], { sent }: { sent: boolean }): RecordLine[] {
   const sentAt = new Set(record.filter((row) => row.kind === "SENT_CONFIRMED").map((row) => row.at.getTime()));
   return record.flatMap((row): RecordLine[] => {
-    if (row.kind === "SENT_CONFIRMED") return [{ id: row.id, kind: row.kind, at: row.at, via: eventDetail("SENT_CONFIRMED", row.detail).via }];
+    if (row.kind === "SENT_CONFIRMED") return [{ id: row.id, kind: row.kind, at: row.at, ...eventDetail("SENT_CONFIRMED", row.detail) }];
     if (row.kind === "APPROVED") return sentAt.has(row.at.getTime()) ? [] : [{ id: row.id, kind: row.kind, at: row.at }];
     // A suggestion left behind on a sent application was answered by the send.
     if (row.kind === "SENT_SUGGESTED") return sent ? [] : [{ id: row.id, kind: row.kind, at: row.at }];

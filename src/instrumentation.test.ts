@@ -20,6 +20,7 @@ vi.mock("@/lib/jobs/retention", () => ({ startJobSweep: step("sweep") }));
 vi.mock("@/lib/backup-schedule", () => ({ startBackupSchedule: step("backups") }));
 vi.mock("@/lib/google/sync", () => ({ startInboxSchedule: step("inbox") }));
 vi.mock("@/lib/agent/schedule", () => ({ startAgentSchedule: step("agent") }));
+vi.mock("@/lib/autopilot/schedule", () => ({ startAutopilotSchedule: step("autopilot") }));
 vi.mock("@/lib/notifications/notify", () => ({ startNotificationSchedule: step("notifications") }));
 vi.mock("@/lib/notifications/daily", () => ({ startDailyNotificationCheck: step("daily") }));
 vi.mock("@/lib/startups/schedule", () => ({ startStartupsSchedule: step("startups") }));
@@ -35,7 +36,7 @@ vi.mock("@/lib/agent/move-in", () => ({ moveAgentFinds: async () => (step("move-
 vi.mock("@/lib/usage-ping", () => ({ recordEnvChoice: asyncStep("ping"), usagePingNotice: () => null }));
 vi.mock("@/lib/settings-data", () => ({ loadSettings: async () => ({}) }));
 
-const SCHEDULERS = ["sweep", "backups", "inbox", "agent", "notifications", "daily", "startups", "archive"];
+const SCHEDULERS = ["sweep", "backups", "inbox", "agent", "autopilot", "notifications", "daily", "startups", "archive"];
 
 beforeEach(() => {
   calls.started = [];

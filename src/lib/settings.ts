@@ -12,6 +12,10 @@ import { AGENT_MAX_SLOTS_PER_RUN } from "@/lib/agent/limits";
 import { AI_TIMEOUT_LIMITS } from "@/lib/ai/provider-options";
 import { COVERS, coversFromScore, type Covers } from "@/lib/posting-coverage";
 
+/** hunt: autopilot's most sends a day, and the waits before a send the user can choose. */
+export const AUTOPILOT_MAX_PER_DAY = 20;
+export const AUTOPILOT_UNDO_MINUTES = [5, 10, 30, 60] as const;
+
 /** Date styles for documents (SET-6), labelled with an example as in the prototype. */
 export const DATE_FORMATS: readonly { value: DateFormat; label: string }[] = [
   { value: DateFormat.DAY_MONTH_YEAR, label: "27 September 2026" },
@@ -261,6 +265,20 @@ const settingsSchema = z.object({
   agentAutoDraft: flag(false),
   /** The latest runs, newest first. They belong to the install: exports leave them out (INSTALL_SETTINGS). */
   agentRuns: json(z.array(agentRunSchema)).catch([]),
+  // hunt: autopilot (src/lib/autopilot), off until the user turns it on and ticks "I understand". Only
+  // what they approve from autopilotSince on, or let it send one by one, goes out, within these limits.
+  autopilotOn: flag(false),
+  autopilotSince: z.iso.datetime().nullable().catch(null),
+  autopilotAcceptedAt: z.iso.datetime().nullable().catch(null),
+  /** Also fill in and submit forms on job sites it knows, in the desktop app on this computer. */
+  autopilotSites: flag(false),
+  /** Tick a form's required box saying the user read the employer's privacy notice, and no other. */
+  autopilotPrivacy: flag(false),
+  autopilotDailyCap: z.coerce.number().int().min(1).max(AUTOPILOT_MAX_PER_DAY).catch(5),
+  /** How much of a posting's requirements the profile must cover. */
+  autopilotCovers: z.enum(COVERS).catch("two-thirds"),
+  /** Minutes each send waits, so the user can stop it. */
+  autopilotUndoMinutes: z.coerce.number().refine((minutes) => (AUTOPILOT_UNDO_MINUTES as readonly number[]).includes(minutes)).catch(10),
   // Startups (#222): when the screen was last opened, since the daily refresh
   // only runs while it's in use, and what the last refresh found. They belong
   // to the install, not its data, so exports leave them out (INSTALL_SETTINGS).

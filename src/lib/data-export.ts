@@ -71,6 +71,15 @@ export const INSTALL_SETTINGS: readonly string[] = [
   "portalNotices",
   "notificationsDay",
   "notifiedVersion",
+  // hunt: an import must never turn autopilot on here, or carry over its limits and the user's "I understand".
+  "autopilotOn",
+  "autopilotSince",
+  "autopilotAcceptedAt",
+  "autopilotSites",
+  "autopilotPrivacy",
+  "autopilotDailyCap",
+  "autopilotCovers",
+  "autopilotUndoMinutes",
   // An import must never open the MCP connector's addresses on this server (#221), or let another app sign in (#281).
   "connectorEnabledAt",
   "connectorRedirects",

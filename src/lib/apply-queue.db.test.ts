@@ -51,6 +51,17 @@ describe("To apply (hunt)", () => {
     // The letter as a form's text box wants it: from the greeting to the name.
     expect(queue.ready[0].letter).toMatch(/^Dear Ledgerly team,\n\n/);
     expect(queue.ready[0].letter).toMatch(/Warm regards,\nJane Doe$/);
+    // The PDFs by the names they download with; no email until one is written on the Email tab.
+    expect(queue.ready[0].files).toEqual({ resume: "Jane Doe – Ledgerly – Resume.pdf", letter: "Jane Doe – Ledgerly – Cover letter.pdf" });
+    expect(queue.ready[0].email).toBeNull();
+  });
+
+  it("brings the written email, to send from the session (hunt)", async () => {
+    const id = (await loadApplyQueue(now)).ready[0].id;
+    await prisma().document.create({
+      data: { applicationId: id, kind: "EMAIL", units: [{ id: "to", label: "Recipient", text: "hr@ledgerly.example" }, { id: "subject", label: "Subject", text: "Senior Product Designer" }, { id: "body", label: "Message", text: "Hello." }] },
+    });
+    expect((await loadApplyQueue(now)).ready[0].email).toEqual({ to: "hr@ledgerly.example", subject: "Senior Product Designer", body: "Hello." });
   });
 
   it("brings what the session needs to type less: the day itself, the saved answers, and what was already sent there (hunt)", async () => {

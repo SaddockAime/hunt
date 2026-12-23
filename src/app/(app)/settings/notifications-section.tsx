@@ -43,7 +43,7 @@ export function NotificationsSection({ initial, onlyWhileOpen = false }: { initi
   return (
     <>
       <SettingsSectionIntro title="Notifications">
-        hunt tells you when something happens, such as the job agent finishing a run, by email, a webhook or ntfy. Messages never carry your profile, documents, postings&apos; text or mail.
+        hunt can tell you when something happens, such as the job agent finishing a run. Most people pick email. ntfy is a free phone app for alerts, and a webhook is for people who connect apps together. Messages never carry your profile, documents, postings&apos; text or mail.
         {onlyWhileOpen && " On this computer, they're sent only while hunt is open: what happened meanwhile goes out when you open it."}
       </SettingsSectionIntro>
 
@@ -160,7 +160,7 @@ function ChannelForm({ channel, onSaved, onCancel }: { channel: ChannelView | nu
         <Input label="Name" hint="What the grid calls it." value={draft.name} maxLength={60} onChange={(event) => patch({ name: event.target.value })} />
         {draft.type === "EMAIL" && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Input label="SMTP server" placeholder="smtp.example.com" value={draft.host} onChange={(event) => patch({ host: event.target.value })} />
+            <Input label="SMTP server" hint="Your provider's sending server, such as smtp.gmail.com." placeholder="smtp.example.com" value={draft.host} onChange={(event) => patch({ host: event.target.value })} />
             <Input label="Port" inputMode="numeric" hint="587 for STARTTLS, 465 for TLS." value={draft.port} onChange={(event) => patch({ port: event.target.value })} />
             <Input label="User" autoComplete="off" value={draft.user} onChange={(event) => patch({ user: event.target.value })} />
             <Input label="From" type="email" placeholder="dossier@example.com" value={draft.from} onChange={(event) => patch({ from: event.target.value })} />

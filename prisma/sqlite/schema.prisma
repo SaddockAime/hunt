@@ -674,6 +674,8 @@ model Application {
   contactedAt         DateTime?
   /// Its background jobs, deleted with it (their inputs and results hold the posting and the documents).
   jobs                Job[]
+  /// hunt: autopilot's send, when the user let autopilot send it (src/lib/autopilot).
+  autopilot           AutopilotSend?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 
@@ -699,6 +701,37 @@ model ApplicationEvent {
 
   @@index([applicationId, at])
   @@index([kind])
+}
+
+/// hunt: where autopilot stands with an approved application (src/lib/autopilot): QUEUED until its
+/// sendAt, which leaves the user time to stop it; SENDING while it goes out, never retried; then SENT,
+/// NEEDS_YOU with the reason, or STOPPED by the user. One row per application, so it's never sent twice.
+enum AutopilotStatus {
+  QUEUED
+  SENDING
+  SENT
+  NEEDS_YOU
+  STOPPED
+}
+
+model AutopilotSend {
+  id            String          @id @default(cuid())
+  applicationId String          @unique
+  application   Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  way           ApplyWay
+  status        AutopilotStatus @default(QUEUED)
+  /// When it goes out, unless the user stops it first.
+  sendAt        DateTime
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  /// Why it waits for the user, in plain words; empty otherwise.
+  reason        String          @default("")
+  /// What was filled in on the employer's form and what was missing (autopilotReportSchema).
+  report        Json?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([status, sendAt])
 }
 
 /// One status change. Keeps the application's furthestStage and sentAt from

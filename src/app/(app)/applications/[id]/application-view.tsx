@@ -91,6 +91,7 @@ import type { GmailSender } from "./send-with-gmail";
 import { JobWatcher } from "./job-watcher";
 import { WritingNote, WritingPage, WritingStrip, writingSteps } from "./writing-view";
 import { NotesTab } from "./notes-tab";
+import type { AutopilotState } from "@/lib/autopilot/data";
 import { PostingTab, type PostingData } from "./posting-tab";
 import { Composer, type ComposerMode } from "./composer";
 import { LatestReply, type ChatEntry } from "./latest-reply";
@@ -280,6 +281,8 @@ export type ApplicationViewProps = {
   initialTab: Tab;
   /** Whether an AI provider is set up; without one, the AI buttons point to Settings. */
   aiReady: boolean;
+  /** hunt: where it stands with autopilot; null when autopilot has nothing of it. */
+  autopilot?: AutopilotState | null;
   /** Whether hunt follows this application's replies (reply-tracking.ts). */
   tracking?: ReplyTracking;
   /** hunt: what "Check this employer" found for the company in the last month, if it was looked up. */
@@ -355,6 +358,7 @@ export function ApplicationView({
   checkingRequirements = null,
   initialTab,
   aiReady,
+  autopilot = null,
   tracking,
   employerCheck = null,
   applyHelp,
@@ -1318,6 +1322,7 @@ export function ApplicationView({
             answers={applyHelp?.answers}
             before={applyHelp?.before}
             aiReady={aiReady}
+            autopilot={autopilot}
           />
         )}
         <FitPanel

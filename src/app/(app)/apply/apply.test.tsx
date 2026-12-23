@@ -8,16 +8,18 @@ import { changeStatus } from "@/components/change-status";
 import type { ApplyItem, ApplyQueue } from "@/lib/apply-queue";
 import { answerFormQuestions, checkPostingOpen, saveDeadline } from "@/lib/apply-actions";
 import { copyText } from "@/lib/copy-text";
+import { sendWithGmail } from "@/lib/google/actions";
 import type { Basics } from "@/lib/profile";
 
 import { approveAgentDraft } from "../agent/actions";
 import { ApplyScreen } from "./apply-screen";
-import { ApplySession, recordedLine } from "./apply-session";
+import { ApplySession, recordedLine, sentLine } from "./apply-session";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/apply" }));
 vi.mock("next/link", () => ({ default: ({ href, ...props }: ComponentProps<"a">) => <a href={href} {...props} /> }));
-vi.mock("@/components/change-status", () => ({ changeStatus: vi.fn(async () => true) }));
+vi.mock("@/components/change-status", () => ({ changeStatus: vi.fn(async () => true), toastWithUndo: vi.fn() }));
+vi.mock("@/lib/google/actions", () => ({ sendWithGmail: vi.fn(async () => ({ ok: true, toast: "Sent.", data: { eventId: "e1" } })) }));
 vi.mock("@/components/application-lifecycle", () => ({ archiveApplication: vi.fn(async () => true) }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: { ok: boolean }) => result }));
 vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => true) }));
@@ -47,6 +49,8 @@ const item = (id: string, extra: Partial<ApplyItem> = {}): ApplyItem => ({
   hasResume: true,
   hasLetter: true,
   letter: "Dear Ledgerly team,\n\nHello.\n\nWarm regards,\nJane Doe",
+  email: null,
+  files: { resume: "Jane Doe – Ledgerly – Resume.pdf", letter: "Jane Doe – Ledgerly – Cover letter.pdf" },
   fit: { hit: 5, total: 7 },
   safety: null,
   employer: null,
@@ -74,7 +78,7 @@ describe("the apply session (hunt)", () => {
   it("says in words that hunt sends nothing", () => {
     render(<ApplySession items={items} onClose={vi.fn()} />);
     const dialog = screen.getByRole("dialog", { name: "Apply" });
-    expect(within(dialog).getByText(/hunt never sends anything: “I applied” only records what you did/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/hunt never fills in or sends anything there: “I applied” only records what you did/)).toBeInTheDocument();
     expect(within(dialog).getByText("1 of 3")).toBeInTheDocument();
     expect(recordedLine("Ledgerly", "EMAIL")).toBe("Recorded: you sent this to Ledgerly yourself by email. hunt sent nothing.");
     expect(recordedLine("", undefined)).toBe("Recorded: you sent this to the employer yourself. hunt sent nothing.");
@@ -101,10 +105,13 @@ describe("the apply session (hunt)", () => {
     const mail = item("m", { company: "Mail Co", apply: { way: "EMAIL", email: "hr@mailco.rw", url: "https://ledgerly.example/jobs/1", said: false } });
     const { unmount } = render(<ApplySession items={[mail]} onClose={vi.fn()} />);
     let card = screen.getByRole("article", { name: /Mail Co/ });
-    expect(within(screen.getByRole("dialog", { name: "Apply" })).getByText(/Send it by email, then say so here/)).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog", { name: "Apply" })).getByText(/send it from here or from your mail app. Nothing goes out until you press Send/)).toBeInTheDocument();
     expect(within(card).getByText("Send it by email")).toBeInTheDocument();
     expect(within(card).getByText("hr@mailco.rw")).toBeInTheDocument();
-    expect(within(card).getByRole("link", { name: "Write the email, with your PDFs" })).toHaveAttribute("href", "/applications/m?tab=email");
+    // Not written yet: the Email tab opens in a new tab, so the session keeps its place.
+    const write = within(card).getByRole("link", { name: /Write the email/ });
+    expect(write).toHaveAttribute("href", "/applications/m?tab=email");
+    expect(write).toHaveAttribute("target", "_blank");
     expect(within(card).queryByRole("link", { name: /Open the posting/ })).not.toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "An email" })).toHaveAttribute("aria-pressed", "true");
     unmount();
@@ -115,6 +122,54 @@ describe("the apply session (hunt)", () => {
     expect(within(card).getByRole("link", { name: /Open the application page on portalco\.example/ })).toHaveAttribute("href", "https://portalco.example/apply/9");
     expect(within(card).getByRole("link", { name: /See the listing on ledgerly\.example/ })).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Their site" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("sends a written email from the connected mailbox after its confirmation, then moves on and says what went (hunt)", async () => {
+    const user = userEvent.setup();
+    const mail = item("m", {
+      company: "Mail Co",
+      apply: { way: "EMAIL", email: "hr@mailco.rw", url: "", said: true },
+      email: { to: "hr@mailco.rw", subject: "Application: Designer", body: "Hello,\n\nPlease find my resume attached." },
+    });
+    render(<ApplySession items={[mail, item("b", { company: "Next Co" })]} senders={{ m: { from: "Jane Doe <jane@example.com>", via: "imap" } }} onClose={vi.fn()} />);
+    const card = screen.getByRole("article", { name: /Mail Co/ });
+    expect(within(card).getByText("Application: Designer")).toBeInTheDocument();
+    expect(within(card).getByLabelText("The email's message")).toHaveTextContent("Please find my resume attached.");
+    expect(within(card).getByRole("link", { name: "Open in mail app" })).toHaveAttribute("href", expect.stringMatching(/^mailto:hr@mailco\.rw\?subject=/));
+    await user.click(within(card).getByRole("button", { name: "Send from your mailbox" }));
+    // The confirmation says what goes where, with both PDFs, before anything is sent.
+    const confirm = screen.getByRole("alertdialog", { name: "Send this application?" });
+    expect(confirm).toHaveTextContent("Jane Doe – Ledgerly – Resume.pdf, Jane Doe – Ledgerly – Cover letter.pdf");
+    expect(sendWithGmail).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "Send now" }));
+    expect(sendWithGmail).toHaveBeenCalledWith({ id: "m" });
+    expect(await screen.findByText(sentLine("Mail Co"))).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: /Next Co/ })).toBeInTheDocument();
+  });
+
+  it("without a connected mailbox, says how to send it from the mail app, attachments and all (hunt)", () => {
+    const mail = item("m", { apply: { way: "EMAIL", email: "hr@mailco.rw", url: "", said: true }, email: { to: "", subject: "Hi", body: "Hello" } });
+    render(<ApplySession items={[mail]} onClose={vi.fn()} />);
+    const card = screen.getByRole("article", { name: /Ledgerly/ });
+    expect(within(card).queryByRole("button", { name: /Send/ })).not.toBeInTheDocument();
+    // The posting's address stands in for an email written without one.
+    expect(within(card).getByRole("link", { name: "Open in mail app" })).toHaveAttribute("href", "mailto:hr@mailco.rw?subject=Hi&body=Hello");
+    const steps = within(card).getByRole("list", { name: "Sending it from your mail app" });
+    expect(steps).toHaveTextContent("Attach your PDFs");
+    expect(steps).toHaveTextContent("press “I applied”");
+    expect(within(card).getByRole("link", { name: "connect your mailbox in Settings" })).toHaveAttribute("href", "/settings?section=mailbox");
+  });
+
+  it("says what to expect on the employer's site, and copies every detail at once (hunt)", async () => {
+    const user = userEvent.setup();
+    render(<ApplySession items={[item("s", { apply: { way: "SITE", email: "", url: "https://ledgerly.example/jobs/1", said: true } })]} onClose={vi.fn()} />);
+    const card = screen.getByRole("article", { name: /Ledgerly/ });
+    expect(within(card).getByText("What to expect on their site")).toBeInTheDocument();
+    expect(within(card).getByText(/make an account first. Use/)).toHaveTextContent("jane@example.com");
+    expect(within(card).getByText(/I'm not a robot/)).toBeInTheDocument();
+    expect(within(card).getByText(/They save to your Downloads folder/)).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Copy All my details" }));
+    expect(copyText).toHaveBeenCalledWith("Name: Jane Doe\nEmail: jane@example.com\nCity: Kigali\nCountry: Rwanda\nHeadline: Designer");
   });
 
   it("lets the user say how a posting wants it, and shows that way at once", async () => {
@@ -286,7 +341,7 @@ describe("To apply (hunt)", () => {
   it("lists the drafts ready to go out, the job agent's waiting for a yes, and says who sends", () => {
     render(<ApplyScreen queue={queue} />);
     expect(screen.getByRole("heading", { level: 1, name: "To apply" })).toBeInTheDocument();
-    expect(screen.getByText(/hunt never sends an application for you/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing goes out without your click/)).toBeInTheDocument();
 
     const ready = screen.getByRole("region", { name: "Ready to apply" });
     const [first, second] = within(ready).getAllByRole("listitem");

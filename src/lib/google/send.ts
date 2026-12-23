@@ -20,11 +20,12 @@ import { GoogleError } from "./errors";
 import { fromLine, type Attachment } from "./mime";
 
 // Sending through Gmail (E15-2): the application's email with its PDFs, and
-// answers to employers in their thread. Each send is asked for by the user;
-// nothing goes out on its own. hunt: or through the mailbox in Settings →
-// Mailbox when Gmail isn't connected (mail/route.ts).
+// answers to employers in their thread. Each send is asked for by the user,
+// or by autopilot for an application the user let it send (src/lib/autopilot).
+// hunt: or through the mailbox in Settings → Mailbox when Gmail isn't
+// connected (mail/route.ts).
 
-const PRINTED = [
+export const PRINTED = [
   { kind: DocumentKind.RESUME, path: "resume" },
   { kind: DocumentKind.COVER_LETTER, path: "letter" },
 ] as const;
@@ -56,7 +57,7 @@ export type SentApplication = { threadId: string; eventId: string | null; attach
  * tailored resume and cover letter attached, keeps the thread to watch for
  * replies, and moves a draft to Sent.
  */
-export async function sendApplicationEmail(applicationId: string): Promise<SentApplication> {
+export async function sendApplicationEmail(applicationId: string, { by = null }: { by?: "autopilot" | null } = {}): Promise<SentApplication> {
   const route = await requireSendingRoute();
   const application = await prisma.application.findUnique({ where: { id: applicationId }, include: { documents: { select: { kind: true, units: true } } } });
   if (!application) throw new GoogleError("unavailable", "That application no longer exists.");
@@ -104,7 +105,7 @@ export async function sendApplicationEmail(applicationId: string): Promise<SentA
 
     let eventId: string | null = null;
     if (application.status === ApplicationStatus.DRAFT) {
-      const change = await applyStatusChange(prisma, applicationId, ApplicationStatus.SENT, new Date(), { sentVia: route.kind === "gmail" ? SentVia.GMAIL : SentVia.EMAIL });
+      const change = await applyStatusChange(prisma, applicationId, ApplicationStatus.SENT, new Date(), { sentVia: route.kind === "gmail" ? SentVia.GMAIL : SentVia.EMAIL, by });
       if (change.outcome === "changed") eventId = change.event.id;
     }
     return { threadId: sent.threadId, eventId, attachments: attachments.map((file) => file.fileName) };

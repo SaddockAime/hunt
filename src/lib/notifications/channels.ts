@@ -9,9 +9,9 @@ export const CHANNEL_TYPES = ["EMAIL", "WEBHOOK", "NTFY"] as const;
 export type ChannelType = (typeof CHANNEL_TYPES)[number];
 
 export const CHANNEL_INFO: Record<ChannelType, { label: string; hint: string; secret: string | null }> = {
-  EMAIL: { label: "Email", hint: "A message to your inbox, sent through your mail provider's SMTP server.", secret: "Password" },
-  WEBHOOK: { label: "Webhook", hint: "Each event as signed JSON to an address of yours, for n8n and the like.", secret: null },
-  NTFY: { label: "ntfy", hint: "A push notification on your phone through ntfy, on ntfy.sh or your own server.", secret: "Access token" },
+  EMAIL: { label: "Email", hint: "A message to your inbox. It goes through your mail provider's sending server (SMTP), with the same app password you'd use for Settings → Mailbox.", secret: "Password" },
+  WEBHOOK: { label: "Webhook", hint: "For people who connect apps together: each event goes as signed JSON to an address of yours, for n8n and the like.", secret: null },
+  NTFY: { label: "ntfy", hint: "A push notification on your phone: install the free ntfy app, pick a hard-to-guess topic name, and subscribe to it there.", secret: "Access token" },
 };
 
 /** A channel with this many failed deliveries in a row is paused. */

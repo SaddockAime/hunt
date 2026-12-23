@@ -76,7 +76,7 @@ export function ApplyBy({ applicationId, deadline }: { applicationId: string; de
     return (
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
         <span className={cn(text && day === deadline.day && deadline.soon && "text-warning")}>{text ?? "No closing date saved."}</span>
-        <button type="button" className="underline-offset-2 hover:text-ink hover:underline" onClick={() => setEditing(true)}>
+        <button type="button" className="min-h-6 underline-offset-2 hover:text-ink hover:underline" onClick={() => setEditing(true)}>
           {day ? "Change date" : "Add one"}
         </button>
       </p>

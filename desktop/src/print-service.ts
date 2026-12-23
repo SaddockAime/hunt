@@ -4,6 +4,8 @@ import type { AddressInfo } from "node:net";
 
 import { BrowserWindow, session } from "electron";
 
+import { closeAllForms, formRequest } from "./form-service";
+
 // PDFs for "On this computer". Electron already holds a Chromium, so no second
 // browser ships: the server asks here, on this computer, with its launch's token,
 // and a hidden window prints the page. Like the image's renderer, it may only
@@ -61,6 +63,19 @@ export async function startPrintService(): Promise<PrintService> {
     }
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    // hunt: autopilot's forms (form-service.ts), on the same service and token.
+    const form = /^\/form\/(\w+)$/.exec(request.url ?? "");
+    if (form) {
+      request.on("end", async () => {
+        try {
+          const answer = await formRequest(form[1], JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>, origin);
+          response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(answer));
+        } catch (error) {
+          response.writeHead(500, { "content-type": "text/plain" }).end(error instanceof Error ? error.message : "The form couldn't be handled.");
+        }
+      });
+      return;
+    }
     request.on("end", async () => {
       if (printing >= MAX_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
       printing += 1;
@@ -84,6 +99,9 @@ export async function startPrintService(): Promise<PrintService> {
       origin = nextOrigin;
       token = nextToken;
     },
-    close: () => server.close(),
+    close: () => {
+      closeAllForms();
+      server.close();
+    },
   };
 }

@@ -158,8 +158,11 @@ function PasteKey({ onKey }: { onKey: (key: string) => string | null }) {
   return (
     <Card className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 className="text-lead font-medium">Already have an API key?</h2>
-        <p className="text-sm text-muted">Paste it here. hunt works out which company it&apos;s from (Claude, OpenAI, Gemini, Groq or OpenRouter) and sets the rest up for you.</p>
+        <h2 className="text-lead font-medium">Already have a key from an AI company?</h2>
+        <p className="text-sm text-muted">
+          A key (an “API key”) is a long code an AI company gives you so that apps like hunt can use your account. Paste it here: hunt works out
+          which company it&apos;s from (Claude, OpenAI, Gemini, Groq or OpenRouter) and sets the rest up for you.
+        </p>
       </div>
       <form
         className="flex flex-wrap items-end gap-3"

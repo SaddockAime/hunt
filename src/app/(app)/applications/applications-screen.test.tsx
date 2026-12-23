@@ -41,7 +41,7 @@ describe("the Applications screen (E9-1)", () => {
     expect(screen.getByText(props.summary)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Board" })).toBeChecked();
     expect(screen.queryByRole("link", { name: "+ New application" })).not.toBeInTheDocument();
-    expect(screen.getByText("Drag a card to change its status")).toBeInTheDocument();
+    expect(screen.getByText("Drag a card, or open it, to change its status")).toBeInTheDocument();
   });
 
   it("has a tab for each status, with its count, as the sidebar has them (E29-1)", () => {

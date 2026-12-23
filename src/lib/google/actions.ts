@@ -7,6 +7,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { ApplicationStatus } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
 import { isAiConfigured } from "@/lib/ai/config";
+import { takeOverFromAutopilot } from "@/lib/autopilot/queue";
 import { logServerWarning } from "@/lib/log";
 import { draftReplyJob, replyJobKey } from "@/lib/jobs/draft-reply";
 import { findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
@@ -174,6 +175,8 @@ export const testConnection = action(z.object({}), async () => testGoogleConnect
 
 /** "Send with Gmail" on the Email tab, after the confirmation. */
 export const sendWithGmail = action(z.object({ id: z.string().min(1) }), async ({ id }, { toast }) => {
+  // hunt: the user sends it themselves, so autopilot doesn't send it too.
+  await takeOverFromAutopilot(id);
   const sent = await google(() => sendApplicationEmail(id));
   refreshEverything();
   toast(sent.eventId ? `Sent. ${statusInfo(ApplicationStatus.SENT).toast}` : "Sent. I'll watch for replies.");

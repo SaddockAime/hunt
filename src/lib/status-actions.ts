@@ -7,6 +7,7 @@ import { ApplicationStatus, SentVia } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
 import { approveCandidate } from "@/lib/agent/draft";
 import { dismissSuggestions, pendingSuggestion } from "@/lib/application-events";
+import { takeOverFromAutopilot } from "@/lib/autopilot/queue";
 import { prisma } from "@/lib/prisma";
 
 import { statusInfo } from "./status";
@@ -36,6 +37,8 @@ export const setStatus = action(
   async ({ id, to, sentVia, acknowledgedScam }, { toast }) => {
     // An agent draft still waiting for review is approved by moving it on: it's being pursued (#195).
     if (to !== ApplicationStatus.DRAFT) {
+      // hunt: the user moved it on themselves, so autopilot doesn't send it too.
+      await takeOverFromAutopilot(id);
       const pending = await prisma.agentCandidate.findFirst({ where: { applicationId: id, application: { awaitingReview: true } }, select: { id: true } });
       if (pending) await approveCandidate(pending.id);
     }

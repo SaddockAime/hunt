@@ -35,7 +35,7 @@ describe("SettingsScreen (E34-3)", () => {
     expect(screen.getByText("It's your server, so it's your call. Every change saves on its own.")).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
     expect(within(nav).getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/settings");
-    expect(within(nav).getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual(["Writing", "Finding work", "Connected", "Your data · About"]);
+    expect(within(nav).getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual(["Writing", "Finding work", "Connected", "Your data · About", "Extras"]);
     expect(within(within(nav).getByRole("group", { name: "Writing" })).getAllByRole("link").map((link) => link.querySelector("span span")?.textContent)).toEqual(["AI provider", "Documents", "Scoring"]);
     const data = within(nav).getByRole("link", { name: "Data and backups On: Backed up today at 02:00" });
     expect(data).toHaveAttribute("aria-current", "page");
@@ -57,7 +57,7 @@ describe("SettingsScreen (E34-3)", () => {
 });
 
 describe("SettingsOverview (E34-2)", () => {
-  it("leads with what needs a look and its first fix, then a card per section in four groups", () => {
+  it("leads with what needs a look and its first fix, then a card per section in five groups", () => {
     render(<SettingsOverview status={status} />);
     const banner = screen.getByRole("region", { name: "Needs a look" });
     expect(banner).toHaveTextContent("Two things to look at. Adzuna has failed since 12 Nov and Dossier 1.16.0 is out.");
@@ -72,7 +72,7 @@ describe("SettingsOverview (E34-2)", () => {
     expect(within(writing).getByRole("link", { name: /^AI provider/ })).toHaveAttribute("href", "/settings?section=ai");
     expect(screen.getByRole("link", { name: /^Job search Needs a look/ })).toHaveClass("border-warning-line");
     expect(screen.getByRole("link", { name: /^MCP connector Off/ })).toBeInTheDocument();
-    expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Needs a look", "Writing", "Finding work", "Connected", "Your data · About"]);
+    expect(screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))).toEqual(["Needs a look", "Writing", "Finding work", "Connected", "Your data · About", "Extras"]);
   });
 
   it("lists Sign-in with your data (hunt)", () => {

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
 import { installCommands, installKind } from "@/lib/install-kind";
+import { REPOSITORY_URL } from "@/lib/releases";
 
 export const metadata: Metadata = { title: "Help" };
 
@@ -26,8 +27,10 @@ const WORDS: readonly [string, string][] = [
   ["Job agent", "Searches your saved searches every morning, scores what's new, and can prepare drafts for the best. It never applies: you look at its finds on the Agent screen."],
   ["Best finds", "The agent's postings that scored above your threshold, best first. Quick review goes through them one at a time."],
   ["Draft", "An application that isn't sent yet: its resume, cover letter and email, which you can read and change."],
+  ["Portal", "A job site hunt searches, such as ReliefWeb, Himalayas or Adzuna; the job agent calls them job sites. Switch them on in Settings → Job search, and filter Positions by them."],
   ["To apply", "The drafts you approved that have their documents, ready to send. Start applying goes through them one at a time."],
-  ["I applied", "What you press once you've sent an application yourself. hunt records it; it never sends an application on its own."],
+  ["I applied", "What you press once you've sent an application yourself. hunt records it; it sends an application itself only with autopilot on."],
+  ["Autopilot", "Off until you turn it on in Settings → Job agent. Then hunt sends the applications you approve, each after a wait in which you can stop it, and leaves anything it can't finish to you."],
   ["Scam check", "Signs of a fake job in a posting's wording, such as a fee to apply or contact only over WhatsApp. It can miss one, and can warn about a real job."],
   ["Reads as generic", "A line in a letter that sounds like stock wording or machine writing. It's marked “~” in the document, with a plainer way to say it."],
   ["Base resume", "Your resume before it's tailored to a posting. Each application starts from it."],
@@ -44,7 +47,7 @@ export default function HelpPage() {
   const commands = installCommands(installKind());
   return (
     <>
-      <PageHeader title="Help" description="What each part of hunt does, in plain words. hunt never sends an application on its own: every send is yours." />
+      <PageHeader title="Help" description="What each part of hunt does, in plain words. hunt never sends an application on its own unless you turn on autopilot." />
       <div className="flex max-w-[820px] flex-col gap-10 px-4 pb-[72px] md:px-10">
         <nav aria-label="On this page" className="rounded-card border border-line-card bg-card px-5 py-4">
           <ul className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-control sm:grid-cols-2">
@@ -116,8 +119,30 @@ export default function HelpPage() {
           </p>
           <p>
             <To href="/apply">To apply</To> holds the drafts you approved. <strong className="font-medium">Start applying</strong> goes
-            through them one at a time: the posting&apos;s page, the PDFs, the answers you saved for forms to copy, then{" "}
-            <strong className="font-medium">I applied</strong> once you&apos;ve sent it yourself.
+            through them one at a time. Each posting asks for one of two things, and hunt shows the steps for it:
+          </p>
+          <ul className="ml-5 flex list-disc flex-col gap-1.5">
+            <li>
+              <strong className="font-medium">An email.</strong> The email is written for you, to the address in the posting. With your
+              mailbox connected, <strong className="font-medium">Send</strong> shows exactly what goes out and sends it with your PDFs
+              attached once you press <strong className="font-medium">Send now</strong>. Without one,{" "}
+              <strong className="font-medium">Open in mail app</strong> starts the email in your usual mail app: attach your PDFs (they
+              download to your Downloads folder), press Send there, then come back and press{" "}
+              <strong className="font-medium">I applied</strong>.
+            </li>
+            <li>
+              <strong className="font-medium">A form on the employer&apos;s own site.</strong> Open their page, download your PDFs, and copy
+              your details into the form with one click each (or all at once). Some sites ask you to make an account first: use your usual
+              email and a password your browser can save. Upload the resume where it asks for a resume or CV, tick any “I&apos;m not a robot”
+              box yourself, and press their Submit. Then come back and press <strong className="font-medium">I applied</strong>.
+            </li>
+          </ul>
+          <p>
+            Without autopilot, hunt never fills in or submits a form on another site, and never sends an email without your click. With{" "}
+            <To href="/settings?section=agent">autopilot</To> on, it sends what you approve after a wait you can stop: emails from your
+            mailbox, and in the desktop app forms on Greenhouse, Lever, Ashby, Workable, Recruitee and Teamtailor that it can fill in completely. Not sure which way a
+            posting wants? Pick <strong className="font-medium">An email</strong> or <strong className="font-medium">Their site</strong>{" "}
+            beside the first step: hunt shows the steps for that way.
           </p>
           <p>
             <strong className="font-medium">Your writing voice</strong> in <To href="/settings?section=documents">Settings → Documents</To>{" "}
@@ -154,7 +179,7 @@ export default function HelpPage() {
         <Section id="phone">
           <p>
             hunt works in your phone&apos;s browser: the four places you use most are in the bar at the bottom, and Menu opens the rest. To
-            reach hunt from your phone, it needs an address your phone can open, over HTTPS: the guide <em>docs/remote-access.md</em> shows
+            reach hunt from your phone, it needs an address your phone can open, over HTTPS: the guide <Out href={`${REPOSITORY_URL}/blob/main/docs/remote-access.md`}>Using hunt from your phone</Out> shows
             three ways, Tailscale the simplest.
           </p>
           <p>
@@ -182,7 +207,7 @@ export default function HelpPage() {
           <p>
             Everything you put in hunt stays on your server. It goes elsewhere only to the services you turn on: your AI provider when it
             writes, the job sources when you search, Google once you connect it. hunt sends no telemetry and has no account to sign up
-            for. The project&apos;s PRIVACY.md lists every detail.
+            for. The <Out href={`${REPOSITORY_URL}/blob/main/PRIVACY.md`}>privacy page</Out> lists every detail.
           </p>
           <p>
             Back up from <To href="/settings?section=data">Settings → Data and backups</To>. hunt also keeps nightly backups on the
@@ -214,13 +239,13 @@ export default function HelpPage() {
                 <li>
                   <strong className="font-medium">Anything else:</strong>{" "}
                   {commands.logs ? <code className="font-mono text-label break-all">{commands.logs}</code> : "the terminal hunt runs in"} shows what hunt is
-                  doing, and README&apos;s Troubleshooting has the usual fixes.
+                  doing, and the <Out href={`${REPOSITORY_URL}#troubleshooting`}>troubleshooting guide</Out> has the usual fixes.
                 </li>
               </>
             )}
             {!commands && (
               <li>
-                <strong className="font-medium">Anything else:</strong> README&apos;s Troubleshooting has the usual fixes. On this computer there&apos;s no
+                <strong className="font-medium">Anything else:</strong> the <Out href={`${REPOSITORY_URL}#troubleshooting`}>troubleshooting guide</Out> has the usual fixes. On this computer there&apos;s no
                 password to forget: the desktop app signs you in.
               </li>
             )}
@@ -248,5 +273,15 @@ function To({ href, children }: { href: string; children: ReactNode }) {
     <Link href={href} className="font-medium text-ink underline underline-offset-2">
       {children}
     </Link>
+  );
+}
+
+/** A guide on the project's page, in a new tab (in the desktop app, the browser). */
+function Out({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline underline-offset-2">
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
   );
 }

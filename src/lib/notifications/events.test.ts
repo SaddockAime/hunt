@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { EVENT_NAMES, EVENTS, eventOn } from "./events";
 
 describe("the events (E26-1)", () => {
-  it("are on by default only for agent runs, withdrawn portals and documents written", () => {
-    expect(EVENT_NAMES.filter((name) => EVENTS[name].on)).toEqual(["agent.run.finished", "portal.withdrawn", "documents.written"]);
+  it("are on by default only for agent runs, withdrawn portals, autopilot (hunt) and documents written", () => {
+    expect(EVENT_NAMES.filter((name) => EVENTS[name].on)).toEqual(["agent.run.finished", "portal.withdrawn", "autopilot.sent", "autopilot.needs-you", "documents.written"]);
     expect(eventOn({}, "draft.ready")).toBe(false);
     expect(eventOn({ "draft.ready": true, "agent.run.finished": false }, "agent.run.finished")).toBe(false);
   });

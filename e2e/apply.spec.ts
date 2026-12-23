@@ -19,7 +19,7 @@ test("goes through the drafts ready to send, and records “I applied” as the 
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^To apply/ })).toContainText("1");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^To apply/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "To apply" })).toBeVisible();
-  await expect(page.getByText("hunt never sends an application for you.")).toBeVisible();
+  await expect(page.getByText(/Nothing goes out without your click/)).toBeVisible();
 
   const ready = page.getByRole("region", { name: "Ready to apply" });
   await expect(ready.getByRole("listitem")).toHaveCount(1);
@@ -30,7 +30,8 @@ test("goes through the drafts ready to send, and records “I applied” as the 
   await page.getByRole("button", { name: "Start applying" }).click();
   const session = page.getByRole("dialog", { name: "Apply" });
   await expect(session).toContainText("1 of 1");
-  await expect(session).toContainText("hunt never sends anything");
+  await expect(session).toContainText("hunt never fills in or sends anything there");
+  await expect(session.getByRole("list", { name: "What to expect on their site" })).toBeVisible();
   const card = session.getByRole("article", { name: "Ledgerly, Senior Product Designer" });
   await expect(card.getByRole("link", { name: /Resume PDF/ })).toBeVisible();
   await expect(card.getByRole("link", { name: /Cover letter PDF/ })).toBeVisible();

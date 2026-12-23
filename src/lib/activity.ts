@@ -30,10 +30,11 @@ export type ActivityEntry =
 export type RecordLine =
   | { id: string; kind: "APPROVED"; at: Date }
   | { id: string; kind: "SAFETY_ACKNOWLEDGED"; at: Date }
-  | { id: string; kind: "SENT_CONFIRMED"; at: Date; via: SentVia | null }
+  | { id: string; kind: "SENT_CONFIRMED"; at: Date; via: SentVia | null; by?: "autopilot" }
   | { id: string; kind: "SENT_SUGGESTED"; at: Date }
   | { id: string; kind: "REPLY_LOGGED"; at: Date; reply: ReplyKind; text: string; summary: string }
-  | { id: string; kind: "FOLLOW_UP_SENT"; at: Date };
+  | { id: string; kind: "FOLLOW_UP_SENT"; at: Date }
+  | { id: string; kind: "AUTOPILOT_ALLOWED"; at: Date };
 
 /** What each kind of reply is called, wherever one is logged or shown. */
 export const REPLY_LABELS: Record<ReplyKind, string> = {
@@ -61,6 +62,13 @@ const SENT_HOW: Record<SentVia, string> = {
   OTHER: "You said you sent it another way. hunt sent nothing",
 };
 
+const AUTOPILOT_SENT_HOW: Record<SentVia, string> = {
+  GMAIL: "Autopilot sent it with Gmail, after you approved it",
+  EMAIL: "Autopilot sent it from your mailbox, after you approved it",
+  PORTAL: "Autopilot sent it on their site, after you approved it",
+  OTHER: "Autopilot sent it, after you approved it",
+};
+
 /** What a line of the record says. */
 export function recordText(line: RecordLine): string {
   if (line.kind === "APPROVED") return "You approved it";
@@ -68,6 +76,8 @@ export function recordText(line: RecordLine): string {
   if (line.kind === "SENT_SUGGESTED") return "An app connected to hunt said you sent it. Waiting for your answer";
   if (line.kind === "REPLY_LOGGED") return REPLY_LINES[line.reply];
   if (line.kind === "FOLLOW_UP_SENT") return "You followed up";
+  if (line.kind === "AUTOPILOT_ALLOWED") return "You let autopilot send it";
+  if (line.by === "autopilot") return AUTOPILOT_SENT_HOW[line.via ?? "OTHER"];
   return line.via ? SENT_HOW[line.via] : "You said you sent it. hunt sent nothing";
 }
 

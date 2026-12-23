@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 
 import { loadAiConfig, loadAiSettingsView } from "@/lib/ai/config";
+import { loadAutopilotSettings } from "@/lib/autopilot/data";
 import { agentPortal, jobSearchView, loadJobSearchConfig } from "@/lib/job-search/config";
 import { portalUpdates } from "@/lib/portals/updates";
 import { COUNTRIES } from "@/lib/job-search/countries";
@@ -34,6 +35,7 @@ import { availableUpdate } from "@/lib/update-check";
 import { USAGE_PING_HOST, usagePingAvailable, usagePingChoice } from "@/lib/usage-ping";
 
 import { AgentSection } from "./agent-section";
+import { AutopilotSection } from "./autopilot-section";
 import { PortalCatalog } from "./browse-portals";
 import { AiBehaviour } from "./ai-behaviour";
 import { AiDataFlows } from "./ai-data-flows";
@@ -86,6 +88,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       ) : section === "scoring" ? (
         <ScoringSection initial={scoringView(await loadScoringConfig())} />
       ) : section === "agent" ? (
+        <>
         <AgentSection
           initial={{
             enabled: settings.agentEnabled,
@@ -105,6 +108,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           timeZone={await lastKnownTimeZone()}
           onlyWhileOpen={isDesktopApp()}
         />
+        <AutopilotSection initial={await loadAutopilotSettings(settings)} />
+        </>
       ) : section === "notifications" ? (
         <NotificationsSection initial={{ channels: await listChannels(), log: await listDeliveries() }} onlyWhileOpen={isDesktopApp()} />
       ) : section === "google" ? (

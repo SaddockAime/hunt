@@ -6,11 +6,13 @@ import type { AnswerItem } from "@/lib/answers";
 import { loadFilledAnswers } from "@/lib/answers-data";
 import { matchSchema, matchScore, unitsSchema } from "@/lib/application-data";
 import { calendarDay, readJson } from "@/lib/application-documents";
+import { emailParts, type EmailParts } from "@/lib/application-email";
 import { applicationFlag } from "@/lib/application-flag";
 import { loadAppliedBefore, type AppliedBefore } from "@/lib/applied-before";
 import { formatShortDate } from "@/lib/dates";
 import { companyKey } from "@/lib/dedupe";
 import { documentLabels } from "@/lib/document-labels";
+import { resolveFileName } from "@/lib/file-name";
 import { defaultFrame, letterText, withFrame } from "@/lib/letter-frame";
 import { prisma } from "@/lib/prisma";
 import type { Basics } from "@/lib/profile";
@@ -52,6 +54,10 @@ export type ApplyItem = {
   hasLetter: boolean;
   /** The letter from its greeting to the name, for a form's text box; "" without a letter. */
   letter: string;
+  /** The email to send it with, once it's written on the Email tab; null before. */
+  email: EmailParts | null;
+  /** The PDFs' file names, as they download and as a sent email attaches them; null without that document. */
+  files: { resume: string | null; letter: string | null };
   /** Requirements covered, when the posting was read. */
   fit: { hit: number; total: number } | null;
   /** What the safety check found in the posting; null without its text. */
@@ -111,7 +117,7 @@ export async function loadApplyQueue(now = new Date()): Promise<ApplyQueue> {
         profileId: true,
         createdAt: true,
         updatedAt: true,
-        documents: { where: { kind: { in: [DocumentKind.RESUME, DocumentKind.COVER_LETTER] } }, select: { kind: true, units: true } },
+        documents: { where: { kind: { in: [DocumentKind.RESUME, DocumentKind.COVER_LETTER, DocumentKind.EMAIL] } }, select: { kind: true, units: true } },
         record: { where: { kind: "APPROVED" }, orderBy: { at: "desc" }, take: 1, select: { at: true } },
       },
     }),
@@ -142,6 +148,9 @@ export async function loadApplyQueue(now = new Date()): Promise<ApplyQueue> {
       const flag = applicationFlag({ status: ApplicationStatus.DRAFT, deadline: row.deadline, sentAt: null, lastStatusChange: null, updatedAt: row.updatedAt, nextInterviewAt: null }, { now, quietDays: settings.quietDays, timeZone });
       const match = readJson(matchSchema, row.match);
       const letterUnits = readJson(unitsSchema, row.documents.find((document) => document.kind === DocumentKind.COVER_LETTER)?.units);
+      const emailUnits = readJson(unitsSchema, row.documents.find((document) => document.kind === DocumentKind.EMAIL)?.units);
+      const hasResume = row.documents.some((document) => document.kind === DocumentKind.RESUME);
+      const fileName = (doc: "RESUME" | "COVER_LETTER") => resolveFileName(settings.fileNamePattern, { name: basics.name, company: row.company, role: row.role, doc, date: now });
       const frame = defaultFrame({ basics, company: row.company, location: row.location, date: calendarDay(now), dateFormat: settings.dateFormat, labels: documentLabels(row.language) });
       return {
         id: row.id,
@@ -155,9 +164,11 @@ export async function loadApplyQueue(now = new Date()): Promise<ApplyQueue> {
         postingUrl: /^https?:\/\//i.test(row.postingUrl) ? row.postingUrl : "",
         apply: applyHow({ postingText: row.postingText, postingUrl: row.postingUrl, applyUrl: row.applyUrl, applyWay: row.applyWay, applyEmail: row.applyEmail }),
         description: row.postingText,
-        hasResume: row.documents.some((document) => document.kind === DocumentKind.RESUME),
+        hasResume,
         hasLetter: letterUnits !== null,
         letter: letterUnits ? letterText(withFrame(letterUnits, frame), signOffFor(row.language || null, row.tone)) : "",
+        email: emailUnits ? emailParts(emailUnits) : null,
+        files: { resume: hasResume ? fileName("RESUME") : null, letter: letterUnits ? fileName("COVER_LETTER") : null },
         fit: match && match.items.length > 0 ? matchScore(match) : null,
         safety: safetyOf(row),
         employer: employers.get(companyKey(row.company)) ?? null,

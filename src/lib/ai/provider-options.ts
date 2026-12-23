@@ -52,7 +52,7 @@ export const PROVIDER_OPTIONS: readonly {
     value: AiProvider.OPENAI,
     name: "OpenAI-compatible",
     vendor: null,
-    description: "Any server that speaks the OpenAI API, hosted or on your network.",
+    description: "OpenAI, Gemini, Groq, OpenRouter, or any other service that works like OpenAI's: its address and your key.",
     tag: "Bring your own endpoint",
     local: false,
     defaultUrl: "",

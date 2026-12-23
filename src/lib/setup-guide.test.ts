@@ -22,7 +22,10 @@ describe("the setup guide (E21)", () => {
 
   it("steps forward and back, and stops at the ends", () => {
     expect(nextSetupStep("start")).toBe("ai");
-    expect(nextSetupStep("profile")).toBe("done");
+    // hunt: the profile comes right after the AI, and email last.
+    expect(nextSetupStep("ai")).toBe("profile");
+    expect(nextSetupStep("profile")).toBe("jobs");
+    expect(nextSetupStep("google")).toBe("done");
     expect(nextSetupStep("done")).toBe("done");
     expect(previousSetupStep("ai")).toBe("start");
     expect(previousSetupStep("start")).toBe("start");

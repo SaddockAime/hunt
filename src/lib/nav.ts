@@ -1,4 +1,4 @@
-import { Bot, BriefcaseBusiness, CircleHelp, FileText, Files, Gauge, House, Inbox, Rocket, Search, Send, Settings, UserRound, type LucideIcon } from "lucide-react";
+import { Bot, BriefcaseBusiness, CircleHelp, FileText, Files, House, Inbox, Rocket, Search, Send, Settings, UserRound, type LucideIcon } from "lucide-react";
 
 // The app's sections, shared by the sidebar and the page bar so they always agree.
 
@@ -59,9 +59,8 @@ export const NAV: { label?: string; items: NavItem[]; profiles?: true }[] = [
   },
   {
     items: [
-      // Tokens used per AI task (#290).
-      { href: "/usage", label: "Usage", icon: Gauge },
-      { href: "/settings", label: "Settings", icon: Settings },
+      // hunt: the tokens each AI task used (#290) are a page of Settings → AI provider, not a section of their own.
+      { href: "/settings", label: "Settings", icon: Settings, isActive: (pathname) => within(pathname, "/settings") || within(pathname, "/usage") },
       // hunt: what each part does, in plain words.
       { href: "/help", label: "Help", icon: CircleHelp },
     ],

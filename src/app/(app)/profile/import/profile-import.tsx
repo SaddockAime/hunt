@@ -118,7 +118,8 @@ export function ProfileImport({
     const result = toastResult(
       await callAction(() => applyProfileImport({ profileId, jobId, mode, ...(needsLevels && range ? { levels: range } : {}) })).finally(() => setApplying(false)),
     );
-    if (result.ok) router.push(inGuide ? "/welcome?step=done" : `/profile?profile=${profileId}`);
+    // hunt: the guide goes on from the profile to where to look for jobs.
+    if (result.ok) router.push(inGuide ? "/welcome?step=jobs" : `/profile?profile=${profileId}`);
   }
 
   return (

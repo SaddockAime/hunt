@@ -30,7 +30,8 @@ import { googleConnection } from "@/lib/google/account";
 import { loadMailAccount } from "@/lib/mail/account";
 import { trackingFrom } from "@/lib/reply-tracking-data";
 import { sendingRoute } from "@/lib/mail/route";
-import { fromLine } from "@/lib/google/mime";
+import { applicationSender } from "@/lib/mail/sender";
+import { loadAutopilotState } from "@/lib/autopilot/data";
 import { pullInterviewEvents } from "@/lib/google/availability";
 import { applicationChoices, loadConversation } from "@/lib/google/inbox-data";
 import { readFrozenCopy } from "@/lib/frozen-copy";
@@ -235,16 +236,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         google.status === "not-configured" && emails.length === 0 && !route
           ? undefined
           : {
-              sender:
-                // hunt: the mailbox in Settings → Mailbox, when Gmail doesn't send (mail/route.ts).
-                route && route.kind !== "gmail"
-                  ? { from: fromLine(liveProfile.basics.name, route.address), via: route.kind }
-                  : google.status === "connected"
-                  ? google.canSend
-                    ? // As the mail goes out: "Jane Doe <jane@gmail.com>" (#358).
-                      { from: fromLine(liveProfile.basics.name, google.email) }
-                    : { from: null, reason: "no-permission" }
-                  : { from: null, reason: google.status === "not-configured" ? "not-configured" : "not-connected" },
+              sender: applicationSender(liveProfile.basics.name, route, google),
               sentBefore: application.emailThreadId !== null,
               emails,
               moveTo,
@@ -273,6 +265,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       letterDate={letterDate}
       initialTab={tabFrom(tab)}
       aiReady={aiReady}
+      autopilot={await loadAutopilotState(id)}
       tracking={trackingFrom({ readOn: settings.gmailRead, aiReady, google, mailbox })}
       employerCheck={await loadEmployerCheck(company)}
       applyHelp={

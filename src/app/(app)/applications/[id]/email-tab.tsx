@@ -8,10 +8,11 @@ import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
 import { toast } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
 import type { Unit } from "@/lib/application-data";
-import { emailParts, mailtoHref } from "@/lib/application-email";
+import { attachedNames, emailParts, mailtoHref } from "@/lib/application-email";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 
+import { MailAppSteps } from "./mail-app-steps";
 import { SendWithGmail, type GmailSender } from "./send-with-gmail";
 import { aboutWords } from "./tabs";
 
@@ -151,13 +152,18 @@ export function EmailTab({
                 sender={gmail.sender}
                 to={to}
                 subject={subject}
-                attachments={[attachments.resume, attachments.letter].filter((name): name is string => name !== null)}
+                attachments={attachedNames(attachments)}
                 sentBefore={gmail.sentBefore}
               />
             )}
           </div>
         </div>
       </article>
+      {!fromGmail && (
+        <div className="w-full max-w-[820px]">
+          <MailAppSteps hasFiles={Boolean(attachments.resume || attachments.letter)} />
+        </div>
+      )}
 
       <div className="flex w-full max-w-[820px] flex-wrap items-center gap-3">
         {markAsSent}

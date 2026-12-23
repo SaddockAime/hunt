@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { loadAutopilotToday } from "@/lib/autopilot/data";
 import { periodFromParam } from "@/lib/dashboard";
 import { waitingByApplication } from "@/lib/google/inbox-data";
 import { loadDashboard } from "@/lib/dashboard-data";
@@ -29,10 +30,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const now = new Date();
   const range = periodFromParam(param) ?? settings.dashboardPeriod;
   const replies = await waitingByApplication().catch(() => undefined);
-  const [figures, name, getStarted] = await Promise.all([
+  const [figures, name, getStarted, autopilot] = await Promise.all([
     loadDashboard({ period: range, quietDays: settings.quietDays, timeZone, replies }),
     loadProfileName(),
     loadGetStarted(settings),
+    loadAutopilotToday(now),
   ]);
   return (
     <Dashboard
@@ -45,6 +47,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       quietDays={settings.quietDays}
       empty={figures.total === 0}
       getStarted={getStarted}
+      autopilot={autopilot}
       calendar={
         <Suspense fallback={<CalendarSkeleton />}>
           <DashboardCalendar date={date} now={now} />

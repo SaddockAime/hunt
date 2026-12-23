@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AutopilotCard } from "./autopilot-card";
 import type { ReactNode } from "react";
 
 import { buttonClassName } from "@/components/ui/button";
@@ -41,6 +42,7 @@ export function Dashboard({
   calendar,
   note,
   getStarted = null,
+  autopilot = null,
 }: {
   figures: DashboardFigures;
   firstName: string;
@@ -59,6 +61,8 @@ export function Dashboard({
   note?: DailyNoteValue | "hidden";
   /** hunt: the Get started list, or null once it's hidden or finished. */
   getStarted?: { items: readonly GetStartedItem[]; done: number } | null;
+  /** hunt: autopilot's day, while it's on or something of its waits; null otherwise. */
+  autopilot?: Parameters<typeof AutopilotCard>[0] | null;
 }) {
   const { sent, heardBack } = figures.overall;
   const thisWeek = figures.needsYou.filter((item) => item.soon).length;
@@ -88,6 +92,11 @@ export function Dashboard({
         {getStarted && (
           <div className="pb-6">
             <GetStartedCard items={getStarted.items} done={getStarted.done} />
+          </div>
+        )}
+        {autopilot && (
+          <div className="pb-6">
+            <AutopilotCard {...autopilot} />
           </div>
         )}
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @min-[1500px]:grid-cols-[minmax(0,1fr)_580px]">

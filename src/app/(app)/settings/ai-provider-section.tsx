@@ -78,6 +78,8 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
   const [modelList, setModelList] = useState<ModelList>({ loading: true });
   const [timeoutInput, setTimeoutInput] = useState(initial.timeoutSeconds === null ? "" : String(initial.timeoutSeconds));
   const [timeoutProblem, setTimeoutProblem] = useState(false);
+  // hunt: how long a request may take is rarely changed: it shows once asked for, or when it's set.
+  const [showTimeout, setShowTimeout] = useState(initial.timeoutSeconds !== null);
   const savedTimeout = useRef(initial.timeoutSeconds);
   // What's saved on the server, to tell a change that would remove the key from one that wouldn't.
   const savedFields = useRef({ provider: initial.provider, baseUrl: initial.baseUrl });
@@ -268,8 +270,20 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
   return (
     <>
       <SettingsSectionIntro title="AI provider">
-        The model that reads postings and writes your documents. A local one keeps everything on your hardware.
+        The AI that reads job postings and writes your resumes and letters. One on your own computer keeps everything there.
       </SettingsSectionIntro>
+      {/* hunt: the guide's AI step chooses by what matters (free, private, best writing) and shows where to get a key. */}
+      <p className="rounded-card border border-line bg-surface px-4 py-3 text-meta text-muted">
+        Not sure which to choose, or where to get a key?{" "}
+        <a href="/welcome?step=ai" className="font-medium text-ink underline underline-offset-2">
+          The setup guide&apos;s AI step
+        </a>{" "}
+        helps you pick by what matters to you, including free ones such as Gemini and Groq, and shows where to click.{" "}
+        <a href="/usage" className="font-medium text-ink underline underline-offset-2">
+          See how much your AI has been used
+        </a>
+        .
+      </p>
 
       <RadioGroup.Root
         aria-label="Provider"
@@ -444,6 +458,13 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
           </div>
         )}
 
+        {!showTimeout ? (
+          <div className="flex items-end">
+            <Button variant="text" size="sm" onClick={() => setShowTimeout(true)}>
+              How long to wait for an answer
+            </Button>
+          </div>
+        ) : (
         <Input
           label="Timeout, in seconds"
           type="text"
@@ -468,6 +489,7 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
             }
           }}
         />
+        )}
 
         <div className="sm:col-span-2">
           <ConnectionStatus connection={connection} onTest={() => void test()} />
