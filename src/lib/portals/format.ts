@@ -314,10 +314,6 @@ export const portalConfigSchema = z
       .strictObject({ text: z.string().min(1).max(60), link: httpsUrl.optional(), localHosts: z.string().regex(/^[a-z0-9.*-]+$/).max(100).optional() })
       .nullable()
       .default(null),
-    /** A note the user must accept before it's searched. */
-    consent: z.strictObject({ note: z.string().min(1).max(1000) }).nullable().default(null),
-    /** A posting's own page on the portal, which its results always link to: "https://example.com/job/{id}". */
-    postingPage: templateSchema.nullable().default(null),
     /** Seconds to wait for an answer: 2 minutes unless it says less (S3). */
     timeoutSeconds: z.number().int().min(1).max(120).default(120),
     /** Seconds to leave between two requests. */
@@ -376,7 +372,6 @@ function specTemplates(spec: ValueSpec | undefined, path: (string | number)[]): 
 
 type Shape = {
   fields: readonly ({ name: string; type: string; options?: readonly { headers?: Record<string, string> }[] })[];
-  postingPage: string | null;
   search: { url: string; headers: Record<string, string>; params: readonly { value: string; when?: string | string[] }[]; posting?: Record<string, unknown> };
   details: { type: string; url?: string; headers?: Record<string, string>; params?: readonly { value: string; when?: string | string[] }[]; description?: ValueSpec };
 };
@@ -391,7 +386,6 @@ function templatesIn(config: Shape): Located<{ template: string }>[] {
   return [
     ...request(config.search, ["search"]),
     ...request(config.details, ["details"]),
-    ...(config.postingPage ? [{ template: config.postingPage, path: ["postingPage"] }] : []),
     ...config.fields.flatMap((field, index) =>
       (field.options ?? []).flatMap((option, which) => Object.entries(option.headers ?? {}).map(([name, template]) => ({ template, path: ["fields", index, "options", which, "headers", name] }))),
     ),

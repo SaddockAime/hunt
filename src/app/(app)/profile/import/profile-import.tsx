@@ -141,15 +141,15 @@ export function ProfileImport({
           <Card className="flex flex-col items-start gap-5">
             {!aiReady && (
               <p role="note" className="rounded-card border border-line bg-card px-4 py-3 text-meta text-muted">
-                No AI provider is set up, so hunt reads the resume by its headings and dates, on this computer. It reads a plain, one-column
-                resume best: check what it found before you add it. An AI reads designed resumes better;{" "}
-                <Link href={inGuide ? "/welcome?step=ai" : "/settings?section=ai"} className="font-medium text-ink underline underline-offset-2">
-                  {inGuide ? "choose one in the AI step" : "choose one in Settings → AI provider"}
+                hunt reads the CV by its headings and dates, without AI. It reads a plain, one-column CV best: check what it found before you add
+                it. An AI reads designed ones better, with a key in{" "}
+                <Link href="/settings?section=ai" className="font-medium text-ink underline underline-offset-2">
+                  Settings → AI key
                 </Link>
                 .
               </p>
             )}
-            {aiReady && !providerOption(provider).local && (
+            {aiReady && (
               <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
                 The resume&apos;s text, contact details included, is sent to {providerOption(provider).vendor ?? "your AI server"} to sort
                 it into your profile.

@@ -33,7 +33,7 @@ describe("the safety actions (hunt)", () => {
   it("blocks a company by name and unblocks it, saying so", async () => {
     await prisma().posting.create({ data: { source: "JSEARCH", externalId: "a", title: "Role", company: "Shady Deals Ltd", matchCompany: "shady deals" } });
     const blocked = await neverShowCompany({ name: " Shady Deals " });
-    expect(blocked).toMatchObject({ ok: true, data: { dismissed: 1 }, toast: "You won't see Shady Deals again. Unblock it in Settings → Job search." });
+    expect(blocked).toMatchObject({ ok: true, data: { dismissed: 1 }, toast: "You won't see Shady Deals again. Unblock it in Settings → Job sources." });
     const row = await prisma().blockedCompany.findFirstOrThrow();
     expect(row).toMatchObject({ companyKey: "shady deals", name: "Shady Deals" });
 

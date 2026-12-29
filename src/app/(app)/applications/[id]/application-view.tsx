@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FileCheck, FileText, NotebookPen, Reply, Send, type LucideIcon } from "lucide-react";
+import { Download, FileText } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useRef, useState } from "react";
@@ -10,38 +10,25 @@ import { plainUnit, type UnitRenderer } from "@/components/documents/document-pa
 import { DocumentPreview } from "@/components/documents/document-preview";
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
 import { TailoredLetter, TailoredResume } from "@/components/documents/tailored-documents";
+import { AiKeyDialog } from "@/components/ai-key-dialog";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  DocumentKind,
-  type ApplicationStatus,
-  type DateFormat,
-  type PaperSize,
-  type Tone,
-} from "@/generated/prisma/enums";
-import { matchScore, type Match, type Requirement, type Unit } from "@/lib/application-data";
-import type { ApplicationFlag } from "@/lib/application-flag";
-import type { HistoryEntry } from "@/lib/application-history";
-import type { MessageDraft, MessageKind } from "@/lib/message-draft";
+import { DocumentKind, type Tone } from "@/generated/prisma/enums";
+import { matchScore, type Unit } from "@/lib/application-data";
+import type { MessageKind } from "@/lib/message-draft";
 import { changedLines, lineText } from "@/lib/changed-lines";
 import { rowAction } from "@/lib/applications-list";
-import { cn } from "@/lib/cn";
 import { EMAIL_UNITS, WRITTEN_EMAIL_UNITS } from "@/lib/application-email";
 import { documentLabels } from "@/lib/document-labels";
 import { copyText } from "@/lib/copy-text";
 import { defaultFrame, isFrameUnit, isParagraph, letterText, withFrame, WRITTEN_FRAME_UNITS } from "@/lib/letter-frame";
-import type { ActivityEntry } from "@/lib/activity";
-import type { DocumentData } from "@/lib/application-documents";
 import { retry } from "@/lib/jobs/actions";
 import type { RefineResult } from "@/lib/jobs/refine";
 import type { RegenerateUnitResult } from "@/lib/jobs/regenerate-unit";
 import { WRITE_APPLICATION_STEPS } from "@/lib/jobs/application-steps";
 import type { JobView } from "@/lib/jobs/runner";
-import type { DocumentsToWrite } from "@/lib/settings";
 import type { WriteEmailResult } from "@/lib/jobs/write-email";
-import type { FactItem, ProfileData } from "@/lib/profile";
-import type { RefineSuggestions } from "@/lib/refine-suggestions";
 import { resumeContent, sectionsWithContent } from "@/lib/resume-content";
 import { inSidebar, sectionName, type SectionLayout } from "@/lib/resume-sections";
 import { hasSidebar, type ThemeData } from "@/lib/themes";
@@ -76,245 +63,40 @@ import {
   stopWritingApplication,
 } from "./actions";
 import { FitColumn, FitPanel, type GapAnswer } from "./fit-column";
-import { InterviewPanel, type InterviewView } from "./interview-panel";
+import { InterviewPanel } from "./interview-panel";
 import { MessageDraftCard } from "./message-draft-card";
-import { OfferPanel, type OfferView } from "./offer-panel";
+import { OfferPanel } from "./offer-panel";
 import { FitSummary } from "./fit-summary";
 import { WriteMissingDocument } from "./write-missing-document";
 import { ApplicationHeader } from "./application-header";
 import { ApplicationMenu } from "./application-menu";
-import { SetActions } from "../../documents/set-actions";
-import { ConversationTab } from "./conversation-tab";
-import { EmailTab, type Attachments } from "./email-tab";
-import type { GmailSender } from "./send-with-gmail";
+import { EmailTab } from "./email-tab";
 
 import { JobWatcher } from "./job-watcher";
 import { WritingNote, WritingPage, WritingStrip, writingSteps } from "./writing-view";
 import { NotesTab } from "./notes-tab";
-import type { AutopilotState } from "@/lib/autopilot/data";
-import { PostingTab, type PostingData } from "./posting-tab";
+import { PostingTab } from "./posting-tab";
 import { Composer, type ComposerMode } from "./composer";
-import { LatestReply, type ChatEntry } from "./latest-reply";
+import { LatestReply } from "./latest-reply";
 import { LanguageMenu, ToneMenu } from "./letter-menus";
-import type { ApplyByDay } from "./apply-helpers";
 import { ReadyToSend } from "./ready-to-send";
-import type { AnswerItem } from "@/lib/answers";
 import { draftFollowUpFromTemplate } from "@/lib/apply-actions";
-import type { AppliedBefore } from "@/lib/applied-before";
-import type { EmployerFindings } from "@/lib/safety/employer";
-import type { Journey } from "@/lib/journey";
 import { checkPosting } from "@/lib/safety/rules";
 import { MarkAsSent, StatusControl } from "./status-control";
 import { SectionsMenu } from "./sections-menu";
 import { ThemeMenu } from "./theme-menu";
-import type { ReplyTracking } from "@/lib/reply-tracking";
 import { JourneyStrip } from "./journey-strip";
-import { SentSuggestion } from "./sent-suggestion";
 import { TrimmedNotice } from "./trimmed-notice";
 
 import { aboutWords, type Tab } from "./tabs";
+import { keyOf, splitKey, type Rewrite, TAB_OF, type Target, NOTHING_SAVING, NEXT_ICONS, letterPlaces, dot, useFlashing } from "./view-helpers";
+import type { ApplicationViewProps } from "./view-props";
 import { UnitFrame } from "./unit-frame";
 import { HistoryPanel, undoIds } from "./history-panel";
-import type { EmailView } from "@/lib/google/inbox-data";
 
-
-/** A unit on the page: its document and id, e.g. "RESUME summary". */
-const keyOf = (kind: DocumentKind, unitId: string) => `${kind} ${unitId}`;
-const splitKey = (key: string) => {
-  const space = key.indexOf(" ");
-  return [key.slice(0, space) as DocumentKind, key.slice(space + 1)] as const;
-};
-
-/** How long a changed unit glows (APP-6). */
-const FLASH_MS = 1600;
-
-/** A background job being followed; `revision` goes up with each Retry. */
-type Rewrite = { jobId: string; revision: number };
-
-/** The tab each document is on. */
-const TAB_OF: Record<DocumentKind, Tab> = { RESUME: "resume", COVER_LETTER: "letter", EMAIL: "email" };
-
-/** The unit the next chat message is about ("Ask AI"). */
-type Target = { document: DocumentKind; unitId: string; label: string; name: string };
-
-
-const NO_AI = "That needs an AI provider. Choose one in Settings → AI provider.";
-
-const NOTHING_SAVING: Readonly<Record<string, string>> = {};
-
-/** The header's next step's icon (E30-2), by its label. */
-const NEXT_ICONS: Readonly<Record<string, LucideIcon>> = {
-  "Review and send": Send,
-  "Answer reply": Reply,
-  "Draft a follow-up": Send,
-  Prepare: NotebookPen,
-  "Review offer": FileCheck,
-};
-
-/**
- * Where the letter covers each requirement (E30-4, design 4a): "Paragraph 2",
- * "Not in the letter, resume only", or for a gap, "Addressed in paragraph 4".
- */
-export function letterPlaces(match: Match, units: readonly Unit[]): Record<string, string> {
-  const paragraphs = units.filter(isParagraph);
-  const numbers = (requirement: string) =>
-    paragraphs.flatMap((unit, index) => ((unit.serves ?? []).some((entry) => entry.requirements.includes(requirement)) ? [index + 1] : []));
-  const list = (values: number[]) => (values.length === 1 ? String(values[0]) : `${values.slice(0, -1).join(", ")} and ${values.at(-1)}`);
-  return Object.fromEntries(
-    match.items.flatMap((item) => {
-      const at = numbers(item.requirement);
-      if (item.result === "gap") return at.length > 0 ? [[item.requirement, `Addressed in paragraph ${list(at)}`]] : [];
-      return [[item.requirement, at.length === 0 ? "Not in the letter, resume only" : `Paragraph${at.length > 1 ? "s" : ""} ${list(at)}`]];
-    }),
-  );
-}
-
-/** A tab's 6 px green dot (E30-2): something on it is new or ready, said to screen readers too. */
-function dot(news: string | null) {
-  return (
-    <>
-      {news && <span className="sr-only">, {news}</span>}
-      <span aria-hidden="true" className={cn("size-1.5 rounded-full", news ? "bg-success" : "bg-transparent")} />
-    </>
-  );
-}
-
-export type ApplicationViewProps = {
-  application: {
-    id: string;
-    title: string;
-    role: string;
-    company: string;
-    /** The posted salary, for the offer's range bar (E30-7). */
-    salary?: string;
-    location: string;
-    status: ApplicationStatus;
-    tone: Tone;
-    /** The documents' language, e.g. "English". */
-    language: string;
-    followThemeLayout: boolean;
-    /** The Photo switch (#224); null follows the profile's "Show on resumes". */
-    showPhoto: boolean | null;
-    archived: boolean;
-    /** A job agent draft not approved yet (#195): it isn't in Applications. */
-    awaitingReview?: boolean;
-    /** The next interview, while in Interview (E9-9). */
-    nextInterviewAt: Date | null;
-  };
-  /** The browser's time zone as it last told the server, for the interview's time. */
-  timeZone?: string;
-  /** hunt: an app connected to hunt says it was sent; the user hasn't answered yet. */
-  sentSuggestion?: { status: ApplicationStatus } | null;
-  /** hunt: how far it got and when, across the top. */
-  journey?: Journey | null;
-  /** hunt: it went out, so a reply or a follow-up can be logged by hand. */
-  wasSent?: boolean;
-  /** What it needs next (E27-2), in the breadcrumb (E30-2). */
-  flag?: ApplicationFlag | null;
-  posting: PostingData;
-  /** How the profile matches the posting (NEW-4), when it was read. */
-  match: Match | null;
-  /** The posting's requirements, in the same order as the match's items. */
-  requirements: Requirement[];
-  /** What the user tells the AI for this application (APP-15). */
-  facts: FactItem[];
-  /** Requirements the user said they don't have (E30-5). */
-  knownGaps?: string[];
-  /** Its interview rounds (E30-6). */
-  interviews?: InterviewView[];
-  /** The next interview is in Google Calendar. */
-  inCalendar?: boolean;
-  /** "Getting ready" being written, e.g. since before a reload. */
-  preparing?: string | null;
-  /** The offer (E30-7), once there is one. */
-  offer?: OfferView | null;
-  /** A follow-up or answer to the offer drafted on a click, waiting to be sent (E30-7, E30-8), and its drafting. */
-  messageDraft?: MessageDraft | null;
-  writingMessage?: string | null;
-  /** It went out with Gmail, which can send in its thread. */
-  threadReady?: boolean;
-  /** Work a button elsewhere asked for on its click (U3): "prepare", or "follow-up". */
-  start?: "prepare" | "follow-up" | null;
-  /** The roles in its profile, for a gap's "Where you used it" (E30-5). */
-  roles?: { id: string; label: string }[];
-  /** Notes and status changes, newest first (E8-9). */
-  activity: ActivityEntry[];
-  meta: string[];
-  resume: DocumentData | null;
-  letter: DocumentData | null;
-  /** Every theme, for the Theme menu (#226), and which is the base theme. */
-  themes: ThemeData[];
-  baseThemeId: string;
-  /** The resume's sections: their order and which are off (#297). */
-  sections: SectionLayout;
-  /** It has its own order, rather than following the base resume's. */
-  ownSections: boolean;
-  /** It was sent, so changes to the profile no longer reach it (#299). */
-  sent: boolean;
-  /** "Update from profile" would change what the resume shows (#301). */
-  canUpdate: boolean;
-  /** The sections the profile has content for, and their names, for the Sections menu. */
-  baseSections: { key: string; name: string }[];
-  /** The email to send the application with (Email tab), once it's written. */
-  email: Unit[] | null;
-  /** The email being written, e.g. since before a reload. */
-  writingEmail: string | null;
-  /** A resume or letter it was created without, being written (#367), or the letter written again (E30-9), e.g. since before a reload. */
-  writingDocuments?: { resume: string | null; letter: string | null };
-  /** New application writing its documents on the server (E31-5), e.g. since before a reload. */
-  writingApplication?: { jobId: string; write: DocumentsToWrite; notifies: boolean } | null;
-  /** How many versions each document has, for "History · v3" (E30-9). */
-  versions?: Partial<Record<DocumentKind, number>>;
-  /** The PDFs to attach to the email. */
-  attachments: Attachments;
-  /** Sending through Gmail (E15-2), and the application's mail (E15-3). */
-  gmail?: { sender: GmailSender; sentBefore: boolean; emails: EmailView[]; moveTo: { id: string; label: string }[]; reading: boolean };
-  profile: ProfileData;
-  paper: PaperSize;
-  dateFormat: DateFormat;
-  /** Settings → "Include references", when the posting asks for them (SET-9). */
-  includeReferences: boolean;
-  /** The date on the letter, at UTC midnight. */
-  letterDate: Date;
-  /** "Check again" running (E30-1), e.g. since before a reload. */
-  checkingRequirements?: string | null;
-  initialTab: Tab;
-  /** Whether an AI provider is set up; without one, the AI buttons point to Settings. */
-  aiReady: boolean;
-  /** hunt: where it stands with autopilot; null when autopilot has nothing of it. */
-  autopilot?: AutopilotState | null;
-  /** Whether hunt follows this application's replies (reply-tracking.ts). */
-  tracking?: ReplyTracking;
-  /** hunt: what "Check this employer" found for the company in the last month, if it was looked up. */
-  employerCheck?: EmployerFindings | null;
-  /** hunt: less typing in Ready to send: the day to apply by, the saved answers for forms, and what was already sent to this company. */
-  applyHelp?: { deadline: ApplyByDay; answers: AnswerItem[]; before: AppliedBefore[] };
-  /** Units being rewritten in the background (E8-4), e.g. since before a reload. */
-  rewriting: { jobId: string; document: DocumentKind; unitId: string }[];
-  /** Every change across the documents, and the questions answered, newest first (E30-11). */
-  history?: HistoryEntry[];
-  /** The Refine with AI conversation (E8-5), oldest first. */
-  messages: ChatEntry[];
-  /** A reply still being written, e.g. since before a reload. */
-  refining: string | null;
-  suggestions: RefineSuggestions;
-  /**
-   * A set of documents (the Documents screen), not an application: the same
-   * documents and tools, without the status, posting, email, notes, fit or
-   * anything to send.
-   */
-  documentsOnly?: boolean;
-};
-
-/**
- * An application's page below the sidebar: the header with its tabs, the
- * active tab's document on the canvas, and the right column, which moves
- * below the document on narrow windows. The tab is kept in the URL.
- */
 export function ApplicationView({
   application,
   timeZone,
-  sentSuggestion = null,
   journey = null,
   wasSent = false,
   flag = null,
@@ -325,12 +107,10 @@ export function ApplicationView({
   facts: factsAtLoad,
   knownGaps = [],
   interviews = [],
-  inCalendar = false,
   preparing = null,
   offer = null,
   messageDraft = null,
   writingMessage = null,
-  threadReady = false,
   start = null,
   roles = [],
   activity,
@@ -349,7 +129,6 @@ export function ApplicationView({
   writingApplication = null,
   versions = {},
   attachments,
-  gmail,
   profile,
   paper,
   dateFormat,
@@ -358,8 +137,6 @@ export function ApplicationView({
   checkingRequirements = null,
   initialTab,
   aiReady,
-  autopilot = null,
-  tracking,
   employerCheck = null,
   applyHelp,
   rewriting: rewritingAtLoad,
@@ -367,7 +144,6 @@ export function ApplicationView({
   history = [],
   refining,
   suggestions,
-  documentsOnly = false,
 }: ApplicationViewProps) {
   const router = useRouter();
   const [tab, setTab] = useState(initialTab);
@@ -449,7 +225,7 @@ export function ApplicationView({
     if (job.status === "DONE" || job.status === "FAILED") {
       setWritingApp(null);
       setStopping(false);
-      if (job.status === "DONE") toast(documentsOnly ? "Your documents are ready. Nothing is sent from here." : "Your application is ready. Nothing gets sent until you say so.");
+      if (job.status === "DONE") toast("Your application is ready. Nothing gets sent until you say so.");
       else toast(job.error === "Cancelled." ? "Stopped. What's written stays." : `${job.error ?? "Writing it didn't work."} What's written stays: write the rest from here.`);
       router.refresh();
       return;
@@ -563,9 +339,8 @@ export function ApplicationView({
     });
   };
 
-  const needsAi = () => {
-    toast(NO_AI, { action: { label: "Open Settings", onClick: () => router.push("/settings?section=ai") } });
-  };
+  const [askingForKey, setAskingForKey] = useState(false);
+  const needsAi = () => setAskingForKey(true);
 
   const stopRewriting = (key: string) =>
     setRewrites((current) => Object.fromEntries(Object.entries(current).filter(([entry]) => entry !== key)));
@@ -737,9 +512,6 @@ export function ApplicationView({
     toast("Your checklist for the interview is ready.");
   };
 
-  /** Where a drafted message shows: in the conversation when it can go out in the Gmail thread, else with the email. */
-  const messageTab: Tab = threadReady ? "conversation" : "email";
-
   /**
    * Draft an acceptance, Ask for more, Decline politely (E30-7) and Draft a
    * follow-up (E30-8): drafted on this click, shown where it can be sent.
@@ -748,7 +520,7 @@ export function ApplicationView({
     // hunt: a follow-up needs no AI. Without it, the template from Settings → Documents is filled in.
     if (!aiReady && kind === "follow-up") {
       if (messageJob) return;
-      selectTab(messageTab);
+      selectTab("email");
       void draftFollowUpFromTemplate({ id: application.id }).then((result) => {
         if (!result.ok) return void toast(result.error);
         startTransition(() => router.refresh());
@@ -759,7 +531,7 @@ export function ApplicationView({
     if (!aiReady) return needsAi();
     if (messageJob) return;
     setMessageJob({ jobId: "", revision: 0 });
-    selectTab(messageTab);
+    selectTab("email");
     void startWritingMessage({ id: application.id, kind }).then((result) => {
       if (!result.ok) {
         setMessageJob(null);
@@ -797,7 +569,6 @@ export function ApplicationView({
           key={messageDraft.at}
           applicationId={application.id}
           draft={messageDraft}
-          inThread={threadReady}
           writing={messageJob !== null}
           onWriteAgain={() => draftMessage(messageDraft.kind)}
         />
@@ -826,25 +597,24 @@ export function ApplicationView({
       });
       return;
     }
-    // Where it can be sent: the conversation in the Gmail thread, else with the email.
-    const where = threadReady ? "conversation" : "email";
-    url.searchParams.set("tab", where);
+    // It goes with the email.
+    url.searchParams.set("tab", "email");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     // hunt: without AI, the follow-up comes from the user's template.
     if (!aiReady) {
       void draftFollowUpFromTemplate({ id: application.id }).then((result) => {
         if (!result.ok) return void toast(result.error);
-        setTab(where);
+        setTab("email");
         startTransition(() => router.refresh());
       });
       return;
     }
     void startWritingMessage({ id: application.id, kind: "follow-up" }).then((result) => {
       if (!result.ok) return void toast(result.error);
-      setTab(where);
+      setTab("email");
       setMessageJob({ jobId: result.data, revision: 0 });
     });
-  }, [start, aiReady, application.id, threadReady, router, startTransition]);
+  }, [start, aiReady, application.id, router, startTransition]);
 
   /** Another tone or language on the letter's toolbar (E30-9): the letter is written again in it. */
   const rewriteInLetter = (change: { tone?: Tone; language?: string }) => {
@@ -1158,9 +928,8 @@ export function ApplicationView({
   const shownReply = replyFirst ? latestReply : null;
   const shownChange = !replyFirst && latestChange?.kind === "change" ? latestChange : null;
   const earlier = history.length - (shownChange || history.some((entry) => entry.id === shownReply?.id) ? 1 : 0);
-  const waiting = gmail?.emails.filter((email) => email.direction === "INCOMING" && !email.handled).length ?? 0;
   // The one thing to do next, by status (E30-2), as cards and list rows say it.
-  const next = application.archived ? null : rowAction({ status: application.status, waiting, docs: { resume: resume !== null, letter: letter !== null }, flag, applyWay: posting.apply?.way }, "header");
+  const next = application.archived ? null : rowAction({ status: application.status, docs: { resume: resume !== null, letter: letter !== null }, flag, applyWay: posting.apply?.way }, "header");
   const NextIcon = next ? NEXT_ICONS[next.label] ?? FileText : FileText;
 
   return (
@@ -1191,28 +960,21 @@ export function ApplicationView({
         <JobWatcher<WriteEmailResult> key={emailJob.jobId} id={emailJob.jobId} revision={emailJob.revision} onChange={emailChanged} />
       )}
       <ApplicationHeader
-        // A set is named by its title, which holds the role and the employer, and "(copy)" for a copy.
-        role={documentsOnly ? application.title : application.role}
-        company={documentsOnly ? "" : application.company}
+        role={application.role}
+        company={application.company}
         title={application.title}
         status={application.status}
-        flag={documentsOnly ? null : flag}
-        section={documentsOnly ? { label: "Documents", href: "/documents" } : undefined}
+        flag={flag}
         tabs={
           <TabsList variant="pills" aria-label="Application" className="max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:[&>*]:shrink-0">
             <TabsTrigger value="resume">Resume{dot(null)}</TabsTrigger>
             <TabsTrigger value="letter">Cover letter{dot(null)}</TabsTrigger>
-            {!documentsOnly && (
-              <>
-                <TabsTrigger value="email">Email{dot(application.status === "DRAFT" && email && posting.apply?.way !== "SITE" ? "ready" : null)}</TabsTrigger>
-                {gmail && (gmail.reading || gmail.emails.length > 0) && <TabsTrigger value="conversation">Conversation{dot(waiting > 0 ? `${waiting} new` : null)}</TabsTrigger>}
+            <TabsTrigger value="email">Email{dot(application.status === "DRAFT" && email && posting.apply?.way !== "SITE" ? "ready" : null)}</TabsTrigger>
                 <TabsTrigger value="posting">Job posting{dot(null)}</TabsTrigger>
                 {/* In the ⋯ menu on narrow windows (E30-3). */}
                 <TabsTrigger value="notes" className="max-[1500px]:hidden">
                   Notes{dot(null)}
                 </TabsTrigger>
-              </>
-            )}
           </TabsList>
         }
         actions={
@@ -1220,20 +982,9 @@ export function ApplicationView({
             {application.archived && <span className="rounded-full bg-track px-3 py-1.5 text-meta text-muted">Archived</span>}
             {application.awaitingReview && (
               <Link href="/agent" className="rounded-full bg-warning-surface px-3 py-1.5 text-meta text-warning hover:text-warning">
-                From the job agent · waiting for review
+                From the daily search · waiting for review
               </Link>
             )}
-            {documentsOnly ? (
-              <>
-                {writingApp && (
-                  <Button variant="secondary" aria-disabled="true">
-                    Writing…
-                  </Button>
-                )}
-                <SetActions id={application.id} company={application.company} writing={writingApp !== null} />
-              </>
-            ) : (
-              <>
             <StatusControl id={application.id} status={application.status} interviewAt={application.nextInterviewAt} timeZone={timeZone} />
             {writingApp ? (
               <Button variant="secondary" aria-disabled="true">
@@ -1256,13 +1007,10 @@ export function ApplicationView({
               </Button>
             )}
             <ApplicationMenu id={application.id} archived={application.archived} onNotes={() => selectTab("notes")} />
-              </>
-            )}
           </>
         }
       />
 
-      {sentSuggestion && <SentSuggestion id={application.id} status={sentSuggestion.status} />}
       {journey && (
         <JourneyStrip
           id={application.id}
@@ -1270,11 +1018,9 @@ export function ApplicationView({
           sent={wasSent && !application.archived}
           open={application.status === "SENT" || application.status === "SCREENING" || application.status === "INTERVIEW" || application.status === "OFFER"}
           aiReady={aiReady}
-          tracking={tracking}
         />
       )}
       <div className="flex min-h-0 flex-1">
-      {!documentsOnly && (
       <FitColumn match={match} open={fitOpen} onOpenChange={setFitOpen}>
         {application.status === "OFFER" && !showFit ? (
           <OfferPanel
@@ -1292,7 +1038,6 @@ export function ApplicationView({
             applicationId={application.id}
             interviews={interviews}
             timeZone={timeZone}
-            inCalendar={inCalendar}
             preparing={prepareJob !== null}
             aiReady={aiReady}
             onPrepare={prepare}
@@ -1322,7 +1067,6 @@ export function ApplicationView({
             answers={applyHelp?.answers}
             before={applyHelp?.before}
             aiReady={aiReady}
-            autopilot={autopilot}
           />
         )}
         <FitPanel
@@ -1358,7 +1102,6 @@ export function ApplicationView({
         </>
         )}
       </FitColumn>
-      )}
       {/* The composer floats over the canvas; each tab leaves room for it under its content. */}
       <div className="@container relative flex min-h-0 min-w-0 flex-1 [--composer-space:15rem]">
         <TabsContent value="resume" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
@@ -1466,8 +1209,6 @@ export function ApplicationView({
           )}
         </TabsContent>
 
-        {!documentsOnly && (
-          <>
         <TabsContent value="email" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
           <EmailTab
             applicationId={application.id}
@@ -1479,14 +1220,9 @@ export function ApplicationView({
             onWrite={() => void writeEmail()}
             attachments={attachments}
             optional={posting.apply?.way === "SITE" || posting.apply?.way === "UNKNOWN"}
-            gmail={gmail && { sender: gmail.sender, sentBefore: gmail.sentBefore }}
             markAsSent={application.status === "DRAFT" ? <MarkAsSent id={application.id} variant={email ? "secondary" : "primary"} warning={safety?.verdict === "scam"} way={posting.apply?.way} /> : undefined}
-            before={messageTab === "email" ? messageCard : null}
+            before={messageCard}
           />
-        </TabsContent>
-
-        <TabsContent value="conversation" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
-          <ConversationTab emails={gmail?.emails ?? []} moveTo={gmail?.moveTo ?? []} aiReady={aiReady} timeZone={timeZone} reading={gmail?.reading ?? false} after={messageTab === "conversation" ? messageCard : null} />
         </TabsContent>
 
         <TabsContent value="posting" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
@@ -1496,10 +1232,8 @@ export function ApplicationView({
         <TabsContent value="notes" className="flex min-h-0 min-w-0 flex-[999_1_480px]">
           <NotesTab applicationId={application.id} activity={activity} />
         </TabsContent>
-          </>
-        )}
 
-        {writingApp && <WritingNote notifies={writingApp.notifies} stopping={stopping} onStop={() => void stopWriting()} where={documentsOnly ? "It's saved in Documents" : undefined} />}
+        {writingApp && <WritingNote stopping={stopping} onStop={() => void stopWriting()} />}
         {tab !== "notes" && !writingApp && (
           <Composer
             tab={tab}
@@ -1544,33 +1278,7 @@ export function ApplicationView({
       </div>
       </div>
     </Tabs>
+    {askingForKey && <AiKeyDialog onClose={() => setAskingForKey(false)} onConnected={() => router.refresh()} />}
     </div>
   );
-}
-
-/** Units that glow for a moment after they changed; `start` makes them glow. */
-function useFlashing() {
-  const [keys, setKeys] = useState<ReadonlySet<string>>(() => new Set());
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach((timer) => clearTimeout(timer));
-  }, []);
-
-  const start = (started: string[]) => {
-    setKeys((current) => new Set([...current, ...started]));
-    for (const key of started) {
-      clearTimeout(timers.current.get(key));
-      timers.current.set(
-        key,
-        setTimeout(() => {
-          timers.current.delete(key);
-          setKeys((current) => new Set([...current].filter((entry) => entry !== key)));
-        }, FLASH_MS),
-      );
-    }
-  };
-
-  return { keys, start };
 }

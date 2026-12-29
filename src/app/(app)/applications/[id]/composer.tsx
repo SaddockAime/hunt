@@ -102,7 +102,7 @@ export function Composer({
             <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               {!aiReady ? (
                 <p className="py-1 text-meta text-muted">
-                  This needs an AI provider.{" "}
+                  This needs your AI key.{" "}
                   <Link href="/settings?section=ai" className="font-medium text-ink underline underline-offset-2">
                     Choose one in Settings
                   </Link>

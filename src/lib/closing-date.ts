@@ -145,7 +145,7 @@ export function daysLeft(posting: { closesAt?: string | null; description: strin
 }
 
 /** Closing within this many days is "soon": it's said in the warning colour, and counts for more. */
-export const CLOSING_SOON_DAYS = 3;
+const CLOSING_SOON_DAYS = 3;
 
 export type Closing = { text: string; soon: boolean; closed: boolean };
 

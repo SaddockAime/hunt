@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 
-import { PASSWORD, sql } from "./support";
+import { EMAIL, PASSWORD, signIn, sql } from "./support";
 
 // Signing in (AUTH-1, AUTH-4) and the backoff after failures (E3), signed out.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -17,11 +17,9 @@ test("has no image optimizer for anyone to reach, signed in or not", { tag: "@sm
 test("sends a signed-out visitor to sign in, then on to where they were going", async ({ page }) => {
   await page.goto("/applications");
   await expect(page).toHaveURL("/login?next=%2Fapplications");
-  await page.getByLabel("Password", { exact: true }).fill("not it");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("That's not the password set on the server. Try again.")).toBeVisible();
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page, "not it");
+  await expect(page.getByText("That email and password don't match an account. Try again.")).toBeVisible();
+  await signIn(page);
   await expect(page).toHaveURL("/applications");
   await expect(page.getByRole("heading", { level: 1, name: "Applications" })).toBeVisible();
 });
@@ -42,8 +40,7 @@ test("shows a signed-out visitor the front door first, which leads to sign-in", 
   await expect(page.getByRole("heading", { level: 1, name: "Your job search, kept with you." })).toBeVisible();
   await page.getByRole("link", { name: "Sign in" }).first().click();
   await expect(page).toHaveURL("/login");
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page);
   // The same address, now the dashboard.
   await expect(page.getByRole("heading", { level: 1, name: "Your job search, kept with you." })).toBeHidden();
   await expect(page).toHaveURL("/");
@@ -55,10 +52,11 @@ test("shows a signed-out visitor the front door first, which leads to sign-in", 
 test("slows down guessing after five wrong passwords", async ({ page }) => {
   await page.goto("/login");
   const password = page.getByLabel("Password", { exact: true });
+  await page.getByLabel("Email").fill(EMAIL);
   for (let attempt = 1; attempt <= 5; attempt++) {
     await password.fill(`guess ${attempt}`);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByText("That's not the password set on the server. Try again.")).toBeVisible();
+    await expect(page.getByText("That email and password don't match an account. Try again.")).toBeVisible();
   }
   // Even the right password has to wait now.
   await password.fill(PASSWORD);
@@ -67,31 +65,28 @@ test("slows down guessing after five wrong passwords", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
-// Many wrong passwords from everywhere pause new browsers, but not one that
+// Many wrong passwords from everywhere pause the account for new browsers, but not for one that
 // signed in before, even after signing out (#334).
-test("lets a browser that signed in before in while new browsers wait", async ({ page, browser }) => {
+test("lets a browser that signed in before in while new browsers wait for that account", async ({ page, browser }) => {
   await page.goto("/login");
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
 
   await sql(`INSERT INTO "LoginThrottle" (key, failures, "windowStart", "blockedUntil", "updatedAt")
-    VALUES ('*', 30, now(), now() + interval '15 minutes', now())
+    VALUES ('account:${EMAIL}', 30, now(), now() + interval '15 minutes', now())
     ON CONFLICT (key) DO UPDATE SET failures = excluded.failures, "blockedUntil" = excluded."blockedUntil"`);
 
   // A context of its own doesn't get the project's options, the address included.
   const stranger = await browser.newContext({ baseURL: new URL(page.url()).origin });
   const elsewhere = await stranger.newPage();
   await elsewhere.goto("/login");
-  await elsewhere.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await elsewhere.getByRole("button", { name: "Sign in" }).click();
-  await expect(elsewhere.getByText(/^Too many wrong passwords were tried lately, so new browsers have to wait 15 minutes\./)).toBeVisible();
+  await signIn(elsewhere);
+  await expect(elsewhere.getByText(/^Too many attempts/)).toBeVisible();
   await stranger.close();
 
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn(page);
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
 
@@ -104,14 +99,12 @@ test.describe("without scripts", () => {
 
   test("posts the password and still signs in", async ({ page }) => {
     await page.goto("/login");
-    await page.getByLabel("Password", { exact: true }).fill("not it");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByText("That's not the password set on the server. Try again.")).toBeVisible();
+    await signIn(page, "not it");
+    await expect(page.getByText("That email and password don't match an account. Try again.")).toBeVisible();
     // No query string: the password went in the request's body.
     await expect(page).toHaveURL("/login");
 
-    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await signIn(page);
     await expect(page).toHaveURL("/");
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   });
@@ -119,8 +112,7 @@ test.describe("without scripts", () => {
   test("goes on to where the visitor was going", async ({ page }) => {
     await page.goto("/applications");
     await expect(page).toHaveURL("/login?next=%2Fapplications");
-    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await signIn(page);
     await expect(page).toHaveURL("/applications");
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   });
@@ -137,12 +129,13 @@ test("a submit before the scripts have loaded posts too, and the page it lands o
   await page.unroute("**/_next/static/**/*.js");
   errors.length = 0;
 
+  await page.getByLabel("Email").fill(EMAIL);
   await page.getByLabel("Password", { exact: true }).fill("not it");
   const posted = page.waitForRequest((request) => request.isNavigationRequest() && request.method() === "POST");
   await page.getByRole("button", { name: "Sign in" }).click();
   await posted;
   await expect(page).toHaveURL("/login");
-  const error = page.getByText("That's not the password set on the server. Try again.");
+  const error = page.getByText("That email and password don't match an account. Try again.");
   await expect(error).toBeVisible();
 
   // This time the scripts load, and typing clears the error as usual.

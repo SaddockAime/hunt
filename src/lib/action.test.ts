@@ -2,14 +2,14 @@ import { redirect } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { action, ActionError, publicAction } from "./action";
+import { action, ActionError, adminAction, publicAction } from "./action";
 import { AiError } from "./ai/errors";
 import { getSession } from "./auth/session";
 import { messages } from "./messages";
 
 vi.mock("./auth/session", () => ({ getSession: vi.fn() }));
 
-const session = { persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) };
+const session = { userId: "owner", email: "owner@example.org", admin: false, persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) };
 
 const schema = z.object({ name: z.string().min(1, "Enter a name.") });
 
@@ -100,6 +100,27 @@ describe("action", () => {
     await expect(create({ name: "x" })).rejects.toMatchObject({
       digest: expect.stringContaining("NEXT_REDIRECT"),
     });
+  });
+});
+
+describe("adminAction", () => {
+  const handler = vi.fn(async ({ name }: { name: string }) => ({ name }));
+  const change = adminAction(schema, handler);
+  beforeEach(() => {
+    handler.mockClear();
+  });
+
+  it("runs for the person who runs this copy", async () => {
+    vi.mocked(getSession).mockResolvedValue({ ...session, admin: true });
+    await expect(change({ name: "x" })).resolves.toEqual({ ok: true, data: { name: "x" } });
+  });
+
+  it("refuses everyone else, signed in or not", async () => {
+    vi.mocked(getSession).mockResolvedValue(session);
+    await expect(change({ name: "x" })).resolves.toEqual({ ok: false, error: "Only the person who runs this copy of hunt can change that." });
+    vi.mocked(getSession).mockResolvedValue(null);
+    await expect(change({ name: "x" })).resolves.toEqual({ ok: false, error: messages.signedOut });
+    expect(handler).not.toHaveBeenCalled();
   });
 });
 

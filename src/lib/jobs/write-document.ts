@@ -12,7 +12,6 @@ import { extractedOf, matchSchema, type Unit } from "@/lib/application-data";
 import { documentLabels } from "@/lib/document-labels";
 import { documentLanguage } from "@/lib/document-language";
 import { updateDocuments } from "@/lib/document-units";
-import { forRole } from "@/lib/for-role";
 import { saveVersion } from "@/lib/document-versions";
 import { newFrame, withFrame } from "@/lib/letter-frame";
 import { prisma } from "@/lib/prisma";
@@ -60,9 +59,7 @@ export const writeDocumentJob = defineJob({
     const profile = withoutSectionsOff(fullProfile, sections.success ? sections.data : own.resumeSections);
     const extracted = extractedOf(application);
     const parsedMatch = matchSchema.safeParse(application.match);
-    // A set of documents with no comparison (the Documents screen): the prompts take the requirements as read.
-    const match = parsedMatch.success ? parsedMatch.data : application.documentsOnly ? null : { items: [] };
-    const role = forRole(application);
+    const match = parsedMatch.success ? parsedMatch.data : { items: [] };
     const posting = application.postingText;
     // In the language of the document it goes with.
     const taskOptions = { ...options, language: application.language || options.language, signal };
@@ -70,11 +67,11 @@ export const writeDocumentJob = defineJob({
     let units: Unit[];
     let writtenWith: string;
     if (kind === DocumentKind.RESUME) {
-      const resume = await tailorResume(provider, { profile, extracted, match, facts, posting, keepSkillOrder: own.skillOrder === "manual", forRole: role }, taskOptions);
+      const resume = await tailorResume(provider, { profile, extracted, match, facts, posting, keepSkillOrder: own.skillOrder === "manual" }, taskOptions);
       units = resume.data;
       writtenWith = resume.promptVersion;
     } else {
-      const letter = await writeCoverLetter(provider, { profile, extracted, match, tone: application.tone, facts, posting, forRole: role }, taskOptions);
+      const letter = await writeCoverLetter(provider, { profile, extracted, match, tone: application.tone, facts, posting }, taskOptions);
       const language = application.language || settings.docLanguage || extracted.language || "English";
       // The sender and signature from the profile, and today's date, as a new application's letter has (E8-11).
       units = withFrame(

@@ -5,9 +5,7 @@
 #   ./hunt.sh stop             stop hunt (your data is kept)
 #   ./hunt.sh update           get the latest hunt and restart it
 #   ./hunt.sh logs             follow hunt's log
-#   ./hunt.sh setup-code       show the code that choosing your first password asks for
-#   ./hunt.sh reset-code       show the code that "Forgot your password?" on the sign-in page asks for
-#   ./hunt.sh reset-password   forget the password (and two-step sign-in), then choose a new one in the browser
+#   ./hunt.sh setup-code       show the code that making the first account asks for
 #   ./hunt.sh help             this list
 #
 # It needs Docker (Docker Desktop on macOS and Windows, Docker Engine on
@@ -83,7 +81,7 @@ POSTGRES_PASSWORD=$(random_text 24)
 DOSSIER_SECRET=$(random_text 32)
 # The port hunt opens on, on this computer only: http://localhost:$port
 HUNT_PORT=$port
-# Your time zone, for the nightly backups at 03:00.
+# Your time zone, for dates and times.
 TZ=$(host_time_zone)
 EOF
   say "   hunt will open on port $port."
@@ -118,15 +116,15 @@ open_browser() {
   fi
 }
 
-# A code from hunt's data folder (setup or reset), or nothing when there's none.
-code_in() {
-  compose exec -T app cat "/data/$1-code.txt" 2>/dev/null | grep -oE '[A-Z0-9]{4}-[A-Z0-9]{4}' | head -n 1 || true
+# The setup code from hunt's data folder, or nothing when there's none.
+setup_code() {
+  compose exec -T app cat /data/setup-code.txt 2>/dev/null | grep -oE '[A-Z0-9]{4}-[A-Z0-9]{4}' | head -n 1 || true
 }
 
-# The page to open: choosing the password, with the setup code filled in, while none is chosen; else hunt itself.
+# The page to open: making the first account, with the setup code filled in, while there's none; else hunt itself.
 start_page() {
   local code
-  code=$(code_in setup)
+  code=$(setup_code)
   if [ -n "$code" ]; then echo "$(url)/first-run?code=$code"; else url; fi
 }
 
@@ -135,7 +133,7 @@ show_and_open() {
   page=$(start_page)
   say ""
   if [[ "$page" == *first-run* ]]; then
-    say "${bold}hunt is running.${reset} Choose your password here (the setup code is filled in):"
+    say "${bold}hunt is running.${reset} Make your account here (the setup code is filled in):"
   else
     say "${bold}hunt is running${reset} at:"
   fi
@@ -199,31 +197,13 @@ update() {
   say "${green}Updated.${reset} $(url)"
 }
 
-reset_password() {
-  need_docker
-  [ -f "$ENV_FILE" ] || fail "hunt isn't set up here yet. Run ./hunt.sh first."
-  if [ -n "$(setting DOSSIER_PASSWORD)" ]; then
-    fail "Your password is set with DOSSIER_PASSWORD in $ENV_FILE. Remove that line, then run ./hunt.sh reset-password again."
-  fi
-  step "Forgetting the password and two-step sign-in"
-  compose up -d
-  wait_until_ready
-  # Two-step sign-in goes too: whoever lost the password may have lost the phone. Turn it on again in Settings → Sign-in.
-  compose exec -T app rm -f /data/password-hash /data/two-step.json
-  compose restart app >/dev/null
-  wait_until_ready
-  show_and_open
-}
-
-# Shows the setup or reset code (owner-code.ts).
 show_code() {
   need_docker
   [ -f "$ENV_FILE" ] || fail "hunt isn't set up here yet. Run ./hunt.sh first."
   local code
-  code=$(code_in "$1")
-  if [ -n "$code" ]; then say "Your $1 code: ${bold}$code${reset}"; return; fi
-  if [ "$1" = setup ]; then fail "There's no setup code: your password is already chosen. Sign in at $(url)."; fi
-  fail "There's no reset code right now. On hunt's sign-in page, choose \"Forgot your password?\" and then \"Make a reset code\", and run this again."
+  code=$(setup_code)
+  [ -n "$code" ] || fail "There's no setup code: the first account is made. Sign in at $(url)."
+  say "Your setup code: ${bold}$code${reset}"
 }
 
 case "${1:-start}" in
@@ -231,9 +211,7 @@ case "${1:-start}" in
   stop | down) stop ;;
   update | upgrade) update ;;
   logs) need_docker; compose logs -f app ;;
-  setup-code) show_code setup ;;
-  reset-code) show_code reset ;;
-  reset-password) reset_password ;;
-  help | -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+  setup-code) show_code ;;
+  help | -h | --help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) fail "Unknown command: $1. Run ./hunt.sh help to see the commands." ;;
 esac

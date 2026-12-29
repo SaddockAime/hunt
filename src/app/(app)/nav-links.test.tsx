@@ -26,42 +26,28 @@ function currentItem(path: string) {
 }
 
 describe("NavLinks", () => {
-  it("lists the sections in the refresh's groups (E27-3)", () => {
+  it("lists the sections in their groups (E27-3)", () => {
     render(<NavLinks />);
-    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Dashboard",
-      "Applications",
-      "To apply",
-      "Inbox",
-      "Positions",
-      "Startups",
-      "Agent",
-      "Documents",
-      "Profile",
-      "Base resume",
-      "Settings",
-      "Help",
-    ]);
-    expect(screen.getByText("Track")).toBeInTheDocument();
-    expect(screen.getByText("Find work")).toBeInTheDocument();
-    expect(screen.getByText("Write")).toBeInTheDocument();
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Home", "Jobs", "Applications", "Profile", "Base resume", "Settings", "Help"]);
+    expect(screen.getByText("Your profiles")).toBeInTheDocument();
   });
 
   it("marks exactly one current section", () => {
-    expect(currentItem("/")).toEqual(["Dashboard"]);
+    expect(currentItem("/")).toEqual(["Home"]);
     expect(currentItem("/profile")).toEqual(["Profile"]);
     expect(currentItem("/resume")).toEqual(["Base resume"]);
-    expect(currentItem("/jobs")).toEqual(["Positions"]);
-    expect(currentItem("/startups")).toEqual(["Startups"]);
-    // hunt: Usage is reached from Settings → AI provider, so Settings stays current there.
-    expect(currentItem("/usage")).toEqual(["Settings"]);
+    expect(currentItem("/jobs")).toEqual(["Jobs"]);
+    // hunt: the daily search is under Jobs.
+    expect(currentItem("/agent")).toEqual(["Jobs"]);
     expect(currentItem("/settings")).toEqual(["Settings"]);
+    expect(currentItem("/help")).toEqual(["Help"]);
   });
 
   it("keeps Applications current on an application and in the new application flow", () => {
     expect(currentItem("/applications")).toEqual(["Applications"]);
     expect(currentItem("/applications/abc123")).toEqual(["Applications"]);
     expect(currentItem("/new")).toEqual(["Applications"]);
+    expect(currentItem("/apply")).toEqual(["Applications"]);
   });
 
   it("sets the current section apart from a hovered one, by more than colour", () => {
@@ -91,6 +77,13 @@ describe("NavLinks", () => {
       const list = screen.getByRole("list", { name: "Applications by status" });
       expect(within(list).getAllByRole("link").map((link) => link.textContent)).toEqual(["Draft2", "Sent2", "Screening1", "Interview1", "Offer1", "Closed2"]);
       expect(within(list).getByRole("link", { name: /Sent/ })).toHaveAttribute("href", "/applications?status=sent");
+    });
+
+    it("shows how many are ready to send in the total's place (hunt)", () => {
+      pathname = "/";
+      search = "";
+      render(<NavLinks applications={applications()} counts={{ "/applications": 3 }} />);
+      expect(screen.getByRole("link", { name: /^Applications\s*3\s*waiting$/ })).toBeInTheDocument();
     });
 
     it("marks the open status current, and sets Applications in ink instead of the chip", () => {

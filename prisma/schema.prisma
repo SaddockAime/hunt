@@ -57,10 +57,14 @@ model Profile {
   customSections  CustomSection[]
   applications    Application[]
   agentSearches   AgentSearch[]
-  startups        Startup[]
   postingScores   PostingScore[]
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId          String          @default("")
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// The basics every profile shares (name, contact details, address, photo…),
@@ -68,9 +72,14 @@ model Profile {
 /// src/lib/profile.ts (PROFILE_KEYS); a missing key means empty. The headline
 /// and summary are each profile's own (Profile).
 model ProfileField {
-  key       String   @id
+  key       String
   value     String
   updatedAt DateTime @updatedAt
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId    String   @default("")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
 }
 
 model Skill {
@@ -103,10 +112,15 @@ enum LanguageLevel {
 model Language {
   id        String        @id @default(cuid())
   /// Unique ignoring case; adding an existing language updates its level (PRO-4).
-  name      String        @unique @db.Citext
+  name      String        @db.Citext
   level     LanguageLevel
   sort      Int           @default(0)
   createdAt DateTime      @default(now())
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId    String        @default("")
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name])
 }
 
 /// A role. Dates are month and year; `current` means "Present" (no end date).
@@ -332,7 +346,12 @@ model Fact {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId String @default("")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([applicationId, sort])
+  @@index([userId])
 }
 
 // ─── Themes and settings (E2-2) ──────────────────────────────────────────────
@@ -348,7 +367,12 @@ model Answer {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId String @default("")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([sort])
+  @@index([userId])
 }
 
 enum ThemeFont {
@@ -463,18 +487,19 @@ model Theme {
   documents     Document[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
+  /// Whose own theme it is; null for the built-in ones, which everyone has.
+  userId        String?
+  user          User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 enum AiProvider {
-  /// Ollama or llama.cpp on the user's own hardware.
-  LOCAL
   /// Any server that speaks the OpenAI chat completions API.
   OPENAI
   ANTHROPIC
   /// Mistral's own API (#206).
   MISTRAL
-  /// LM Studio on the user's own hardware (#210).
-  LMSTUDIO
 }
 
 enum Creativity {
@@ -507,9 +532,14 @@ enum Tone {
 /// The keys, their types and defaults are in src/lib/settings.ts
 /// (settingsSchema); the enums above type its values.
 model Setting {
-  key       String   @id
+  key       String
   value     String
   updatedAt DateTime @updatedAt
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId    String   @default("")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
 }
 
 // ─── Applications (E2-3) ─────────────────────────────────────────────────────
@@ -527,7 +557,7 @@ enum ApplicationStatus {
   DECLINED
 }
 
-/// How an application was sent (E29-7), shown as "Sent 2 Nov by Gmail".
+/// How an application was sent (E29-7), shown as "Sent 2 Nov by email". GMAIL is for applications sent before.
 enum SentVia {
   GMAIL
   EMAIL
@@ -571,113 +601,102 @@ enum FunnelStage {
 }
 
 model Application {
-  id                  String            @id @default(cuid())
+  id                String             @id @default(cuid())
   /// The profile it was made from (E24-6, #407): its tailored documents come from that profile's copy.
   /// Null once that profile is deleted: it keeps its own documents, and anything new reads the first profile.
-  profileId           String?
-  profile             Profile?          @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  profileId         String?
+  profile           Profile?           @relation(fields: [profileId], references: [id], onDelete: SetNull)
   /// Whether the user made it, or the job agent prepared it (E16).
-  origin              ApplicationOrigin @default(MANUAL)
+  origin            ApplicationOrigin  @default(MANUAL)
   /// The agent's score for the posting, when the agent prepared it.
-  agentScore          Int?
+  agentScore        Int?
   /// How well the tailored resume fits the posting, scored on request (#370): resumeFitSchema.
-  resumeFit           Json?
+  resumeFit         Json?
   /// An agent draft not approved yet: only the Agent screen shows it (#195).
-  awaitingReview      Boolean           @default(false)
-  title               String            @default("")
-  company             String            @default("")
-  role                String            @default("")
-  location            String            @default("")
+  awaitingReview    Boolean            @default(false)
+  title             String             @default("")
+  company           String             @default("")
+  role              String             @default("")
+  location          String             @default("")
   /// Work mode as written in the posting, e.g. "Hybrid · 3 days in office".
-  mode                String            @default("")
-  salary              String            @default("")
-  deadline            DateTime?         @db.Date
+  mode              String             @default("")
+  salary            String             @default("")
+  deadline          DateTime?          @db.Date
   /// Saved, not fetched (NEW-1).
-  postingUrl          String            @default("")
-  postingText         String            @default("")
+  postingUrl        String             @default("")
+  postingText       String             @default("")
   /// hunt: how the posting asks for applications, when the user said so or the job source did; null while it's worked out from the text (apply-way.ts).
-  applyWay            ApplyWay?
+  applyWay          ApplyWay?
   /// hunt: where to apply on the employer's site, when the job source gave a link of its own; empty otherwise.
-  applyUrl            String            @default("")
+  applyUrl          String             @default("")
   /// hunt: the address to send it to, when the user typed one over the posting's.
-  applyEmail          String            @default("")
+  applyEmail        String             @default("")
   /// What the AI read from the posting (extractedSchema).
-  extracted           Json?
+  extracted         Json?
   /// The prompt version that wrote `extracted`, e.g. "extract-posting@1" (E6-5).
-  extractedWith       String?
+  extractedWith     String?
   /// How the posting's requirements match the profile (matchSchema).
-  match               Json?
+  match             Json?
   /// The prompt version that wrote `match`.
-  matchedWith         String?
-  status              ApplicationStatus @default(DRAFT)
-  /// hunt: a set of documents made for a kind of role, not an application (the Documents screen): kept out of the
-  /// board, the dashboard, reminders and the tracker's exports. src/lib/tracked-only.ts is how lists leave it out.
-  documentsOnly       Boolean           @default(false)
+  matchedWith       String?
+  status            ApplicationStatus  @default(DRAFT)
   /// Its place in its board column; null until reordered, and again after a status change. Null comes first, newest first.
-  boardSort           Int?
+  boardSort         Int?
   /// The furthest stage ever reached; null while never sent. Only the status module changes it.
-  furthestStage       FunnelStage?
-  sentAt              DateTime?
-  /// How it was sent (E29-7): set on its first send, by Send with Gmail or Mark as sent; null when not said.
-  sentVia             SentVia?
+  furthestStage     FunnelStage?
+  sentAt            DateTime?
+  /// How it was sent (E29-7): set on its first send, by Mark as sent; null when not said.
+  sentVia           SentVia?
   /// When the next interview is, while the application is in Interview (E9-9); shown on the dashboard.
-  nextInterviewAt     DateTime?
-  tone                Tone              @default(WARM)
+  nextInterviewAt   DateTime?
+  tone              Tone               @default(WARM)
   /// The language the documents were written in, e.g. "English".
-  language            String            @default("")
+  language          String             @default("")
   /// The tailored resume follows its theme's layout, sidebar included; off
   /// means a single column (APP-4, decided in E5-1 #42).
-  followThemeLayout   Boolean           @default(false)
+  followThemeLayout Boolean            @default(false)
   /// Whether the tailored resume shows the profile photo; null follows the
   /// profile's "Show on resumes" (#224).
-  showPhoto           Boolean?
+  showPhoto         Boolean?
   /// This resume's own sections, their order and which are off (sectionLayoutSchema, #297); null follows the base resume.
-  sections            Json?
+  sections          Json?
   /// What it was sent with, kept from its first send on (frozenCopySchema, #299): it's drawn from this, not the profile.
-  frozen              Json?
-  archivedAt          DateTime?
-  /// The Gmail thread the application was sent in, when it went out through Gmail (E15-2).
-  emailThreadId       String?
-  /// The Google Calendar event of the next interview, and the calendar it's
-  /// in, when Dossier added it: kept in step with nextInterviewAt both ways.
-  interviewEventId    String?
-  interviewCalendarId String?
+  frozen            Json?
+  archivedAt        DateTime?
   /// The Find jobs posting it was started from, if any (E14-8).
-  posting             Posting?
+  posting           Posting?
   /// The agent candidate it was prepared from (E16).
-  agentCandidate      AgentCandidate?
-  /// The startup it was started from on Startups, if any (#222).
-  startup             Startup?
-  /// Mail sent and received about it through Gmail (E15-3).
-  emails              EmailMessage[]
-  events              StatusEvent[]
+  agentCandidate    AgentCandidate?
+  events            StatusEvent[]
   /// hunt: what the user did or confirmed about it, and what was only suggested to them.
-  record              ApplicationEvent[]
-  documents           Document[]
-  messages            ChatMessage[]
-  notes               Note[]
+  record            ApplicationEvent[]
+  documents         Document[]
+  messages          ChatMessage[]
+  notes             Note[]
   /// What the user tells the AI for this application; "Anything I should know?" (NEW-6) becomes the first.
-  facts               Fact[]
+  facts             Fact[]
   /// Requirements the user said they don't have (E30-5).
-  knownGaps           KnownGap[]
+  knownGaps         KnownGap[]
   /// Its interviews, a row per round (E30-6).
-  interviews          Interview[]
+  interviews        Interview[]
   /// The offer, once there is one (E30-7).
-  offer               Offer?
+  offer             Offer?
   /// A message drafted on a click (E30-7, E30-8): an answer to the offer or a follow-up, waiting to be sent (messageDraftSchema).
-  messageDraft        Json?
-  /// When the user last wrote to them outside Gmail ("I sent it"), which restarts "Quiet for" (E30-8).
-  contactedAt         DateTime?
+  messageDraft      Json?
+  /// When the user last wrote to them ("I sent it"), which restarts "Quiet for" (E30-8).
+  contactedAt       DateTime?
   /// Its background jobs, deleted with it (their inputs and results hold the posting and the documents).
-  jobs                Job[]
-  /// hunt: autopilot's send, when the user let autopilot send it (src/lib/autopilot).
-  autopilot           AutopilotSend?
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  jobs              Job[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId String @default("")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([status])
   @@index([updatedAt])
-  @@index([documentsOnly, updatedAt])
+  @@index([userId])
 }
 
 /// hunt: the record of an application: what the user did or confirmed
@@ -689,7 +708,6 @@ model ApplicationEvent {
   application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   /// APPROVED: the user approved a draft the job agent made.
   /// SENT_CONFIRMED: the user said they sent it; detail.via says how.
-  /// SENT_SUGGESTED: Claude, through the connector, said it was sent; it waits for the user. detail.status is what it asked for.
   /// SAFETY_ACKNOWLEDGED: the user marked it sent although the posting looked like a scam.
   kind          String
   at            DateTime    @default(now())
@@ -697,37 +715,6 @@ model ApplicationEvent {
 
   @@index([applicationId, at])
   @@index([kind])
-}
-
-/// hunt: where autopilot stands with an approved application (src/lib/autopilot): QUEUED until its
-/// sendAt, which leaves the user time to stop it; SENDING while it goes out, never retried; then SENT,
-/// NEEDS_YOU with the reason, or STOPPED by the user. One row per application, so it's never sent twice.
-enum AutopilotStatus {
-  QUEUED
-  SENDING
-  SENT
-  NEEDS_YOU
-  STOPPED
-}
-
-model AutopilotSend {
-  id            String          @id @default(cuid())
-  applicationId String          @unique
-  application   Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  way           ApplyWay
-  status        AutopilotStatus @default(QUEUED)
-  /// When it goes out, unless the user stops it first.
-  sendAt        DateTime
-  startedAt     DateTime?
-  finishedAt    DateTime?
-  /// Why it waits for the user, in plain words; empty otherwise.
-  reason        String          @default("")
-  /// What was filled in on the employer's form and what was missing (autopilotReportSchema).
-  report        Json?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-
-  @@index([status, sendAt])
 }
 
 /// One status change. Keeps the application's furthestStage and sentAt from
@@ -845,8 +832,6 @@ model Offer {
   startDate     DateTime?   @db.Date
   holidays      String      @default("")
   office        String      @default("")
-  /// The reply it was read from, when it was.
-  fromEmailId   String?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 }
@@ -964,50 +949,17 @@ model Posting {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  @@unique([source, externalId])
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId String @default("")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, source, externalId])
   @@index([savedAt])
   @@index([dismissedAt])
   @@index([lastFoundAt])
   @@index([mergedIntoId])
   @@index([matchCompany])
   @@index([archivedAt])
-}
-
-/// A portal config the user added (E23-3), kept as installed: a pinned copy
-/// that changes only when the user installs an update (E23-5). The built-ins
-/// come with Dossier and aren't here unless an update of one is installed.
-model InstalledPortal {
-  /// The config's id, which postings and searches store as their source.
-  id          String   @id
-  /// The config as installed (src/lib/portals/format.ts), checked again when it's read.
-  config      Json
-  /// Its version as installed: "1.2.0".
-  version     String
-  /// Where it came from: "file", "link" or "catalog".
-  origin      String
-  /// The link it was added from, for "link" and "catalog".
-  originUrl   String?
-  /// Whether the catalog listed it as reviewed when it was installed.
-  reviewed    Boolean  @default(false)
-  installedAt DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-}
-
-/// The portal catalog as last read from the project's backend (E23-2):
-/// GET /v1/portals, read at most once a day and when Browse portals opens.
-/// One row; kept, so Browse works when the backend can't be reached.
-model PortalCatalog {
-  id         Int       @id @default(1)
-  /// The catalog's portals, as served; each config is checked again when it's shown.
-  portals    Json      @default("[]")
-  /// The portals withdrawn from it: { id, reason, withdrawnAt }.
-  withdrawn  Json      @default("[]")
-  /// The repository commit it was read at.
-  commit     String?
-  etag       String?
-  readAt     DateTime?
-  /// When to ask again, from the answer's Cache-Control.
-  nextReadAt DateTime?
 }
 
 /// That a search found a posting, on a portal (E22-5): the library's "found
@@ -1024,20 +976,6 @@ model PostingFind {
 
   @@unique([postingId, searchId])
   @@index([searchId])
-}
-
-/// A posting pasted into New application and handed to Claude chat (#221):
-/// the Claude connector reads it by its id. It's kept for 14 days, then the
-/// task-data sweep deletes it.
-model ClaudePaste {
-  id        String   @id @default(uuid())
-  text      String
-  /// The posting's link, when one was given; always http(s), or empty.
-  url       String   @default("")
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-
-  @@index([expiresAt])
 }
 
 // ─── Job agent (E16) ─────────────────────────────────────────────────────────
@@ -1060,7 +998,12 @@ model AgentSearch {
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
 
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId String @default("")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([sort, createdAt])
+  @@index([userId])
 }
 
 /// Only scored candidates get attribution, never raw source results.
@@ -1123,11 +1066,16 @@ model AgentCandidate {
   application   Application?           @relation(fields: [applicationId], references: [id], onDelete: SetNull)
   /// A hash of the link without tracking parameters, else of company, title
   /// and place: the same job from another source or a later run matches.
-  dedupeKey     String                 @unique
+  dedupeKey     String
   createdAt     DateTime               @default(now())
   updatedAt     DateTime               @updatedAt
 
-  @@unique([source, externalId])
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId String @default("")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, source, externalId])
+  @@unique([userId, dedupeKey])
   @@index([status, score])
   @@index([createdAt])
 }
@@ -1185,85 +1133,13 @@ model PostingSearch {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId String @default("")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([createdAt])
   @@index([agentSearchId])
-}
-
-// ─── Startups (#222) ─────────────────────────────────────────────────────────
-
-/// Where a startup stands on the Startups screen.
-enum StartupStatus {
-  NEW
-  SAVED
-  CONTACTED
-  DISMISSED
-}
-
-/// A startup that's hiring (#222): a YC startup's job post on Hacker News, or
-/// a post in Hacker News' monthly "Who is hiring?" thread, with the addresses
-/// it publishes for applications and how well it fits the profile. Kept
-/// with what the user did with it; untouched ones go once no refresh finds
-/// them for a while.
-model Startup {
-  id                 String        @id @default(cuid())
-  /// Where it was found: "YC" (YC's job posts) or "HN" ("Who is hiring?").
-  source             String
-  /// The Hacker News item's id.
-  externalId         String
-  company            String
-  /// The company's own site, "" when unknown.
-  website            String        @default("")
-  /// The post's title, or its first line.
-  summary            String        @default("")
-  /// The post's text as published.
-  details            String        @default("")
-  location           String        @default("")
-  remote             Boolean?
-  /// e.g. "YC W24", or the round a post names.
-  stage              String        @default("")
-  /// JSON list of strings: the roles a post names.
-  roles              Json
-  /// JSON list of { email, label, from, onRequest, foundAt }: only addresses
-  /// the startup published, never guessed. People's own addresses are
-  /// looked up only when asked, and dropped after a while unless used.
-  emails             Json
-  /// JSON list of { label, url }.
-  links              Json
-  /// When it was posted.
-  postedAt           DateTime?
-  /// 0–100: how well it fits the profile, with why (JSON list of strings).
-  score              Int           @default(0)
-  reasons            Json
-  /// The profile it fits best (E24-6), which the score and reasons are for; null once that profile is deleted, until it's scored again.
-  profileId          String?
-  profile            Profile?      @relation(fields: [profileId], references: [id], onDelete: SetNull)
-  /// The matching's version, e.g. "match@1".
-  scoredWith         String        @default("")
-  status             StartupStatus @default(NEW)
-  /// Where its site says it takes no unsolicited applications; "" when it doesn't.
-  noApplicationsFrom String        @default("")
-  /// When its site was last checked for role addresses, and for people's.
-  emailsCheckedAt    DateTime?
-  peopleCheckedAt    DateTime?
-  notes              String        @default("")
-  /// When a refresh last found it.
-  seenAt             DateTime      @default(now())
-  /// The application started from it ("Write to them"); deleting the application keeps the startup.
-  applicationId      String?       @unique
-  application        Application?  @relation(fields: [applicationId], references: [id], onDelete: SetNull)
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
-
-  @@unique([source, externalId])
-  @@index([status, score])
-}
-
-/// A startup removed with "Remove and don't bring back" (#222): only a
-/// SHA-256 hash of its post, its site's domain or its name, so a refresh
-/// leaves it out without keeping anything about it.
-model StartupBlock {
-  hash      String   @id
-  createdAt DateTime @default(now())
+  @@index([userId])
 }
 
 // ─── hunt: safety ────────────────────────────────────────────────────────────
@@ -1274,12 +1150,17 @@ model StartupBlock {
 model EmployerCheck {
   id          String   @id @default(cuid())
   /// The employer's name as companies are matched ("acme relief", companyKey).
-  companyKey  String   @unique
+  companyKey  String
   /// What was found (employerFindingsSchema).
   findings    Json
   /// The check's version, e.g. "hunt-employer@1".
   checkedWith String
   checkedAt   DateTime @default(now())
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId      String   @default("")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyKey])
 }
 
 /// A company the user never wants to see again: Positions and the job agent
@@ -1287,74 +1168,18 @@ model EmployerCheck {
 model BlockedCompany {
   id         String   @id @default(cuid())
   /// The name as companies are matched (companyKey).
-  companyKey String   @unique
+  companyKey String
   /// The name as the posting wrote it, for the list in Settings.
   name       String
   createdAt  DateTime @default(now())
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId     String   @default("")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyKey])
 }
 
-// ─── Google: Gmail and Calendar (E15) ────────────────────────────────────────
-
-/// The connected Google account; at most one row, with id "google". It
-/// belongs to this install, not its data: exports leave it out.
-model GoogleAccount {
-  id              String    @id @default("google")
-  /// The Gmail address it's connected as.
-  email           String
-  /// The OAuth refresh token, encrypted like the API keys (GOOGLE_TOKEN).
-  refreshTokenEnc String
-  /// The scopes Google granted, space-separated.
-  scopes          String    @default("")
-  /// Where the inbox check carries on from (Gmail's history id).
-  historyId       String?
-  lastSyncAt      DateTime?
-  /// Why the last check failed; null once one works again.
-  syncProblem     String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-}
-
-/// hunt: how a mailbox other than Gmail's API is reached (MailAccount).
-enum MailAccountKind {
-  /// Any mail provider, with IMAP to read and SMTP to send.
-  IMAP
-  /// Outlook.com and Microsoft 365, through Microsoft Graph with the user's own app registration.
-  MICROSOFT
-}
-
-/// hunt: a mailbox besides the Gmail API: the user's own mail provider over
-/// IMAP and SMTP, or Microsoft through Graph. One at most, like GoogleAccount.
-/// Its mail goes into EmailMessage like Gmail's, with ids and threads
-/// prefixed by kind (src/lib/mail/incoming.ts). Never exported.
-model MailAccount {
-  id          String          @id @default("mail")
-  kind        MailAccountKind
-  /// The address mail goes out from.
-  email       String
-  /// IMAP and SMTP: the servers, and the user name to sign in with.
-  imapHost    String          @default("")
-  imapPort    Int             @default(993)
-  smtpHost    String          @default("")
-  smtpPort    Int             @default(465)
-  username    String          @default("")
-  /// The password (IMAP and SMTP) or the refresh token (Microsoft), encrypted (MAIL_SECRET).
-  secretEnc   String
-  /// Microsoft: the permissions granted, space-separated.
-  scopes      String          @default("")
-  /// Where the inbox check carries on from: "<uidvalidity>:<last uid>" for IMAP, Graph's delta link for Microsoft.
-  cursor      String?
-  lastSyncAt  DateTime?
-  /// Why the last check or send failed; null once one works again.
-  syncProblem String?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-}
-
-enum EmailDirection {
-  /// Sent from Dossier, or from Gmail in a thread Dossier knows.
-  OUTGOING
-  INCOMING
-}
+// ─── Replies ─────────────────────────────────────────────────────────────────
 
 /// What a reply from an employer is, as the AI read it (E15-4).
 enum ReplyKind {
@@ -1367,60 +1192,72 @@ enum ReplyKind {
   OTHER
 }
 
-/// A mail in Gmail about an application, or one that may be (E15-3). Only
-/// the text is kept, not attachments.
-model EmailMessage {
-  id              String             @id @default(cuid())
-  gmailId         String             @unique
-  threadId        String
-  /// Null while it isn't linked to an application ("Needs a look").
-  /// Deleting the application deletes its mail, as it does its documents.
-  applicationId   String?
-  application     Application?       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  direction       EmailDirection
-  fromName        String             @default("")
-  fromAddress     String             @default("")
-  toAddress       String             @default("")
-  subject         String             @default("")
-  /// The RFC 5322 Message-ID, for replying in the thread.
-  messageId       String             @default("")
-  /// The text, without quoted earlier mail, cut to a sensible length.
-  body            String             @default("")
-  sentAt          DateTime
-  kind            ReplyKind?
-  /// One line on what it says.
-  summary         String             @default("")
-  /// The questions it asks (stringList), for the reply to answer.
-  questions       Json?
-  /// The status it suggests moving to; null once handled or when there's none.
-  suggestedStatus ApplicationStatus?
-  /// The interview time it confirms, if any, for the calendar.
-  confirmedAt     DateTime?
-  /// The prompt version that read it.
-  classifiedWith  String?
-  /// The drafted answer, while there is one.
-  replyDraft      String             @default("")
-  /// What the draft couldn't answer from the profile (stringList).
-  replyGaps       Json?
-  draftedWith     String?
-  /// Answered from Dossier, or marked as needing no answer.
-  handledAt       DateTime?
-  /// "Not job-related": only the ids and date are kept, so the inbox check
-  /// doesn't fetch it again.
-  dismissedAt     DateTime?
-  createdAt       DateTime           @default(now())
+// ─── Accounts ────────────────────────────────────────────────────────────────
 
-  @@index([threadId])
-  @@index([applicationId, sentAt])
-  @@index([sentAt])
+/// A person with an account. Everything they enter goes when they do.
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique @db.Citext
+  /// Empty until the owner of a copy from before accounts chooses one.
+  passwordHash String
+  /// Two-step sign-in (src/lib/auth/two-step.ts); null while it's off.
+  twoStep      Json?
+  /// Runs the copy: invites, sign-up, accounts and job sources.
+  admin        Boolean   @default(false)
+  disabledAt   DateTime?
+  seenAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  resets           PasswordReset[]
+  profiles         Profile[]
+  profileFields    ProfileField[]
+  languages        Language[]
+  facts            Fact[]
+  answers          Answer[]
+  settings         Setting[]
+  applications     Application[]
+  postings         Posting[]
+  postingSearches  PostingSearch[]
+  blockedCompanies BlockedCompany[]
+  jobs             Job[]
+  agentSearches    AgentSearch[]
+  agentCandidates  AgentCandidate[]
+  employerChecks   EmployerCheck[]
+  themes           Theme[]
+}
+
+/// Lets someone make an account while sign-up isn't open.
+model Invite {
+  code      String    @id
+  note      String    @default("")
+  usesLeft  Int
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+}
+
+/// A password reset link that hasn't been used; only the token's hash is kept.
+model PasswordReset {
+  tokenHash String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([userId])
+}
+
+/// Settings of the whole copy, which the admin sets: sign-up and job sources.
+model InstallSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }
 
 // ─── Sign-in (E3-4) ──────────────────────────────────────────────────────────
 
 /// Failed sign-in attempts, for rate limiting (AUTH-5): one row per client IP,
-/// plus the key "*" counting attempts from all IPs together.
+/// account and known browser.
 model LoginThrottle {
-  /// The client IP, or "*" for the global counter.
+  /// "ip:…", "account:…" or "browser:…" (login-throttle.ts).
   key          String    @id
   failures     Int       @default(0)
   /// When the current run of failures started.
@@ -1465,89 +1302,14 @@ model Job {
   finishedAt    DateTime?
   updatedAt     DateTime     @updatedAt
 
+  /// Whose row it is (src/lib/scope.ts fills it in).
+  userId String @default("")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([key, createdAt])
   @@index([status])
   @@index([applicationId])
+  @@index([userId])
 }
 
 // ─── AI usage (#290) ─────────────────────────────────────────────────────────
-
-/// One answered request to the AI model or to Jev, with the tokens its server
-/// said it used. Nothing of the prompt or the answer is kept.
-model AiUsage {
-  id           String   @id @default(cuid())
-  /// What asked, e.g. "extract-posting" (USAGE_TASKS in src/lib/usage.ts).
-  task         String
-  /// The provider then in use, e.g. "ANTHROPIC", or "JEV".
-  provider     String
-  model        String
-  /// Null when the server didn't say.
-  inputTokens  Int?
-  outputTokens Int?
-  createdAt    DateTime @default(now())
-
-  @@index([createdAt])
-}
-
-/// Where notifications go (E26-2): an email address over SMTP, a webhook or an ntfy topic.
-enum NotificationChannelType {
-  EMAIL
-  WEBHOOK
-  NTFY
-}
-
-/// A notification's delivery: waiting (or waiting to be tried again), sent, or failed after its tries.
-enum NotificationDeliveryStatus {
-  PENDING
-  SENDING
-  SENT
-  FAILED
-}
-
-/// A channel notifications go to (E26-2), with which events it gets (E26-3).
-model NotificationChannel {
-  id             String                  @id @default(cuid())
-  type           NotificationChannelType
-  /// What the user calls it, shown as its column in the grid.
-  name           String
-  /// Its settings without its secret: Email {host, port, user, from, to}, Webhook {url}, ntfy {server, topic}.
-  config         Json
-  /// The SMTP password, the webhook's signing secret or the ntfy token, encrypted with DOSSIER_SECRET; null for none. Never exported.
-  secretEnc      String?
-  /// Each event switched on or off for it, by name; an event missing takes its default (E26-3).
-  events         Json                    @default("{}")
-  /// "Only when there's something new" (N2): an agent run that found nothing new and had no failures sends nothing.
-  onlyNew        Boolean                 @default(true)
-  /// Failed deliveries in a row; at 10 the channel is paused until the user resumes it.
-  failuresInARow Int                     @default(0)
-  pausedAt       DateTime?
-  sort           Int                     @default(0)
-  deliveries     NotificationDelivery[]
-  createdAt      DateTime                @default(now())
-  updatedAt      DateTime                @updatedAt
-
-  @@index([sort, createdAt])
-}
-
-/// One message to one channel (E26-1), tried up to four times; the delivery log shows the latest.
-model NotificationDelivery {
-  id        String                     @id @default(cuid())
-  channelId String
-  channel   NotificationChannel        @relation(fields: [channelId], references: [id], onDelete: Cascade)
-  /// The event's name, e.g. "agent.run.finished", or "test" for Send a test.
-  event     String
-  /// The message as the event built it: title, text, link and the webhook's payload. Never profile content, documents, posting descriptions, mail or keys.
-  message   Json
-  status    NotificationDeliveryStatus @default(PENDING)
-  attempts  Int                        @default(0)
-  /// When it's next tried, while it's pending.
-  nextAt    DateTime                   @default(now())
-  /// Why the last try failed.
-  error     String?
-  sentAt    DateTime?
-  createdAt DateTime                   @default(now())
-  updatedAt DateTime                   @updatedAt
-
-  @@index([status, nextAt])
-  @@index([createdAt])
-}

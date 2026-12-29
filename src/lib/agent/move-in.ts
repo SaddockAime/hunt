@@ -42,9 +42,9 @@ export async function moveAgentFinds(db: Db = prisma): Promise<number> {
   };
 
   for (const candidate of waiting) {
-    const where = { source_externalId: { source: candidate.source, externalId: candidate.externalId } };
+    const where = { source: candidate.source, externalId: candidate.externalId };
     const dismissed = candidate.status === AgentCandidateStatus.DISMISSED;
-    const existing = await db.posting.findUnique({ where, select: { id: true, mergedIntoId: true } });
+    const existing = await db.posting.findFirst({ where, select: { id: true, mergedIntoId: true } });
     const postingId =
       existing?.mergedIntoId ??
       existing?.id ??
@@ -73,7 +73,7 @@ export async function moveAgentFinds(db: Db = prisma): Promise<number> {
           select: { id: true },
         })
       ).id;
-    // Scored before scores were kept for Positions (#208): the score shows there too.
+    // Scored before scores were kept for Jobs (#208): the score shows there too.
     if (!dismissed) {
       // The first profile's, as every score before E25-5 was.
       const score = { source: candidate.source, externalId: candidate.externalId, profileId: await firstProfileId(db) };

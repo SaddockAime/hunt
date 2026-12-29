@@ -10,11 +10,10 @@ import { postingLink } from "@/lib/posting-link";
 import { action, ActionError } from "@/lib/action";
 import { createDraftApplication, createManualApplication, createSentApplication } from "@/lib/application-create";
 import { matchSchema } from "@/lib/application-data";
-import { handOffPastedPosting } from "@/lib/connector/handoff";
 import { defaultLetterTemplate } from "@/lib/letter-template";
 import { readPostingJob } from "@/lib/jobs/read-posting";
 import { scorePastedPostingJob } from "@/lib/jobs/score-posting";
-import { startJob } from "@/lib/jobs/runner";
+import { checkJobRoom, startJob } from "@/lib/jobs/runner";
 import { writeApplicationJob, writeApplicationJobKey } from "@/lib/jobs/write-application";
 import { readPostingLink } from "@/lib/posting-sources";
 import { companyKey } from "@/lib/dedupe";
@@ -25,7 +24,7 @@ import { savePosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
 import { findOrCreateSkill } from "@/lib/profile-entries";
-import { levelsProblem, listProfiles, profileIdOr } from "@/lib/profiles";
+import { levelsProblem, profileIdOr } from "@/lib/profiles";
 
 /** "Read the posting →": starts reading it in the background and returns the job's id (E7-2). */
 export const startReadingPosting = action(
@@ -33,32 +32,12 @@ export const startReadingPosting = action(
     posting: z.string().trim().min(1, "Paste a job posting first.").max(100_000),
     /** The profile it's made from (E24-6): its match, documents and application are that profile's. */
     profileId: z.string().min(1).optional(),
-    /** The Positions posting it was started from (E14-8), whose kept score answers How you match (E25-7). */
+    /** The Jobs posting it was started from (E14-8), whose kept score answers How you match (E25-7). */
     postingId: z.string().min(1).max(100).nullish(),
   }),
   async ({ posting, profileId, postingId }) => {
     const stored = postingId ? await prisma.posting.findUnique({ where: { id: postingId }, select: { source: true, externalId: true } }) : null;
     return startJob(readPostingJob, { posting, profileId: await profileIdOr(profileId), ...(stored ? { scored: stored } : {}) });
-  },
-);
-
-/**
- * "Write it with Claude →" (#221, the connector on and no AI model of
- * Dossier's own): keeps the posting for the connector to read and gives the
- * claude.ai chat to open, where Claude writes the application on the user's
- * own Claude plan.
- */
-export const handOffToClaude = action(
-  z.object({
-    posting: z.string().trim().min(1, "Paste a job posting first.").max(100_000),
-    postingUrl: z.string().trim().max(2000),
-    /** The profile chosen (E24-6): Claude is told its name when there are several. */
-    profileId: z.string().min(1).optional(),
-  }),
-  async ({ posting, postingUrl, profileId }) => {
-    const profiles = await listProfiles();
-    const profile = profiles.length > 1 ? (profiles.find((entry) => entry.id === profileId) ?? profiles[0]).name : "";
-    return { url: await handOffPastedPosting({ text: posting, url: /^https?:\/\//i.test(postingUrl) ? postingUrl : "", profile }) };
   },
 );
 
@@ -120,11 +99,10 @@ export const startWritingApplication = action(
     applyUrl: z.string().max(2000).transform(safeLink).default(""),
     /** The Find jobs posting it was started from (E14-8). */
     postingId: z.string().min(1).max(100).nullish(),
-    /** The startup it was started from on Startups (#222). */
-    startupId: z.string().min(1).max(100).nullish(),
   }),
-  async ({ readJobId, details, match, tone, note, write, language, knownGaps, postingUrl, applyUrl, postingId, startupId }) => {
+  async ({ readJobId, details, match, tone, note, write, language, knownGaps, postingUrl, applyUrl, postingId }) => {
     const reading = await finishedReading(readJobId);
+    await checkJobRoom();
     const { id, isNew } = await createDraftApplication({
       reading: { posting: reading.input.posting, ...reading.result },
       readJobId,
@@ -137,7 +115,6 @@ export const startWritingApplication = action(
       language,
       knownGaps,
       postingId: postingId ?? null,
-      startupId: startupId ?? null,
       // Made from the profile it was read with (E24-6).
       profileId: reading.input.profileId,
     });
@@ -173,8 +150,8 @@ export const addGapSkill = action(
 
 /**
  * "Not applying? Save it for later" (E31-3, decided 17 November 2026): the
- * posting goes into Positions under Saved, with the source "Pasted", and
- * its score from the reading. One started from Positions is saved there.
+ * posting goes into Jobs under Saved, with the source "Pasted", and
+ * its score from the reading. One started from Jobs is saved there.
  */
 export const savePostingForLater = action(
   z.object({
@@ -259,13 +236,12 @@ export const addSentApplication = action(
     status: z.enum(SENT_STATUSES),
     profileId: z.string().min(1).optional(),
     postingId: z.string().min(1).max(100).nullish(),
-    startupId: z.string().min(1).max(100).nullish(),
   }),
-  async ({ posting, postingUrl, company, role, sentOn, status, profileId, postingId, startupId }) => {
+  async ({ posting, postingUrl, company, role, sentOn, status, profileId, postingId }) => {
     if (!company && !role) throw new ActionError("Give the company or the role.");
     // A day ahead allows for time zones east of the server's.
     if (Date.parse(`${sentOn}T00:00:00Z`) > Date.now() + 24 * 60 * 60 * 1000) throw new ActionError("The day you sent it can't be in the future.");
-    return createSentApplication({ posting, postingUrl: postingLink(postingUrl), company, role, sentOn, status, profileId, postingId, startupId });
+    return createSentApplication({ posting, postingUrl: postingLink(postingUrl), company, role, sentOn, status, profileId, postingId });
   },
 );
 
@@ -289,7 +265,6 @@ export const makeWithoutAi = action(
     template: z.string().max(10_000),
     profileId: z.string().min(1).optional(),
     postingId: z.string().min(1).max(100).nullish(),
-    startupId: z.string().min(1).max(100).nullish(),
   }),
   async ({ postingUrl, ...rest }) => {
     if (!rest.company && !rest.role) throw new ActionError("Give the company or the role.");

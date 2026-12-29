@@ -80,7 +80,6 @@ test("a file used by one screen runs the specs that visit it, and the tests that
   assert.deepEqual(result.rest, ["e2e/data.spec.ts", "e2e/inbox.spec.ts"]);
   assert.equal(result.unit, "related");
   assert.deepEqual(result.unitFiles, ["src/app/(app)/calendar/calendar-screen.tsx"]);
-  assert.equal(result.sqlite, false);
 });
 
 test("a shared file reaches every screen that imports it, directly or not", () => {
@@ -144,15 +143,15 @@ test("a changed unit test runs itself and no browser test", () => {
   assert.deepEqual([result.unit, result.unitFiles, result.e2e], ["related", ["src/lib/days.test.ts"], "none"]);
 });
 
-test("the guides, the desktop app and the install files run no test", () => {
-  const result = planFor("README.md", "docs/install.md", "desktop/src/main.ts", "compose.lite.yml", "hunt.sh", ".github/workflows/image.yml");
-  assert.deepEqual([result.unit, result.e2e, result.sqlite], ["none", "none", false]);
+test("the guides and the install files run no test", () => {
+  const result = planFor("README.md", "docs/install.md", "hunt.sh", ".github/workflows/image.yml");
+  assert.deepEqual([result.unit, result.e2e], ["none", "none"]);
 });
 
 test("what every test is built on runs everything", () => {
   for (const file of ["package.json", "yarn.lock", "prisma/schema.prisma", "src/test/db.ts", "vitest.config.mts", ".github/workflows/ci.yml", "scripts/affected.mjs"]) {
     const result = planFor(file);
-    assert.deepEqual([result.unit, result.e2e, result.sqlite], ["all", "all", true], file);
+    assert.deepEqual([result.unit, result.e2e], ["all", "all"], file);
   }
   // The browser tests' own machinery: all of them, and no unit test.
   assert.deepEqual([planFor("e2e/support.ts").unit, planFor("e2e/support.ts").e2e], ["none", "all"]);
@@ -167,23 +166,11 @@ test("a file of a kind nobody listed runs everything", () => {
 test("no list of changes, or a full run asked for, runs everything", () => {
   assert.deepEqual([planFor().unit, planFor().e2e], ["all", "all"]);
   const full = plan({ root, changed: ["README.md"], full: true });
-  assert.deepEqual([full.unit, full.e2e, full.sqlite], ["all", "all", true]);
+  assert.deepEqual([full.unit, full.e2e], ["all", "all"]);
 });
 
 test("a deleted file is left to the files that imported it", () => {
   const result = planFor("src/lib/gone.ts", "src/lib/mail.ts");
   assert.deepEqual(result.specs, ["e2e/inbox.spec.ts"]);
   assert.deepEqual(result.unitFiles, ["src/lib/mail.ts"]);
-});
-
-test("database code is tried on SQLite too", () => {
-  write("src/lib/database.ts");
-  write("src/lib/store.db.test.ts");
-  try {
-    assert.equal(planFor("src/lib/store.db.test.ts").sqlite, true);
-    assert.equal(planFor("src/lib/database.ts").sqlite, true);
-  } finally {
-    rmSync(join(root, "src/lib/database.ts"));
-    rmSync(join(root, "src/lib/store.db.test.ts"));
-  }
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 
-import { portraitPng, resetData, sql } from "./support";
+import { DEMO_USER, portraitPng, resetData, sql } from "./support";
 
 // The profile photo (#224): added and cropped in Basics, drawn on the base
 // resume and its PDF in the theme's shape and place, kept off resumes or put
@@ -19,7 +19,7 @@ test.beforeAll(async () => {
 async function withPhoto({ onResumes = true } = {}) {
   const photo = `data:image/png;base64,${portraitPng(480, 640).toString("base64")}`;
   for (const [key, value] of [["photo", photo], ["photoOnResumes", String(onResumes)]]) {
-    await sql(`INSERT INTO "ProfileField" (key, value, "updatedAt") VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, "updatedAt" = now()`, [key, value]);
+    await sql(`INSERT INTO "ProfileField" ("userId", key, value, "updatedAt") VALUES (${DEMO_USER}, $1, $2, now()) ON CONFLICT ("userId", key) DO UPDATE SET value = $2, "updatedAt" = now()`, [key, value]);
   }
 }
 
@@ -70,36 +70,6 @@ test("moves the photo with a click, without dragging (WCAG 2.5.7)", async ({ pag
   await crop.click({ position: { x: 20, y: 160 } });
   expect(await left()).toBeGreaterThan(before);
   await page.getByRole("button", { name: "Cancel" }).click();
-});
-
-test("takes the theme builder's shape and position", async ({ page }) => {
-  await withPhoto();
-  await page.goto("/resume");
-  await page.getByRole("tab", { name: "Customize" }).click();
-  await page.getByRole("radiogroup", { name: "Photo", exact: true }).getByRole("radio", { name: "Portrait" }).click();
-  const positions = page.getByRole("radiogroup", { name: "Photo position" });
-  // Editorial has no sidebar to put it in.
-  await expect(positions.getByRole("radio")).toHaveText(["End of the header", "Start of the header", "Above the name"]);
-  await positions.getByRole("radio", { name: "Start of the header" }).click();
-
-  const resume = page.getByRole("article", { name: "Resume" });
-  const photo = resume.getByRole("img", { name: "Jane Doe" });
-  const box = (await photo.boundingBox())!;
-  expect(box.height / box.width).toBeCloseTo(4 / 3, 1);
-  const name = (await resume.getByRole("heading", { level: 1 }).boundingBox())!;
-  expect(box.x).toBeLessThan(name.x);
-
-  await page.getByRole("radiogroup", { name: "Layout" }).getByRole("radio", { name: "Sidebar left" }).click();
-  await positions.getByRole("radio", { name: "Top of the sidebar" }).click();
-  const contact = (await resume.getByRole("heading", { name: "Contact" }).boundingBox())!;
-  const inSidebar = (await photo.boundingBox())!;
-  expect(inSidebar.y).toBeLessThan(contact.y);
-  expect(Math.abs(inSidebar.x - contact.x)).toBeLessThan(1);
-
-  await page.getByRole("button", { name: "Save theme" }).click();
-  await expect(page.getByText("In use: My theme")).toBeVisible();
-  const [theme] = await sql<{ photoShape: string; photoPosition: string }>(`SELECT "photoShape", "photoPosition" FROM "Theme" WHERE name = 'My theme'`);
-  expect(theme).toEqual({ photoShape: "PORTRAIT", photoPosition: "SIDEBAR" });
 });
 
 test("keeps the photo off resumes, and puts it on one application's", async ({ page }) => {

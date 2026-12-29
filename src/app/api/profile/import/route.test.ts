@@ -1,18 +1,17 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { isAiConfigured } from "@/lib/ai/config";
+import { ActionError } from "@/lib/action";
 import { getSession } from "@/lib/auth/session";
 import { discardProfileImports } from "@/lib/jobs/import-profile";
-import { startJob } from "@/lib/jobs/runner";
+import { checkJobRoom, startJob } from "@/lib/jobs/runner";
 import { RESUME_MESSAGES } from "@/lib/resume-text";
 import { docxWith } from "@/test/resume-files";
 
 import { POST } from "./route";
 
 vi.mock("@/lib/auth/session", () => ({ getSession: vi.fn() }));
-vi.mock("@/lib/ai/config", () => ({ isAiConfigured: vi.fn(async () => true) }));
-vi.mock("@/lib/jobs/runner", () => ({ startJob: vi.fn(async () => "job-1"), defineJob: (definition: unknown) => definition }));
+vi.mock("@/lib/jobs/runner", () => ({ checkJobRoom: vi.fn(), startJob: vi.fn(async () => "job-1"), defineJob: (definition: unknown) => definition }));
 vi.mock("@/lib/jobs/import-profile", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/jobs/import-profile")>()),
   discardProfileImports: vi.fn(async () => {}),
@@ -31,7 +30,7 @@ const post = (body: BodyInit, headers: Record<string, string> = {}) =>
 const resume = docxWith(["John Doe", "Design Lead, Acme Payments, 2021 – present", "Led the redesign of the payout flow for merchants"]);
 
 beforeEach(() => {
-  vi.mocked(getSession).mockResolvedValue({ persistent: false, issuedAt: new Date(), expiresAt: new Date() });
+  vi.mocked(getSession).mockResolvedValue({ userId: "owner", email: "owner@example.org", admin: false, persistent: false, issuedAt: new Date(), expiresAt: new Date() });
   vi.mocked(startJob).mockClear();
   vi.mocked(discardProfileImports).mockClear();
 });
@@ -74,10 +73,12 @@ describe("POST /api/profile/import (E4-10)", () => {
     expect(await response.json()).toEqual({ error: RESUME_MESSAGES.tooBig });
   });
 
-  it("reads it without an AI provider too, by rules (hunt)", async () => {
-    vi.mocked(isAiConfigured).mockResolvedValueOnce(false);
+  it("refuses someone who started too many tasks, keeping their earlier reading", async () => {
+    vi.mocked(checkJobRoom).mockRejectedValueOnce(new ActionError("You've started a lot in the last hour."));
     const response = await post(Buffer.from(resume));
-    expect(await response.json()).toEqual({ jobId: "job-1" });
-    expect(startJob).toHaveBeenCalled();
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "You've started a lot in the last hour." });
+    expect(discardProfileImports).not.toHaveBeenCalled();
+    expect(startJob).not.toHaveBeenCalled();
   });
 });

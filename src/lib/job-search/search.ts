@@ -14,10 +14,9 @@ export { isJobSource } from "./sources";
 // In this code "job" already means a background task (src/lib/jobs), so a
 // job ad is a "posting".
 
-/** The job sources Dossier can search (E14-1 to E14-3, FreeHire), in the order Settings lists them; one is chosen there. */
 /** The built-in portals' ids. */
-export const JOB_SOURCES = ["JSEARCH", "ADZUNA", "FREEHIRE", "RELIEFWEB", "HIMALAYAS", "WEWORKREMOTELY", "MYJOBMAG", "GREENHOUSE", "LEVER", "ASHBY", "WORKABLE", "RECRUITEE", "TEAMTAILOR", "BAMBOOHR", "ARBEITSAGENTUR"] as const;
-/** A portal's id: a built-in's, or one the user added (E23-3). */
+export const JOB_SOURCES = ["JSEARCH", "ADZUNA", "FREEHIRE", "RELIEFWEB", "HIMALAYAS", "WEWORKREMOTELY", "MYJOBMAG", "GREENHOUSE", "LEVER", "ASHBY", "WORKABLE", "RECRUITEE", "TEAMTAILOR", "BAMBOOHR"] as const;
+/** A portal's id. */
 export type JobSource = string;
 
 /**
@@ -27,13 +26,12 @@ export type JobSource = string;
 export const sourceIdSchema = z.string().regex(/^[A-Z][A-Z0-9_]{1,39}$/);
 
 /** Where a JSearch key comes from: OpenWeb Ninja directly, or the RapidAPI marketplace. */
-export const JSEARCH_HOSTS = ["openwebninja", "rapidapi"] as const;
-export type JSearchHost = (typeof JSEARCH_HOSTS)[number];
+export type JSearchHost = "openwebninja" | "rapidapi";
 
 /** How far from the place to look, in km (E14-6). */
 export const RADII_KM = [10, 25, 50, 100, 200] as const;
 export type RadiusKm = (typeof RADII_KM)[number];
-export const DEFAULT_RADIUS_KM: RadiusKm = 25;
+const DEFAULT_RADIUS_KM: RadiusKm = 25;
 
 /** How recent the postings must be, with the days each choice allows. */
 export const POSTED_WITHIN = [
@@ -187,7 +185,7 @@ export type PostingState = {
 export type ShownPosting = FoundPosting & { state: PostingState };
 
 /** What went wrong with a search, in words for the screen (E14-6). */
-export type SearchProblem = { ok: false; problem: "off" | "not-accepted" | "no-country" | "no-key" | "key" | "quota" | "rate-limited" | "timeout" | "country" | "robots" | "unavailable" | "changed"; message: string };
+export type SearchProblem = { ok: false; problem: "off" | "no-country" | "no-key" | "key" | "quota" | "rate-limited" | "timeout" | "country" | "robots" | "unavailable" | "changed"; message: string };
 
 /** A search kept with what it found (E14-10), as Find jobs opens it. */
 export type StoredSearch = {
@@ -348,7 +346,7 @@ const SHOW_VALUES = LIBRARY_SHOWS.map((option) => option.value) as readonly stri
 
 /** The library's filters (E22-5); in the URL as tab, show, found, portal, age, score and fits. */
 export type LibraryFilters = {
-  /** Positions, or the Archive of postings left untouched (E22-7). */
+  /** Jobs, or the Archive of postings left untouched (E22-7). */
   tab: "positions" | "archive";
   show: LibraryShow;
   /** The search that found it, or FOUND_BY_AGENT for any of the job agent's (E22-8). */
@@ -399,7 +397,7 @@ export function libraryFromParams(params: Record<string, string | string[] | und
   };
 }
 
-/** The Positions URL for some filters, leaving out the defaults. */
+/** The Jobs URL for some filters, leaving out the defaults. */
 export function libraryHref(filters: Partial<LibraryFilters>): string {
   const params = new URLSearchParams();
   if (filters.tab === "archive") params.set("tab", "archive");

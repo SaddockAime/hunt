@@ -69,7 +69,7 @@ export function RecurringSearches({ initial, suggestedQuery, sources, countries,
     <div>
       <h3 className="text-field font-medium">Recurring searches ({searches.length}/{MAX_AGENT_SEARCHES})</h3>
       <p className="text-meta text-muted">
-        Up to {MAX_AGENT_SEARCHES} named searches, including disabled ones. Enabled searches run in this order, each through the portals switched on in Settings → Job search.
+        Up to {MAX_AGENT_SEARCHES} named searches, including disabled ones. Enabled searches run in this order, each through the portals switched on in Settings → Job sources.
         Saved, dismissed and applied-for postings stay out of the review queue.
       </p>
     </div>
@@ -85,7 +85,7 @@ export function RecurringSearches({ initial, suggestedQuery, sources, countries,
             onCheckedChange={(enabled) => toggle(search, enabled)}
           />
           <Link href={searchHref(search.query)} className="text-meta text-muted break-words underline underline-offset-2">
-            Preview {controlName(search, index)} in Positions
+            Preview {controlName(search, index)} in Jobs
           </Link>
           <p className="text-meta text-muted break-words">
             {search.query.keywords}{search.query.place ? ` · ${search.query.place}` : ""} · {search.query.country.toUpperCase() || "Choose a country"}

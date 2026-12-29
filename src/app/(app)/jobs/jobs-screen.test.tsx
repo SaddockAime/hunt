@@ -8,7 +8,6 @@ import { DEFAULT_FILTERS, EMPTY_QUERY, type LibraryFilters, type PostingState, t
 import { neverShowCompany } from "@/lib/safety/actions";
 
 import {
-  acceptArbeitsagenturNote,
   loadLibraryPage,
   markAllPostingsSeen,
   markPostingsSeen,
@@ -21,6 +20,7 @@ import {
   restorePosting,
   runJobSearch,
   savePostingForLater,
+  setDailySearch,
   showMorePostings,
   splitSameJob,
   startApplicationFrom,
@@ -38,7 +38,6 @@ vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: unk
 vi.mock("@/hooks/use-job", () => ({ useJob: vi.fn() }));
 vi.mock("@/lib/safety/actions", () => ({ neverShowCompany: vi.fn(), checkEmployerNow: vi.fn() }));
 vi.mock("./actions", () => ({
-  acceptArbeitsagenturNote: vi.fn(),
   retryPortalSearch: vi.fn(),
   loadLibraryPage: vi.fn(),
   markPostingsSeen: vi.fn(),
@@ -56,6 +55,7 @@ vi.mock("./actions", () => ({
   moveBackPostings: vi.fn(),
   removeArchivedPostings: vi.fn(),
   removeAllArchived: vi.fn(),
+  setDailySearch: vi.fn(),
 }));
 
 const countries = [
@@ -141,16 +141,24 @@ beforeEach(() => {
 });
 
 describe("the search form", () => {
-  it("points to Settings while job search is off", () => {
-    renderScreen({ sources: [] });
+  it("points whoever runs the copy to Settings while no job source is on", () => {
+    renderScreen({ sources: [], admin: true });
     expect(screen.getByRole("heading", { name: "Choose where to search" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Set up job search" })).toHaveAttribute("href", "/settings?section=jobs");
+    expect(screen.getByRole("link", { name: "Set up job sources" })).toHaveAttribute("href", "/settings?section=jobs");
+    expect(screen.getByRole("link", { name: "Job sources" })).toHaveAttribute("href", "/settings?section=jobs");
     expect(screen.queryByRole("search")).not.toBeInTheDocument();
+  });
+
+  it("tells anyone else that none is on, and lets them paste a job", () => {
+    renderScreen({ sources: [] });
+    expect(screen.getByRole("heading", { name: "No job source is switched on yet" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up job sources" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Paste a job" })).toHaveAttribute("href", "/new");
   });
 
   it("starts from the search it's given, and says which source it searches", () => {
     renderScreen();
-    expect(screen.getByRole("heading", { level: 1, name: "Positions" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Jobs" })).toBeInTheDocument();
     const form = screen.getByRole("search", { name: "Search postings" });
     expect(within(form).getByLabelText("What")).toHaveValue("product designer");
     expect(within(form).getByLabelText("Where")).toHaveValue("Hamburg");
@@ -210,23 +218,23 @@ describe("the search form", () => {
   });
 
   it("keeps the distance while one portal switched on takes it, naming those that ignore it (#517)", () => {
-    renderScreen({ sources: ["FREEHIRE", "ARBEITSAGENTUR"] });
+    renderScreen({ sources: ["FREEHIRE", "ADZUNA"] });
     expect(screen.getByLabelText("Within")).toBeEnabled();
     expect(screen.getByText("FreeHire ignores the distance")).toBeInTheDocument();
   });
 
   it("says when the source doesn't cover the country", async () => {
-    renderScreen({ sources: ["ARBEITSAGENTUR"] });
+    renderScreen({ sources: ["MYJOBMAG"] });
     await userEvent.selectOptions(screen.getByLabelText("Country"), "fr");
-    expect(screen.getByText("Bundesagentur für Arbeit doesn't list jobs in France.")).toBeInTheDocument();
+    expect(screen.getByText("MyJobMag Kenya doesn't list jobs in France.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(runJobSearch).not.toHaveBeenCalled();
   });
 
   it("searches a country one portal switched on covers, naming those that don't (#517)", async () => {
-    renderScreen({ sources: ["ARBEITSAGENTUR", "JSEARCH"] });
+    renderScreen({ sources: ["MYJOBMAG", "JSEARCH"] });
     await userEvent.selectOptions(screen.getByLabelText("Country"), "fr");
-    expect(screen.getByText("Bundesagentur für Arbeit doesn't list jobs in France.")).toBeInTheDocument();
+    expect(screen.getByText("MyJobMag Kenya doesn't list jobs in France.")).toBeInTheDocument();
     expect(screen.getByLabelText("Country")).not.toHaveAttribute("aria-invalid", "true");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(runJobSearch).toHaveBeenCalled();
@@ -453,10 +461,10 @@ describe("the results", () => {
     }
   });
 
-  it("names the Bundesagentur für Arbeit in plain text, on the posting only", () => {
-    renderScreen({ sources: ["ARBEITSAGENTUR"], ...found([posting("a", { source: "ARBEITSAGENTUR" })]) });
-    expect(screen.getAllByText("Source: Bundesagentur für Arbeit")).toHaveLength(1);
-    expect(screen.queryByRole("link", { name: /Source: Bundesagentur/ })).not.toBeInTheDocument();
+  it("credits a source without a link in plain text, on the posting only", () => {
+    renderScreen({ sources: ["FREEHIRE"], ...found([posting("a", { source: "FREEHIRE" })]) });
+    expect(screen.getAllByText("Jobs by FreeHire")).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: /Jobs by FreeHire/ })).not.toBeInTheDocument();
   });
 });
 
@@ -470,7 +478,7 @@ describe("problems", () => {
 
   it("sends key problems to Settings, above what earlier searches found", async () => {
     expect(await failWith("key", "JSearch didn't accept your key.")).toHaveTextContent("JSearch didn't accept your key.");
-    expect(screen.getByRole("link", { name: "Open Settings → Job search" })).toHaveAttribute("href", "/settings?section=jobs");
+    expect(screen.getByRole("link", { name: "Open Settings → Job sources" })).toHaveAttribute("href", "/settings?section=jobs");
     expect(screen.getByRole("list", { name: "Postings" })).toBeInTheDocument();
   });
 
@@ -479,35 +487,6 @@ describe("problems", () => {
     expect(alert).toHaveTextContent("No searches left.");
     expect(within(alert).queryByRole("link")).not.toBeInTheDocument();
     expect(within(alert).queryByRole("button")).not.toBeInTheDocument();
-  });
-});
-
-describe("the Bundesagentur für Arbeit (#223)", () => {
-  it("shows its note above the search until it's ticked", async () => {
-    vi.mocked(acceptArbeitsagenturNote).mockResolvedValue({ ok: true, data: null });
-    renderScreen({ sources: ["ARBEITSAGENTUR"], arbeitsagenturNote: true });
-    expect(screen.getByRole("note")).toHaveTextContent(/has no official API.*on your own responsibility/);
-    await userEvent.click(screen.getByRole("checkbox", { name: "I understand, and choose this source myself" }));
-    expect(acceptArbeitsagenturNote).toHaveBeenCalledWith({});
-    expect(router.refresh).toHaveBeenCalled();
-  });
-
-  it("leaves the note out once it's accepted, and for other sources", () => {
-    renderScreen({ sources: ["ARBEITSAGENTUR"] });
-    expect(screen.queryByRole("checkbox", { name: /I understand/ })).not.toBeInTheDocument();
-  });
-
-  it("links each posting to its ad on arbeitsagentur.de, next to the employer's own link", () => {
-    const ba = posting("10000-1234-S", { source: "ARBEITSAGENTUR", url: "https://careers.example/1" });
-    renderScreen({ sources: ["ARBEITSAGENTUR"], ...found([ba]) });
-    expect(screen.getByRole("link", { name: /Open posting/ })).toHaveAttribute("href", "https://careers.example/1");
-    expect(screen.getByRole("link", { name: /On arbeitsagentur\.de/ })).toHaveAttribute("href", "https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1234-S");
-  });
-
-  it("has one link when the posting's own link is its ad", () => {
-    const ba = posting("10000-1234-S", { source: "ARBEITSAGENTUR", url: "https://www.arbeitsagentur.de/jobsuche/jobdetail/10000-1234-S" });
-    renderScreen({ sources: ["ARBEITSAGENTUR"], ...found([ba]) });
-    expect(screen.queryByRole("link", { name: /On arbeitsagentur\.de/ })).not.toBeInTheDocument();
   });
 });
 
@@ -579,7 +558,7 @@ describe("the positions library (E22-5)", () => {
   });
 
   it("lists saved postings even with every portal off", () => {
-    renderScreen({ sources: [], ...showing("saved", [posting("a", { state: { ...state, saved: true } })], { saved: 1 }) });
+    renderScreen({ sources: [], admin: true, ...showing("saved", [posting("a", { state: { ...state, saved: true } })], { saved: 1 }) });
     expect(screen.getByRole("heading", { name: "Choose where to search" })).toBeInTheDocument();
     expect(screen.getByText("1 saved posting")).toBeInTheDocument();
   });
@@ -707,12 +686,12 @@ describe("the Archive (E22-7)", () => {
   });
 });
 
-describe("what the job agent found (E22-8)", () => {
+describe("what the daily search found (E22-8)", () => {
   const byAgent = (id: string, agent: PostingState["agent"]) => posting(id, { state: { ...state, postingId: `p-${id}`, agentSearches: ["Designers in Hamburg"], agent } });
 
   it("is a choice under Found by", async () => {
     renderScreen();
-    await choose("Found by", "the job agent");
+    await choose("Found by", "the daily search");
     expect(router.push).toHaveBeenLastCalledWith("/jobs?found=agent", { scroll: false });
   });
 
@@ -735,6 +714,39 @@ describe("what the job agent found (E22-8)", () => {
 
   it("says when it found nothing yet", () => {
     renderScreen({ filters: { ...DEFAULT_FILTERS, found: "agent" }, counts: { open: 3, new: 0, saved: 0, applied: 0, dismissed: 0, archived: 0 } });
-    expect(screen.getByText("Nothing from the job agent here yet. What its runs find lands here, best first.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing from the daily search here yet. What its runs find lands here, best first.")).toBeInTheDocument();
+  });
+});
+
+describe("the daily search's switch (hunt)", () => {
+  it("turns it on for the search on show, and back if that isn't saved", async () => {
+    vi.mocked(setDailySearch).mockResolvedValue({ ok: false, error: "Set your levels first." });
+    renderScreen();
+    const toggle = screen.getByRole("switch", { name: "Look for me every day" });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    expect(setDailySearch).toHaveBeenCalledWith({ on: true, query });
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Set your levels first."));
+    expect(toggle).not.toBeChecked();
+  });
+
+  it("says how many drafts wait, with the way to them", () => {
+    renderScreen({ daily: { on: true, drafts: 2 } });
+    expect(screen.getByRole("switch", { name: "Look for me every day" })).toBeChecked();
+    expect(screen.getByRole("link", { name: "See what it found (2 drafts waiting)" })).toHaveAttribute("href", "/agent");
+  });
+});
+
+describe("local job sites (hunt)", () => {
+  it("links to the sites hunt may not search, for a country that has some", () => {
+    renderScreen({ query: { ...query, country: "rw", keywords: "nurse" } });
+    const sites = within(screen.getByRole("region", { name: "More “nurse” jobs on local sites" }));
+    expect(sites.getByRole("link", { name: /^JobInRwanda/ })).toHaveAttribute("href", "https://www.google.com/search?q=site%3Ajobinrwanda.com%20nurse");
+    expect(sites.getByRole("link", { name: /^Public service/ })).toHaveAttribute("href", "https://recruitment.mifotra.gov.rw");
+  });
+
+  it("shows none elsewhere", () => {
+    renderScreen();
+    expect(screen.queryByRole("region", { name: /local/i })).not.toBeInTheDocument();
   });
 });

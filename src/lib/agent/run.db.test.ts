@@ -1,11 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { json, stubFetch } from "@/lib/ai/test-http";
 import { demoProfile } from "@/lib/demo-profile";
 import { DEFAULT_FILTERS, FOUND_BY_AGENT, type FoundPosting, type SearchQuery } from "@/lib/job-search/search";
 import type { JobContext } from "@/lib/jobs/runner";
 import { sweepFinishedJobs } from "@/lib/jobs/retention";
-import { encryptSecret, TYPESAFE_KEY } from "@/lib/secrets";
 import { saveSettings, loadSettings } from "@/lib/settings-data";
 import { loadProfile } from "@/lib/profile-data";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
@@ -34,15 +32,14 @@ vi.mock("./scan-lock", async (original) => {
   const { testDatabaseUrl } = await import("@/test/db");
   return { withAgentScanLock: <T>(work: (signal: AbortSignal) => Promise<T>) => withAgentScanLock(work, testDatabaseUrl()) };
 });
-// Settings → Scoring reads DOSSIER_SCORER (#274).
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
 // Drafts are their own jobs; here it's enough to see them queued.
 vi.mock("@/lib/jobs/runner", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/jobs/runner")>()),
   startJob: vi.fn(async () => "draft-job"),
 }));
-// Notifications (E26-4): which events were emitted, and with what.
-vi.mock("@/lib/notifications/notify", () => ({ emit: vi.fn(async () => 0) }));
+// The mail about a scheduled run's finds: which were sent.
+vi.mock("@/lib/server-mail", () => ({ canSendMail: () => true, publicUrl: () => "https://hunt.example.org", sendMail: vi.fn(async () => {}) }));
 // hunt: the employers of the best finds are looked up; no test goes to a website for it.
 const employers = vi.hoisted(() => ({ checked: [] as string[], known: [] as string[] }));
 vi.mock("@/lib/safety/employer", () => ({
@@ -64,9 +61,9 @@ vi.mock("@/lib/profile-data", async () => {
 const fake = vi.hoisted(() => ({
   postings: [] as FoundPosting[],
   searches: 0,
-  source: "JSEARCH" as "JSEARCH" | "ADZUNA" | "FREEHIRE" | "ARBEITSAGENTUR" | null,
+  source: "JSEARCH" as "JSEARCH" | "ADZUNA" | "FREEHIRE" | null,
   /** More portals switched on, after `source` (E22-8). */
-  extra: [] as ("JSEARCH" | "ADZUNA" | "FREEHIRE" | "ARBEITSAGENTUR")[],
+  extra: [] as ("JSEARCH" | "ADZUNA" | "FREEHIRE")[],
   ai: true,
   failOn: null as string | null,
   /** Thrown by the model for every posting, as a provider's refusal would be. */
@@ -87,7 +84,6 @@ vi.mock("@/lib/job-search/config", () => ({
     portals: [...(fake.source ? [fake.source] : []), ...fake.extra].map((id) => ({ id, on: true, offered: true, fields: {}, keys: {}, acceptedAt: null })),
   })),
   enabledPortals: (config: { portals: { id: string; on: boolean }[] }) => config.portals.filter((portal) => portal.on).map((portal) => portal.id),
-  agentPortal: (config: { portals: { id: string; on: boolean }[] }) => config.portals.find((portal) => portal.on && portal.id !== "ARBEITSAGENTUR")?.id ?? null,
   credentialsFor: () => ({ key: "jsearch-key", host: "openwebninja" }),
   requestContext: () => ({}),
 }));
@@ -159,7 +155,7 @@ describe("runAgentScan (E16-3)", () => {
     expect(await prisma().agentCandidate.count({ where: { source: "FREEHIRE" } })).toBe(3);
   });
 
-  it.each(["ARBEITSAGENTUR", null] as const)("uses its validated source snapshot despite a concurrent switch to %s", async (source) => {
+  it.each(["ADZUNA", null] as const)("uses its validated source snapshot despite a concurrent switch to %s", async (source) => {
     const { loadJobSearchConfig } = await import("@/lib/job-search/config");
     const original = vi.mocked(loadJobSearchConfig).getMockImplementation()!;
     vi.mocked(loadJobSearchConfig).mockClear();
@@ -177,7 +173,7 @@ describe("runAgentScan (E16-3)", () => {
 
   it("distinguishes an all-disabled collection from no searches without consuming budget", async () => {
     await prisma().agentSearch.updateMany({ data: { enabled: false } });
-    expect((await runAgentScan({ manual: true }, context(), now)).message).toBe("Enable an Agent search in Settings → Job agent first.");
+    expect((await runAgentScan({ manual: true }, context(), now)).message).toBe("Enable an Agent search in Settings → Daily search first.");
     expect((await loadSettings()).agentRuns).toEqual([]);
     expect(fake.searches).toBe(0);
   });
@@ -218,7 +214,7 @@ describe("runAgentScan (E16-3)", () => {
     const result = await runAgentScan({ manual: false }, context(), now);
     expect(scores).toEqual([shared.title, secondNew.title, page[1].title]);
     expect(result).toMatchObject({ found: 5, fresh: 4, scored: 3, drafted: 1, skipped: 1 });
-    const candidate = await prisma().agentCandidate.findUniqueOrThrow({ where: { dedupeKey: agentDedupeKey(shared) } });
+    const candidate = await prisma().agentCandidate.findFirstOrThrow({ where: { dedupeKey: agentDedupeKey(shared) } });
     expect((await prisma().agentCandidateSearch.findMany({ where: { candidateId: candidate.id } })).map((link) => link.searchId).sort()).toEqual([first.id, second.id].sort());
     expect((await loadSettings()).agentRuns[0]).toMatchObject({ sourceRequests: 2, searches: [{ searchName: "My search", found: 3, fresh: 3 }, { searchName: "Second", found: 2, fresh: 2 }] });
   });
@@ -284,14 +280,6 @@ describe("runAgentScan (E16-3)", () => {
     await runAgentScan({ manual: false }, context(), now);
     expect((await runAgentScan({ manual: false }, context(), new Date(now.getTime() + hour))).message).toBe("The agent already ran today.");
     expect(fake.searches).toBe(1);
-  });
-
-  it("excludes Bundesagentur for all enabled searches and manual Agent runs too", async () => {
-    await saveAgentSearch({ name: "Second", query, sort: 1, enabled: true });
-    fake.source = "ARBEITSAGENTUR";
-    expect((await runAgentScan({ manual: true }, context(), now)).message).toContain("doesn't search the Bundesagentur");
-    expect(fake.searches).toBe(0);
-    expect((await loadSettings()).agentRuns).toEqual([]);
   });
 
   it("searches once, scores the new postings and keeps them, below the minimum too", async () => {
@@ -379,60 +367,19 @@ describe("runAgentScan (E16-3)", () => {
     ]);
   });
 
-  it("sends one message after a scheduled run, with what's new for each search and its best, and never after Run now (E26-4)", async () => {
-    const { emit } = await import("@/lib/notifications/notify");
-    vi.mocked(emit).mockClear();
+  it("mails how many new finds pass the cut-off after a scheduled run, never after Run now (hunt)", async () => {
+    const { sendMail } = await import("@/lib/server-mail");
+    vi.mocked(sendMail).mockClear();
     await runAgentScan({ manual: true }, context(), now);
-    expect(emit).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
 
     await prisma().agentCandidate.deleteMany();
     await prisma().posting.deleteMany();
     await prisma().postingScore.deleteMany();
     await saveSettings({ agentRuns: [] });
     await runAgentScan({ manual: false }, context(), now);
-    expect(emit).toHaveBeenCalledTimes(1);
-    const [name, data] = vi.mocked(emit).mock.calls[0] as unknown as [string, { newCount: number; searches: unknown[]; failed: unknown[]; postings: { title: string; portals: string[]; scores: unknown[] }[]; path: string }];
-    expect(name).toBe("agent.run.finished");
-    expect(data).toMatchObject({
-      newCount: 3,
-      searches: [{ name: "My search", newCount: 3, best: { title: "Senior Product Designer", company: "Company a", coverage: { hit: 1, total: 1 }, profile: "" } }],
-      failed: [],
-      path: expect.stringMatching(/^\/jobs\?found=/),
-    });
-    expect(data.postings[0]).toMatchObject({ title: "Senior Product Designer", portals: ["JSearch"], scores: [{ profile: "My profile", score: 100 }] });
-  });
-
-  it("scores with Jev when Settings → Scoring chose it, without an AI provider (#274)", async () => {
-    fake.ai = false;
-    await saveSettings({ scorer: "JEV" });
-    expect(await runAgentScan({ manual: false }, context(), now)).toMatchObject({ found: 0, message: "Enter your TypeSafe key in Settings → Scoring first." });
-    expect(fake.searches).toBe(0);
-
-    await saveSettings({ typesafeKeyEnc: encryptSecret(TYPESAFE_KEY, "ts_secret") });
-    // Jev at its most sure: every answer at the top for a designer's posting and at the bottom otherwise.
-    const requests = stubFetch(({ body }) => {
-      const { questions, state } = body as { questions: Record<string, { type: string; criteria?: unknown[] }>; state: { posting: { title: string } } };
-      const fits = /designer/i.test(state.posting.title);
-      const choices: Record<string, string> = { seniority: fits ? "fits" : "far-above", location: "fits" };
-      const answer = (id: string, question: { type: string; criteria?: unknown[] }) =>
-        question.type === "score"
-          ? { type: "score", score: fits ? question.criteria!.length - 1 : 0, confidence: 0.9, probabilities: {} }
-          : question.type === "choice"
-            ? { type: "choice", choice: choices[id] ?? "must", confidence: 0.9, probabilities: {} }
-            : { type: "noul", noul: id.endsWith("Covered") && fits ? 0.9 : 0.05 };
-      return json({ model: "jev-1.14.0", answers: Object.fromEntries(Object.entries(questions).map(([id, question]) => [id, answer(id, question)])) });
-    });
-    const result = await runAgentScan({ manual: false }, context(), now);
-    vi.unstubAllGlobals();
-
-    expect(result).toMatchObject({ found: 3, scored: 3, message: "2 new postings are waiting for a look." });
-    expect(requests.map((request) => request.headers.get("authorization"))).toEqual(["Bearer ts_secret", "Bearer ts_secret", "Bearer ts_secret"]);
-    const candidates = await prisma().agentCandidate.findMany({ orderBy: { externalId: "asc" } });
-    // Added up by the engine (E25): only where the office manager's job is fits.
-    expect(candidates.map((candidate) => [candidate.externalId, candidate.score])).toEqual([["a", 100], ["b", 100], ["c", 10]]);
-    expect(candidates[0].reasons).toContain("Requirements 35/35: You show 1 of 1 must-have.");
-    expect(candidates[2].redFlags).toEqual(["Missing: Office Manager at Company c."]);
-    expect((await prisma().postingScore.findFirstOrThrow({ where: { externalId: "a" } })).scoredWith).toBe("score-posting-jev@2 (jev-1.14.0)");
+    // Three were scored; only one is waiting for a look.
+    expect(sendMail).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ to: "owner@example.org", subject: "1 new job matches", text: expect.stringContaining("https://hunt.example.org/agent") }));
   });
 
   it("scores the newest new postings first, up to the cap", async () => {
@@ -575,23 +522,15 @@ describe("runAgentScan (E16-3)", () => {
   it("stops without asking the source when it's off, not set up, or has run 3 times in 24 hours", async () => {
     const stop = async (manual = false) => (await runAgentScan({ manual }, context(), now)).message;
     await saveSettings({ agentEnabled: false });
-    expect(await stop()).toBe("The job agent is off.");
+    expect(await stop()).toBe("The daily search is off.");
     await saveSettings({ agentEnabled: true });
     await prisma().agentSearch.deleteMany();
-    expect(await stop()).toBe("Add what to look for in Settings → Job agent first.");
+    expect(await stop()).toBe("Add what to look for in Settings → Daily search first.");
     const search = await prisma().agentSearch.create({ data: { name: "My search", query: { ...query, country: "" } } });
-    expect(await stop()).toBe("Choose a country for “My search” in Settings → Job agent first.");
+    expect(await stop()).toBe("Choose a country for “My search” in Settings → Daily search first.");
     await prisma().agentSearch.update({ where: { id: search.id }, data: { query } });
-    fake.ai = false;
-    await saveSettings({ scorer: "AI" });
-    expect(await stop()).toBe("Choose an AI provider in Settings → AI provider first.");
-    await saveSettings({ scorer: null });
-    fake.ai = true;
     fake.source = null;
-    expect(await stop()).toBe("Switch on a portal in Settings → Job search first.");
-    // It never searches the Bundesagentur für Arbeit on its own (#223).
-    fake.source = "ARBEITSAGENTUR";
-    expect(await stop()).toBe("The job agent doesn't search the Bundesagentur für Arbeit. Switch on JSearch, Adzuna or FreeHire in Settings → Job search for it.");
+    expect(await stop()).toBe("No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job sources.");
     fake.source = "JSEARCH";
     expect(fake.searches).toBe(0);
     expect((await loadSettings()).agentRuns).toEqual([]);
@@ -666,15 +605,6 @@ describe("runAgentScan (E16-3)", () => {
     expect(result).toMatchObject({ scored: 1, problem: expect.stringContaining("overloaded"), message: expect.stringContaining("Scoring stopped after 3 postings failed") });
   });
 
-  it("tells the person when a scheduled run's scoring couldn't work, since nobody is watching it", async () => {
-    const { AiError } = await import("@/lib/ai/errors");
-    const { emit } = await import("@/lib/notifications/notify");
-    vi.mocked(emit).mockClear();
-    fake.throws = AiError.of("quota", "429 insufficient_quota");
-    await runAgentScan({ manual: false }, context(), now);
-    expect(emit).toHaveBeenCalledWith("agent.run.finished", expect.objectContaining({ problem: expect.stringContaining("out of credit") }));
-  });
-
   it("stops between postings when it's cancelled", async () => {
     const abort = new AbortController();
     fake.onScore = () => abort.abort();
@@ -694,7 +624,7 @@ describe("runAgentScan (E16-3)", () => {
     const result = await runAgentScan({ manual: true }, context(), new Date(now.getTime() + 2 * hour));
     expect(result).toMatchObject({ scored: 3, drafted: 1, message: "1 new posting is waiting for a look. Preparing a draft for the best one." });
     const best = await prisma().agentCandidate.findFirstOrThrow({ where: { externalId: "a" } });
-    expect(startJob).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "agent-draft" }), { candidateId: best.id, auto: true }, { key: `agent-candidate:${best.id}` });
+    expect(startJob).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "agent-draft" }), { candidateId: best.id }, { key: `agent-candidate:${best.id}` });
   });
 
   it("says when nothing covers enough of the requirements (E32-2)", async () => {
@@ -708,9 +638,8 @@ describe("the agent on many portals (E22-8)", () => {
   const agentFilters = { ...DEFAULT_FILTERS, found: FOUND_BY_AGENT };
 
   it("asks every portal that covers the country, and what it finds lands in Positions, best first", async () => {
-    fake.extra = ["FREEHIRE", "ARBEITSAGENTUR"];
+    fake.extra = ["FREEHIRE"];
     const result = await runAgentScan({ manual: false }, context(), now);
-    // The Bundesagentur für Arbeit is never asked (#223).
     expect(fake.searches).toBe(2);
     const [run] = (await loadSettings()).agentRuns;
     expect(run.sourceRequestPortals).toEqual(["JSEARCH", "FREEHIRE"]);

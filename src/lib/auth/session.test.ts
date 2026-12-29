@@ -1,84 +1,75 @@
 import { EncryptJWT } from "jose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { hashPassword } from "@/lib/auth/password-hash";
 import { deriveKey } from "@/lib/keys";
 
-import {
-  decodeSession,
-  encodeSession,
-  passwordFingerprint,
-  passwordMatches,
-  SESSION_LIFETIME,
-} from "./session";
+import { accountFingerprint, decodeSession, encodeSession, SESSION_LIFETIME } from "./session";
+
+// encodeSession() takes the fingerprint's key from the environment.
+vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
 
 const secret = "a".repeat(32);
 const key = deriveKey("session", secret);
 const otherKey = deriveKey("session", "b".repeat(32));
-const fingerprint = passwordFingerprint("correct horse", deriveKey("password-fingerprint", secret));
+const fingerprintKey = deriveKey("password-fingerprint", secret);
+const account = { id: "user-1", passwordHash: "hash-of-a-password", twoStep: null };
 const now = new Date("2026-09-27T12:00:00Z");
 const later = (seconds: number) => new Date(now.getTime() + seconds * 1000);
 
 describe("session tokens", () => {
   it("round-trips a browser session that lasts 24 hours", async () => {
-    const token = await encodeSession({ persistent: false }, { key, fingerprint, now });
-    expect(await decodeSession(token, { key, fingerprint, now })).toEqual({
+    const token = await encodeSession(account, { persistent: false }, { key, now });
+    expect(await decodeSession(token, { key, now })).toEqual({
+      userId: "user-1",
       persistent: false,
+      fingerprint: accountFingerprint(account),
       issuedAt: now,
       expiresAt: later(24 * 60 * 60),
     });
-    expect(await decodeSession(token, { key, fingerprint, now: later(SESSION_LIFETIME.browser - 1) })).not.toBeNull();
-    expect(await decodeSession(token, { key, fingerprint, now: later(SESSION_LIFETIME.browser) })).toBeNull();
+    expect(await decodeSession(token, { key, now: later(SESSION_LIFETIME.browser - 1) })).not.toBeNull();
+    expect(await decodeSession(token, { key, now: later(SESSION_LIFETIME.browser) })).toBeNull();
   });
 
   it("keeps a persistent session for 30 days", async () => {
-    const token = await encodeSession({ persistent: true }, { key, fingerprint, now });
-    expect(await decodeSession(token, { key, fingerprint, now: later(29 * 24 * 60 * 60) })).toMatchObject({ persistent: true });
-    expect(await decodeSession(token, { key, fingerprint, now: later(30 * 24 * 60 * 60) })).toBeNull();
+    const token = await encodeSession(account, { persistent: true }, { key, now });
+    expect(await decodeSession(token, { key, now: later(29 * 24 * 60 * 60) })).toMatchObject({ persistent: true });
+    expect(await decodeSession(token, { key, now: later(30 * 24 * 60 * 60) })).toBeNull();
   });
 
   it("is encrypted, not just signed", async () => {
-    const token = await encodeSession({ persistent: true }, { key, fingerprint, now });
+    const token = await encodeSession(account, { persistent: true }, { key, now });
     expect(token.split(".")).toHaveLength(5); // JWE compact serialization
     expect(token).not.toContain(Buffer.from('"persistent"').toString("base64url"));
+    expect(token).not.toContain(Buffer.from("user-1").toString("base64url"));
   });
 
   it("rejects tampered tokens, other keys and missing cookies", async () => {
-    const token = await encodeSession({ persistent: false }, { key, fingerprint, now });
+    const token = await encodeSession(account, { persistent: false }, { key, now });
     const parts = token.split(".");
     const flipped = parts[3].startsWith("A") ? `B${parts[3].slice(1)}` : `A${parts[3].slice(1)}`;
     const tampered = [...parts.slice(0, 3), flipped, parts[4]].join(".");
 
-    expect(await decodeSession(tampered, { key, fingerprint, now })).toBeNull();
-    expect(await decodeSession(token, { key: otherKey, fingerprint, now })).toBeNull();
-    expect(await decodeSession("not-a-token", { key, fingerprint, now })).toBeNull();
-    expect(await decodeSession(undefined, { key, fingerprint, now })).toBeNull();
+    expect(await decodeSession(tampered, { key, now })).toBeNull();
+    expect(await decodeSession(token, { key: otherKey, now })).toBeNull();
+    expect(await decodeSession("not-a-token", { key, now })).toBeNull();
+    expect(await decodeSession(undefined, { key, now })).toBeNull();
   });
 
   it("rejects well-formed tokens without the session's claims", async () => {
-    const noFlag = await new EncryptJWT({})
-      .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
-      .setIssuedAt(Math.floor(now.getTime() / 1000))
-      .setExpirationTime("1h")
-      .encrypt(key);
-    expect(await decodeSession(noFlag, { key, fingerprint, now })).toBeNull();
+    const claims = { uid: "user-1", persistent: false, pwd: "fingerprint" };
+    const made = (payload: Record<string, unknown>) =>
+      new EncryptJWT(payload)
+        .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
+        .setIssuedAt(Math.floor(now.getTime() / 1000))
+        .setExpirationTime("1h")
+        .encrypt(key);
+    expect(await decodeSession(await made(claims), { key, now })).not.toBeNull();
+    for (const claim of ["uid", "persistent", "pwd"]) {
+      expect(await decodeSession(await made({ ...claims, [claim]: undefined }), { key, now }), claim).toBeNull();
+    }
 
-    const noExpiry = await new EncryptJWT({ persistent: false })
-      .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
-      .setIssuedAt()
-      .encrypt(key);
-    expect(await decodeSession(noExpiry, { key, fingerprint, now })).toBeNull();
-  });
-});
-
-describe("password check", () => {
-  it("accepts only the password that DOSSIER_PASSWORD is a hash of", async () => {
-    const hash = await hashPassword("correct horse");
-    expect(await passwordMatches("correct horse", hash)).toBe(true);
-    expect(await passwordMatches("Correct horse", hash)).toBe(false);
-    expect(await passwordMatches("", hash)).toBe(false);
-    // The password itself where its hash belongs never matches.
-    expect(await passwordMatches("correct horse", "correct horse")).toBe(false);
+    const noExpiry = await new EncryptJWT(claims).setProtectedHeader({ alg: "dir", enc: "A256GCM" }).setIssuedAt().encrypt(key);
+    expect(await decodeSession(noExpiry, { key, now })).toBeNull();
   });
 });
 
@@ -91,21 +82,22 @@ describe("derived keys", () => {
   });
 });
 
-describe("password fingerprint", () => {
-  const fingerprintKey = deriveKey("password-fingerprint", secret);
+describe("account fingerprint", () => {
+  const fingerprint = accountFingerprint(account, fingerprintKey);
 
-  it("ends sessions created while another password was set", async () => {
-    const token = await encodeSession({ persistent: true }, { key, fingerprint, now });
-    const changed = passwordFingerprint("new password", fingerprintKey);
-    expect(await decodeSession(token, { key, fingerprint: changed, now })).toBeNull();
-    expect(await decodeSession(token, { key, fingerprint, now })).not.toBeNull();
+  it("changes with the password, and with two-step sign-in going on or off", () => {
+    expect(accountFingerprint({ ...account, passwordHash: "another-hash" }, fingerprintKey)).not.toBe(fingerprint);
+    const on = accountFingerprint({ ...account, twoStep: { since: "2026-09-27T12:00:00.000Z" } }, fingerprintKey);
+    expect(on).not.toBe(fingerprint);
+    // Using a code or a recovery code changes what's saved, but not since when it's on.
+    expect(accountFingerprint({ ...account, twoStep: { since: "2026-09-27T12:00:00.000Z", lastStep: 7 } }, fingerprintKey)).toBe(on);
   });
 
-  it("is short, stable and doesn't reveal the password", () => {
+  it("is short, stable and doesn't reveal the hash", () => {
     expect(fingerprint).toHaveLength(16);
-    expect(passwordFingerprint("correct horse", fingerprintKey)).toBe(fingerprint);
-    expect(fingerprint).not.toContain("correct");
+    expect(accountFingerprint(account, fingerprintKey)).toBe(fingerprint);
+    expect(fingerprint).not.toContain("hash");
     // Keyed with the secret: the same password under another secret gives another fingerprint.
-    expect(passwordFingerprint("correct horse", deriveKey("password-fingerprint", "b".repeat(32)))).not.toBe(fingerprint);
+    expect(accountFingerprint(account, deriveKey("password-fingerprint", "b".repeat(32)))).not.toBe(fingerprint);
   });
 });

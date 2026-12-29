@@ -46,7 +46,7 @@ export default defineConfig({
           environment: "node",
           include: ["src/**/*.test.ts", "prisma/**/*.test.ts"],
           exclude: [...configDefaults.exclude, "**/*.db.test.ts"],
-          setupFiles: ["./src/test/setup-ai-fetch.ts"],
+          setupFiles: ["./src/test/setup-user.ts", "./src/test/setup-ai-fetch.ts"],
         },
       },
       {
@@ -57,7 +57,7 @@ export default defineConfig({
           environment: "node",
           include: ["src/**/*.db.test.ts", "prisma/**/*.db.test.ts"],
           globalSetup: ["./src/test/db-global-setup.ts"],
-          setupFiles: ["./src/test/setup-ai-fetch.ts"],
+          setupFiles: ["./src/test/setup-user.ts", "./src/test/setup-ai-fetch.ts"],
           // hunt: side by side, each worker on its own copy of the test
           // database (src/test/db-global-setup.ts).
         },

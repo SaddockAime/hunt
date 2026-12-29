@@ -15,13 +15,13 @@ vi.mock("@/lib/prisma", async () => {
 
 type Page = { ok: true; html: string; url: string } | { ok: false; error: string; status?: number };
 const fake = vi.hoisted(() => ({ pages: {} as Record<string, Page>, disallowed: [] as string[], down: false, asked: [] as string[], registered: null as Date | null, registry: [] as string[], ai: false, prompts: [] as string[] }));
-vi.mock("@/lib/startups/http", () => ({
+vi.mock("@/lib/web/http", () => ({
   getSitePage: async (url: string) => {
     fake.asked.push(url);
     return fake.pages[url] ?? { ok: false, error: "missing", status: 404 };
   },
 }));
-vi.mock("@/lib/startups/robots", () => ({ robotsAllowed: async (url: string) => !fake.down && !fake.disallowed.includes(url), robotsAnswered: async () => !fake.down }));
+vi.mock("@/lib/web/robots", () => ({ robotsAllowed: async (url: string) => !fake.down && !fake.disallowed.includes(url), robotsAnswered: async () => !fake.down }));
 vi.mock("./rdap", () => ({
   domainRegisteredAt: async (domain: string) => {
     fake.registry.push(domain);

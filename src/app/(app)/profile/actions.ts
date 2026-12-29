@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { currentUserId } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
 import { CustomSectionCountsAs, CustomSectionFormat, JobStatus, LanguageLevel } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
@@ -51,11 +52,12 @@ export const saveBasics = action(
   }),
   async ({ profileId, ...basics }) => {
     const before = await loadProfileName();
+    const userId = await currentUserId();
     await prisma.$transaction([
       ...Object.entries(fieldsFromBasics(basics)).map(([key, value]) =>
         value === null
           ? prisma.profileField.deleteMany({ where: { key } })
-          : prisma.profileField.upsert({ where: { key }, create: { key, value }, update: { value } }),
+          : prisma.profileField.upsert({ where: { userId_key: { userId, key } }, create: { key, value }, update: { value } }),
       ),
       // The headline and summary are the profile's own (E24-1).
       prisma.profile.updateMany({ where: { id: profileId }, data: { headline: basics.headline, summary: basics.summary } }),
@@ -69,11 +71,11 @@ export const saveBasics = action(
 // ─── Photo (#224) ────────────────────────────────────────────────────────────
 
 /** "Show on resumes" is on unless its row says "false". */
-const photoOnResumesRow = (onResumes: boolean) =>
+const photoOnResumesRow = (userId: string, onResumes: boolean) =>
   onResumes
     ? prisma.profileField.deleteMany({ where: { key: PHOTO_ON_RESUMES_KEY } })
     : prisma.profileField.upsert({
-        where: { key: PHOTO_ON_RESUMES_KEY },
+        where: { userId_key: { userId, key: PHOTO_ON_RESUMES_KEY } },
         create: { key: PHOTO_ON_RESUMES_KEY, value: "false" },
         update: { value: "false" },
       });
@@ -82,9 +84,10 @@ const photoOnResumesRow = (onResumes: boolean) =>
 export const savePhoto = action(
   z.object({ src: z.string().max(PHOTO_MAX_LENGTH).refine(isPhotoDataUrl), onResumes: z.boolean() }),
   async ({ src, onResumes }) => {
+    const userId = await currentUserId();
     await prisma.$transaction([
-      prisma.profileField.upsert({ where: { key: PHOTO_KEY }, create: { key: PHOTO_KEY, value: src }, update: { value: src } }),
-      photoOnResumesRow(onResumes),
+      prisma.profileField.upsert({ where: { userId_key: { userId, key: PHOTO_KEY } }, create: { key: PHOTO_KEY, value: src }, update: { value: src } }),
+      photoOnResumesRow(userId, onResumes),
     ]);
     return null;
   },
@@ -92,7 +95,7 @@ export const savePhoto = action(
 
 /** The photo's "Show on resumes". */
 export const setPhotoOnResumes = action(z.object({ onResumes: z.boolean() }), async ({ onResumes }) => {
-  await photoOnResumesRow(onResumes);
+  await photoOnResumesRow(await currentUserId(), onResumes);
   return null;
 });
 
@@ -166,7 +169,7 @@ const level = z.enum(LanguageLevel);
 export const addLanguage = action(
   z.object({ name: z.string().trim().min(1, "Type a language first.").max(100), level }),
   async ({ name, level }) => {
-    const existing = await prisma.language.findUnique({ where: { name } });
+    const existing = await prisma.language.findFirst({ where: { name } });
     const language = existing
       ? await prisma.language.update({ where: { id: existing.id }, data: { level } })
       : await prisma.language.create({ data: { name, level, sort: await nextSort(prisma.language) } });
@@ -577,7 +580,7 @@ export const restoreCustomSection = action(
     await ownProfile(profileId);
     await prisma.$transaction(async (tx) => {
       await tx.customSection.upsert({ where: { id: section.id }, create: { ...section, profileId }, update: {} });
-      // Items still there (Undo pressed twice) stay as they are; SQLite has no skipDuplicates.
+      // Items still there (Undo pressed twice) stay as they are.
       const kept = new Set((await tx.customItem.findMany({ where: { id: { in: items.map((item) => item.id) } }, select: { id: true } })).map((item) => item.id));
       await tx.customItem.createMany({ data: items.filter((item) => !kept.has(item.id)).map((item, sort) => ({ ...item, sectionId: section.id, sort })) });
     });

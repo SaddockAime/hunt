@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { demoProfile } from "@/lib/demo-profile";
-
 import { MockProvider } from "../providers/mock";
 
-import { classifyReply, draftReply, type TaskOptions } from "./index";
+import { classifyReply, type TaskOptions } from "./index";
 
 const options: TaskOptions = { creativity: "BALANCED", strict: true, language: null };
 const email = {
@@ -59,29 +57,5 @@ describe("classifyReply (E15-4)", () => {
     expect(provider.calls[0].system).toContain("unrelated: true only when");
     const alone = await classifyReply(provider, { ...email, timeZone: "UTC", application: null }, options);
     expect(alone.data.unrelated).toBe(false);
-  });
-});
-
-describe("draftReply (E15-4)", () => {
-  const profile = demoProfile();
-  const input = { profile, extracted: null, tone: "WARM" as const, email, timeZone: "Europe/Berlin", thread: [], slots: ["Tue 20 Oct, 10:00–10:45 (Europe/Berlin)"], note: "", facts: [], posting: "" };
-
-  it("writes the answer with the offered times, signed with the profile's name", async () => {
-    const provider = new MockProvider({
-      reply: () => ({ greeting: "Hi Anna,", paragraphs: ["Thank you! Any of these works:\n• Tue 20 Oct, 10:00–10:45", "My notice period is […]."], signOff: "Best regards,", gaps: ["What is your notice period?"] }),
-    });
-    const { data } = await draftReply(provider, input, options);
-    expect(data.body).toBe(`Hi Anna,\n\nThank you! Any of these works:\n• Tue 20 Oct, 10:00–10:45\n\nMy notice period is […].\n\nBest regards,\n${profile.basics.name}`);
-    expect(data.gaps).toEqual(["What is your notice period?"]);
-    expect(data.unverified).toEqual([]);
-    expect(provider.calls[0].messages[0].content).toContain("Times to offer:\n• Tue 20 Oct");
-  });
-
-  it("flags facts that neither the profile nor the mail back", async () => {
-    const provider = new MockProvider({ reply: () => ({ greeting: "Hi Anna,", paragraphs: ["I led a team of 40 at Globex."], signOff: "", gaps: [] }) });
-    const { data } = await draftReply(provider, { ...input, slots: [] }, options);
-    expect(data.unverified).toEqual(expect.arrayContaining(["Globex", "40"]));
-    expect(data.body).toContain("Warm regards,");
-    expect(provider.calls[0].messages[0].content).toContain("No times to offer");
   });
 });

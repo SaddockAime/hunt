@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 
-import { resetData, sql } from "./support";
+import { DEMO_USER, resetData, sql } from "./support";
 
 // hunt: an application's whole journey, without Gmail. Its stages show
 // across the top with their dates; a reply that came some other way and a
@@ -74,7 +74,7 @@ test("“I followed up” goes on the record and restarts “Quiet for”", asyn
 
 test("the dashboard counts what's working by where a job was found", async ({ page }) => {
   const [oaken] = await sql<{ id: string }>(`SELECT id FROM "Application" WHERE company = 'Oaken Studio'`);
-  await sql(`INSERT INTO "Posting" (id, source, "externalId", title, company, "applicationId", "updatedAt") VALUES ('e2e-working', 'JSEARCH', 'e2e-working', 'Design Systems Lead', 'Oaken Studio', $1, now())`, [oaken.id]);
+  await sql(`INSERT INTO "Posting" ("userId", id, source, "externalId", title, company, "applicationId", "updatedAt") VALUES (${DEMO_USER}, 'e2e-working', 'JSEARCH', 'e2e-working', 'Design Systems Lead', 'Oaken Studio', $1, now())`, [oaken.id]);
   await page.goto("/?period=all");
   const card = page.getByRole("region", { name: "What's working" });
   await expect(card.getByRole("columnheader").first()).toHaveText("Found on");

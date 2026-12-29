@@ -4,8 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { createTestClient, resetDatabase } from "@/test/db";
 
-import { suggestSent } from "./application-events";
-import { answerSentSuggestion, setStatus, undoStatus } from "./status-actions";
+import { setStatus, undoStatus } from "./status-actions";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -62,7 +61,7 @@ describe("setStatus and undoStatus (E2-5, DSH-6)", () => {
   });
 });
 
-describe("the record a send leaves, and an app's suggestion (hunt)", () => {
+describe("the record a send leaves (hunt)", () => {
   const kinds = async () => (await prisma().applicationEvent.findMany({ where: { applicationId: "app-1" }, orderBy: [{ at: "asc" }, { kind: "asc" }] })).map((event) => event.kind);
 
   it("notes a send made past the scam warning", async () => {
@@ -71,30 +70,10 @@ describe("the record a send leaves, and an app's suggestion (hunt)", () => {
     expect(await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } })).toMatchObject({ sentVia: "EMAIL" });
   });
 
-  it("moves the application to what was suggested once the user says yes, as their own send", async () => {
-    await suggestSent("app-1", "INTERVIEW", "");
-    const result = await answerSentSuggestion({ id: "app-1", accept: true, sentVia: "PORTAL" });
-    expect(result).toMatchObject({ ok: true, toast: expect.any(String), data: { eventId: expect.any(String) } });
-    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
-    expect(await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } })).toMatchObject({ status: "INTERVIEW", sentVia: "PORTAL", sentAt: expect.any(Date) });
-    expect(await kinds()).toEqual(["APPROVED", "SENT_CONFIRMED"]);
-
-    // Undo takes it all back: a draft again, and nothing says it was sent.
-    await undoStatus({ eventId: result.ok ? result.data.eventId! : "" });
+  it("takes the send back out of the record on undo", async () => {
+    const sent = await setStatus({ id: "app-1", to: "SENT", sentVia: "PORTAL" });
+    await undoStatus({ eventId: sent.ok ? sent.data.eventId! : "" });
     expect(await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } })).toMatchObject({ status: "DRAFT", sentAt: null, sentVia: null });
     expect(await kinds()).toEqual([]);
-  });
-
-  it("changes nothing when the user says no", async () => {
-    await suggestSent("app-1", "SENT", "");
-    expect(await answerSentSuggestion({ id: "app-1", accept: false })).toEqual({ ok: true, toast: "Left as it was.", data: { eventId: null } });
-    expect(await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } })).toMatchObject({ status: "DRAFT", sentAt: null });
-    expect(await kinds()).toEqual([]);
-    expect(await prisma().statusEvent.count()).toBe(0);
-  });
-
-  it("does nothing without a suggestion waiting, even on a yes", async () => {
-    expect(await answerSentSuggestion({ id: "app-1", accept: true })).toEqual({ ok: true, data: { eventId: null } });
-    expect(await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } })).toMatchObject({ status: "DRAFT" });
   });
 });

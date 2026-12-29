@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { AutopilotCard } from "./autopilot-card";
 import type { ReactNode } from "react";
 
 import { buttonClassName } from "@/components/ui/button";
@@ -28,7 +27,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
  * header with today's date, the greeting and what needs the user this week;
  * then two zones. On the left, "Your search so far", which the period
  * scopes: the funnel, week by week, and where things stand. On the right,
- * this week, which it doesn't: Needs you and the calendar. Below about
+ * this week, which it doesn't: Needs you. Below about
  * 1500px they stack, the left zone first.
  */
 export function Dashboard({
@@ -39,10 +38,8 @@ export function Dashboard({
   range = "all",
   quietDays = DEFAULT_QUIET_DAYS,
   empty,
-  calendar,
   note,
   getStarted = null,
-  autopilot = null,
 }: {
   figures: DashboardFigures;
   firstName: string;
@@ -55,14 +52,10 @@ export function Dashboard({
   quietDays?: number;
   /** No applications at all yet. */
   empty: boolean;
-  /** The calendar (E15-6), which the time filter doesn't scope. */
-  calendar?: ReactNode;
   /** Today's note (E28-6): its text, null until it's written, "hidden" for today, or undefined for none. */
   note?: DailyNoteValue | "hidden";
   /** hunt: the Get started list, or null once it's hidden or finished. */
   getStarted?: { items: readonly GetStartedItem[]; done: number } | null;
-  /** hunt: autopilot's day, while it's on or something of its waits; null otherwise. */
-  autopilot?: Parameters<typeof AutopilotCard>[0] | null;
 }) {
   const { sent, heardBack } = figures.overall;
   const thisWeek = figures.needsYou.filter((item) => item.soon).length;
@@ -94,11 +87,6 @@ export function Dashboard({
             <GetStartedCard items={getStarted.items} done={getStarted.done} />
           </div>
         )}
-        {autopilot && (
-          <div className="pb-6">
-            <AutopilotCard {...autopilot} />
-          </div>
-        )}
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @min-[1500px]:grid-cols-[minmax(0,1fr)_580px]">
           {empty ? (
             <Welcome />
@@ -123,16 +111,14 @@ export function Dashboard({
               </section>
             </PeriodProvider>
           )}
-          <section aria-labelledby="week-heading" className="@container/week flex min-w-0 flex-col gap-3">
-            <h2 id="week-heading" className="flex min-h-[30px] items-center text-meta text-muted">
-              This week · not affected by the period
-            </h2>
-            {/* One above the other in the 580px column; side by side when the zones stack and there's room. */}
-            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 @min-[900px]/week:grid-cols-2">
-              {!empty && <NeedsYou items={figures.needsYou} quietDays={quietDays} />}
-              {calendar}
-            </div>
-          </section>
+          {!empty && (
+            <section aria-labelledby="week-heading" className="flex min-w-0 flex-col gap-3">
+              <h2 id="week-heading" className="flex min-h-[30px] items-center text-meta text-muted">
+                This week · not affected by the period
+              </h2>
+              <NeedsYou items={figures.needsYou} quietDays={quietDays} />
+            </section>
+          )}
         </div>
       </div>
     </>

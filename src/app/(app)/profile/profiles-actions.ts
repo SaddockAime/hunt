@@ -84,7 +84,7 @@ export const setProfileLevels = action(z.object({ profileId: id, levels: levelRa
  */
 export const guessProfileLevels = action(z.object({ profileId: id }), async ({ profileId }) => {
   if (!(await prisma.profile.count({ where: { id: profileId } }))) throw new ActionError(GONE);
-  if (!(await isAiUsable())) throw new ActionError("Set up an AI model in Settings → AI provider first, or pick the levels yourself.");
+  if (!(await isAiUsable())) throw new ActionError("Set up an AI model in Settings → AI key first, or pick the levels yourself.");
   const profile = await loadProfile(profileId);
   if (!profile.experience.some((role) => role.role.trim())) throw new ActionError("Add a role or two to this profile first: the guess comes from them.");
   try {

@@ -4,22 +4,40 @@ import type { AiProvider as AiProviderKind, Creativity } from "@/generated/prism
 
 import { logServerWarning } from "@/lib/log";
 import { withRetry } from "@/lib/outbound";
-import type { TokenCount, UsageSink, UsageTask } from "@/lib/usage";
 import { withoutNul } from "@/lib/without-nul";
 
 import { AiError, toAiError } from "./errors";
 
-// One interface for every AI provider (E6-1): a local model through Ollama or
-// llama.cpp, LM Studio, any OpenAI-compatible server, Anthropic or Mistral.
+// One interface for every AI provider (E6-1): any OpenAI-compatible server,
+// Anthropic or Mistral.
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
+
+/** What's asking. */
+type AiTask =
+  | "classify-reply"
+  | "extract-profile"
+  | "guess-levels"
+  | "score-posting"
+  | "extract-posting"
+  | "tailor-resume"
+  | "write-cover-letter"
+  | "write-email"
+  | "regenerate-unit"
+  | "refine-chat"
+  | "answer-question"
+  | "answer-form"
+  | "prepare-interview"
+  | "write-message"
+  | "daily-note"
+  | "employer-brief"
+  | "connection-check";
 
 /** How much a model that thinks before answering may think; its own default when unset. */
 export type Effort = "low" | "medium" | "high";
 
 export type CompletionRequest = {
-  /** What's asking, for the Usage screen's tokens per task (#290). */
-  task: UsageTask;
+  task: AiTask;
   system: string;
   messages: ChatMessage[];
   /** SET-3. A temperature where the model accepts one; prompts word it for the rest. */
@@ -64,11 +82,6 @@ export type ChatCall = {
   json?: { schema: z.ZodType; name: string };
   maxTokens: number;
   signal: AbortSignal;
-  /**
-   * Takes the tokens of every answer the server sends, including ones asked
-   * again or ending in an error, since each used tokens (#290).
-   */
-  used: (tokens: TokenCount) => void;
 };
 
 /** What one chat call got back; `cutOff` when the model hit its token limit mid-answer, `thought` when the server says the model thought first. */
@@ -109,11 +122,9 @@ export abstract class BaseProvider implements AIProvider {
     readonly model: string | null,
     /** How long one call may take before it's abandoned. */
     protected readonly timeoutMs: number,
-    /** Where each answer's tokens go; nowhere without one. */
-    private readonly onUsage?: UsageSink,
   ) {}
 
-  /** Sends one chat call and returns the answer, passing each answer's tokens to `call.used`. */
+  /** Sends one chat call and returns the answer. */
   protected abstract chat(call: ChatCall): Promise<ChatAnswer>;
 
   protected abstract fetchModels(signal: AbortSignal): Promise<string[]>;
@@ -129,7 +140,6 @@ export abstract class BaseProvider implements AIProvider {
     const model = this.requireModel();
     const schema = "schema" in request ? request.schema : undefined;
     const schemaName = ("schemaName" in request && request.schemaName) || "result";
-    const used = (tokens: TokenCount) => this.onUsage?.({ task: request.task, provider: this.kind, model, ...tokens });
     const once = (messages: ChatMessage[], maxTokens: number) =>
       this.guard(model, request.signal, (signal) =>
         this.chat({
@@ -141,14 +151,13 @@ export abstract class BaseProvider implements AIProvider {
           json: schema ? { schema, name: schemaName } : undefined,
           maxTokens,
           signal,
-          used,
         }),
       );
     const call = (messages: ChatMessage[], maxTokens = request.maxTokens ?? DEFAULT_MAX_TOKENS) =>
       withRetry(() => once(messages, maxTokens), { delays: busyRetry.delaysMs, again: passesWithWaiting, signal: request.signal });
     // Half a JSON answer can't be valid, and asking again with the same room only gets cut off again: that's an error at once.
     // Prose that hit its limit gets one more try with more room, and is an error if it's still cut off: half a letter
-    // must not be taken for a finished one. Each answer's tokens are counted either way.
+    // must not be taken for a finished one.
     const complete = async (messages: ChatMessage[]) => {
       const room = request.maxTokens ?? DEFAULT_MAX_TOKENS;
       const answer = await call(messages, room);
@@ -206,7 +215,7 @@ export abstract class BaseProvider implements AIProvider {
   }
 
   private requireModel(): string {
-    if (!this.model) throw AiError.config("Choose a model in Settings → AI provider first.");
+    if (!this.model) throw AiError.config("Choose a model in Settings → AI key first.");
     return this.model;
   }
 

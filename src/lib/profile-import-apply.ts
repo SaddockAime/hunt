@@ -1,5 +1,6 @@
 import "server-only";
 
+import { currentUserId } from "@/lib/current-user";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { citationText } from "@/lib/citation";
 import { isOwnBasic, sameName } from "@/lib/profile";
@@ -38,7 +39,7 @@ export async function applyImportedProfile(db: PrismaClient, profileId: string, 
 
       for (const [key, value] of Object.entries(profile.basics)) {
         if (isOwnBasic(key)) await tx.profile.update({ where: { id: profileId }, data: { [key]: value } });
-        else await tx.profileField.upsert({ where: { key }, create: { key, value }, update: { value } });
+        else await tx.profileField.upsert({ where: { userId_key: { userId: await currentUserId(), key } }, create: { key, value }, update: { value } });
       }
 
       const skillIds = await applySkills(tx, profileId, profile);
@@ -134,7 +135,7 @@ async function applySkills(tx: Tx, profileId: string, profile: ImportedProfile):
 async function applyLanguages(tx: Tx, profile: ImportedProfile): Promise<void> {
   let sort = ((await tx.language.aggregate({ _max: { sort: true } }))._max.sort ?? -1) + 1;
   for (const { name, level, levelGiven } of profile.languages) {
-    const existing = await tx.language.findUnique({ where: { name } });
+    const existing = await tx.language.findFirst({ where: { name } });
     if (!existing) await tx.language.create({ data: { name, level, sort: sort++ } });
     else if (levelGiven) await tx.language.update({ where: { id: existing.id }, data: { level } });
   }

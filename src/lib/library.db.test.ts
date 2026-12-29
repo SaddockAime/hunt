@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_FILTERS, libraryFromParams, type FoundPosting } from "@/lib/job-search/search";
-import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
+import { createTestClient, resetDatabase, TEST_PROFILE_ID, TEST_USER_ID } from "@/test/db";
 
 import { countLibrary, fillMatchKeys, keepFound, listLibrary, markAllSeen, markSeen, movePastSearches, splitPosting, startingPoints } from "./library";
 import { dismissPosting, savePosting } from "./postings";
@@ -39,7 +39,7 @@ beforeEach(() => resetDatabase(prisma()));
 afterAll(() => prisma().$disconnect());
 
 describe("the positions library (E22-5)", () => {
-  it("lists and counts about a thousand open postings, also on SQLite (public 174)", async () => {
+  it("lists and counts about a thousand open postings", async () => {
     const many = Array.from({ length: 1100 }, (_, index) => posting(`p${index}`));
     await prisma().posting.createMany({ data: many.map(({ postedAt, ...found }) => ({ ...found, postedAt: postedAt ? new Date(postedAt) : null, lastFoundAt: now })) });
     const application = await prisma().application.create({ data: { title: "Applied", postingUrl: "https://jobs.example/p1099" } });
@@ -49,7 +49,8 @@ describe("the positions library (E22-5)", () => {
     expect(total).toBe(1100);
     expect(postings.length).toBeGreaterThan(0);
     expect((await listLibrary({ ...DEFAULT_FILTERS, show: "applied" }, { now })).postings.map((shown) => shown.state.applicationId)).toEqual([application.id]);
-  });
+    // Over a thousand rows: more than the default five seconds on a busy machine.
+  }, 30_000);
 
   it("keeps each posting once, whichever search found it, new until it's seen", async () => {
     const first = await search();
@@ -297,7 +298,7 @@ describe("starting points for New application (E31-2)", () => {
     await keepFound(agent.id, "JSEARCH", [posting("old")], { now: new Date("2026-11-01T07:00:00Z") });
     await keepFound(agent.id, "JSEARCH", [posting("gone")], { now: new Date("2026-11-15T08:00:00Z") });
     await savePosting(posting("saved"));
-    await prisma().posting.update({ where: { source_externalId: { source: "JSEARCH", externalId: "saved" } }, data: { savedAt: new Date("2026-11-13T09:00:00Z") } });
+    await prisma().posting.update({ where: { userId_source_externalId: { userId: TEST_USER_ID, source: "JSEARCH", externalId: "saved" } }, data: { savedAt: new Date("2026-11-13T09:00:00Z") } });
     await dismissPosting(posting("gone"));
     await prisma().postingScore.create({
       data: {

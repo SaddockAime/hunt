@@ -146,14 +146,9 @@ describe("the application's record of a send (hunt)", () => {
     expect(await db.applicationEvent.count()).toBe(2);
   });
 
-  it("keeps an earlier approval, notes a send past the scam warning, and answers what an app suggested", async () => {
+  it("keeps an earlier approval, and notes a send past the scam warning", async () => {
     const { id } = await db.application.create({ data: { company: "Ledgerly" } });
-    await db.applicationEvent.createMany({
-      data: [
-        { applicationId: id, kind: "APPROVED", at: t(0) },
-        { applicationId: id, kind: "SENT_SUGGESTED", at: t(1), detail: { status: "SENT", by: "" } },
-      ],
-    });
+    await db.applicationEvent.create({ data: { applicationId: id, kind: "APPROVED", at: t(0) } });
     await applyStatusChange(db, id, "SENT", t(2), { acknowledgedScam: true });
     const events = await db.applicationEvent.findMany({ where: { applicationId: id }, orderBy: [{ at: "asc" }, { kind: "asc" }] });
     expect(events.map((event) => [event.kind, event.at])).toEqual([

@@ -17,22 +17,19 @@ import { documentLabels } from "@/lib/document-labels";
 import { frozenCopySchema, frozenProfile, readFrozenCopy, withSectionFromProfile } from "@/lib/frozen-copy";
 import { updateDocuments } from "@/lib/document-units";
 import { DOCUMENT_LABELS } from "@/lib/file-name";
-import { syncInterviewToCalendar } from "@/lib/google/availability";
 import { addNextRound, prepSchema, setUpcomingInterview, upcomingRound } from "@/lib/interviews";
 import { prepareInterviewJob, prepareJobKey } from "@/lib/jobs/prepare-interview";
 import { messageJobKey, writeMessageJob } from "@/lib/jobs/write-message";
 import { MESSAGE_KINDS, messageDraftSchema } from "@/lib/message-draft";
-import { GoogleError } from "@/lib/google/errors";
 import { isFrameUnit, withFrame, WRITTEN_FRAME_UNITS } from "@/lib/letter-frame";
 import { saveVersion } from "@/lib/document-versions";
 import { refineJob, refineJobKey } from "@/lib/jobs/refine";
 import { regenerateUnitJob, unitJobKey } from "@/lib/jobs/regenerate-unit";
-import { cancelJob, findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
+import { cancelJob, checkJobRoom, findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
 import { writeApplicationJobKey } from "@/lib/jobs/write-application";
 import { emailJobKey, writeEmailJob } from "@/lib/jobs/write-email";
 import { writeDocumentJob, writeDocumentJobKey } from "@/lib/jobs/write-document";
 import { checkRequirementsJob, checkRequirementsJobKey } from "@/lib/jobs/check-requirements";
-import { scoringProblem } from "@/lib/scoring";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { findOrCreateSkill } from "@/lib/profile-entries";
@@ -45,11 +42,7 @@ import { cleanUnitText, isPublicationUnit, isVerbatimUnit, unitName } from "@/li
 const GONE = "That application no longer exists.";
 const PART_GONE = "That part of the document no longer exists. Reload the page to see what's there now.";
 
-// A set of documents shows the same documents on its own page.
-const refresh = (id: string) => {
-  revalidatePath(`/applications/${id}`);
-  revalidatePath(`/documents/${id}`);
-};
+const refresh = (id: string) => revalidatePath(`/applications/${id}`);
 
 /** The Resume tab's layout switch (APP-4): the theme's own layout, or a single column. */
 export const setFollowThemeLayout = action(
@@ -239,14 +232,11 @@ export const setApplicationTheme = action(z.object({ id: z.string().min(1), them
 
 /**
  * The next interview's date and time (E9-9), or null to remove it. It shows
- * on the dashboard's Needs you while the application is in Interview,
- * and while Dossier keeps interviews in Google Calendar, the event is added,
- * moved or deleted to match.
+ * on the dashboard's Needs you while the application is in Interview.
  */
 export const setInterviewDate = action(
-  // `calendar: false` leaves Google Calendar out of this one interview (E29-5, LB3).
-  z.object({ id: z.string().min(1), at: z.iso.datetime().nullable(), calendar: z.boolean().default(true) }),
-  async ({ id, at, calendar }, { toast }) => {
+  z.object({ id: z.string().min(1), at: z.iso.datetime().nullable() }),
+  async ({ id, at }, { toast }) => {
     const { count } = await prisma.application.updateMany({ where: { id }, data: { nextInterviewAt: at ? new Date(at) : null } });
     if (count === 0) throw new ActionError(GONE);
     // The upcoming round gets it, or it starts the next one (E30-6).
@@ -255,18 +245,7 @@ export const setInterviewDate = action(
     // The board's card and the dashboard show it too (E29-5).
     revalidatePath("/applications");
     revalidatePath("/");
-    if (!calendar) {
-      toast(at ? "Interview date saved. It'll show on your dashboard." : "Interview date removed.");
-      return null;
-    }
-    try {
-      const { inCalendar } = await syncInterviewToCalendar(id);
-      if (inCalendar) toast(at ? "Interview date saved, in your calendar too." : "Interview date removed, from your calendar too.");
-      else toast(at ? "Interview date saved. It'll show on your dashboard." : "Interview date removed.");
-    } catch (error) {
-      if (!(error instanceof GoogleError)) throw error;
-      toast(`${at ? "Interview date saved" : "Interview date removed"}, but your calendar wasn't changed: ${error.message}`);
-    }
+    toast(at ? "Interview date saved. It'll show on your dashboard." : "Interview date removed.");
     return null;
   },
 );
@@ -413,7 +392,7 @@ export const sendMessage = action(
       return { jobId: null };
     }
 
-    if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
+    if (!(await isAiConfigured())) throw new ActionError("That needs your AI key. Add it in Settings → AI key.");
     if ((await findUnfinishedJobs(refineJobKey(id))).length > 0) {
       throw new ActionError("I'm still working on your last message. Send this one when I'm done.");
     }
@@ -425,6 +404,7 @@ export const sendMessage = action(
       targetLabel = unit.label;
     }
 
+    await checkJobRoom();
     const message = await prisma.chatMessage.create({
       data: { applicationId: id, role: ChatRole.USER, text, targetUnit: targetLabel },
       select: { id: true },
@@ -529,7 +509,7 @@ const ROUND_GONE = "That round no longer exists. Reload the page to see what's t
  */
 export const startPreparing = action(z.object({ id: z.string().min(1) }), async ({ id }) => {
   if (!(await prisma.application.count({ where: { id } }))) throw new ActionError(GONE);
-  if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
+  if (!(await isAiConfigured())) throw new ActionError("That needs your AI key. Add it in Settings → AI key.");
   const key = prepareJobKey(id);
   const [running] = await findUnfinishedJobs(key);
   if (running) return running.id;
@@ -613,7 +593,7 @@ export const saveOffer = action(
  */
 export const startWritingMessage = action(z.object({ id: z.string().min(1), kind: z.enum(MESSAGE_KINDS) }), async ({ id, kind }) => {
   if (!(await prisma.application.count({ where: { id } }))) throw new ActionError(GONE);
-  if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
+  if (!(await isAiConfigured())) throw new ActionError("That needs your AI key. Add it in Settings → AI key.");
   const key = messageJobKey(id);
   const [running] = await findUnfinishedJobs(key);
   if (running) throw new ActionError("A message is being drafted already. Try again once it's done.");
@@ -886,7 +866,7 @@ export const startWritingDocument = action(
     const application = await prisma.application.findUnique({ where: { id }, select: { documents: { select: { kind: true } } } });
     if (!application) throw new ActionError(GONE);
     if (application.documents.some((document) => document.kind === kind)) throw new ActionError("It's been written already. Reload the page to see it.");
-    if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
+    if (!(await isAiConfigured())) throw new ActionError("That needs your AI key. Add it in Settings → AI key.");
     const key = writeDocumentJobKey(id, kind);
     const [running] = await findUnfinishedJobs(key);
     return running?.id ?? startJob(writeDocumentJob, { applicationId: id, kind }, { key, applicationId: id });
@@ -906,7 +886,7 @@ export const rewriteLetter = action(
     const application = await prisma.application.findUnique({ where: { id }, select: { documents: { where: { kind: DocumentKind.COVER_LETTER }, select: { id: true } } } });
     if (!application) throw new ActionError(GONE);
     if (application.documents.length === 0) throw new ActionError("Write the cover letter first.");
-    if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
+    if (!(await isAiConfigured())) throw new ActionError("That needs your AI key. Add it in Settings → AI key.");
     const key = writeDocumentJobKey(id, DocumentKind.COVER_LETTER);
     const [running] = await findUnfinishedJobs(key);
     if (running) throw new ActionError("The letter is being written already. Try again once it's done.");
@@ -923,8 +903,6 @@ export const startCheckingRequirements = action(z.object({ id: z.string().min(1)
   const application = await prisma.application.findUnique({ where: { id }, select: { postingText: true } });
   if (!application) throw new ActionError(GONE);
   if (!application.postingText.trim()) throw new ActionError("This application has no posting to check against.");
-  const problem = await scoringProblem();
-  if (problem) throw new ActionError(problem);
   const key = checkRequirementsJobKey(id);
   const [running] = await findUnfinishedJobs(key);
   return running?.id ?? startJob(checkRequirementsJob, { applicationId: id }, { key, applicationId: id });
@@ -939,7 +917,7 @@ export const startCheckingRequirements = action(z.object({ id: z.string().min(1)
  */
 export const startWritingEmail = action(z.object({ id: z.string().min(1) }), async ({ id }) => {
   if (!(await prisma.application.count({ where: { id } }))) throw new ActionError(GONE);
-  if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose one in Settings → AI provider.");
+  if (!(await isAiConfigured())) throw new ActionError("That needs your AI key. Add it in Settings → AI key.");
   const [running] = await findUnfinishedJobs(emailJobKey(id));
   return running?.id ?? startJob(writeEmailJob, { applicationId: id }, { key: emailJobKey(id), applicationId: id });
 });

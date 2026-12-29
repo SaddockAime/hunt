@@ -12,28 +12,13 @@ import { deriveKey, type KeyPurpose } from "@/lib/keys";
 /** What a secret is: its own derived key, and associated data that binds the ciphertext to it. */
 export type SecretKind = { purpose: KeyPurpose; associatedData: string };
 
-/** The AI provider's API key (E6-2). */
-export const AI_API_KEY: SecretKind = { purpose: "api-key-encryption", associatedData: "dossier api key v1" };
+/** A person's AI provider API key (E6-2), bound to their account, so one person's can't be read as another's. */
+export const aiApiKey = (userId: string): SecretKind => ({ purpose: "api-key-encryption", associatedData: `hunt api key v2 ${userId}` });
+/** How the key was stored before accounts; it belongs to the account that took over that copy's data ("owner"). */
+export const SINGLE_USER_API_KEY: SecretKind = { purpose: "api-key-encryption", associatedData: "dossier api key v1" };
 /** A job source's API key (E14-4). */
 export const JOB_SOURCE_KEY: SecretKind = { purpose: "job-source-key-encryption", associatedData: "dossier job source key v1" };
-/** The TypeSafe key Jev scores postings with (#274). */
-export const TYPESAFE_KEY: SecretKind = { purpose: "typesafe-key-encryption", associatedData: "dossier typesafe key v1" };
-/** The OpenAI key for OpenAI Decisions, a scoring model (E25-3). */
-export const DECISIONS_KEY: SecretKind = { purpose: "decisions-key-encryption", associatedData: "dossier openai decisions key v1" };
-/** A notification channel's secret (E26-2): the SMTP password, the webhook's signing secret or the ntfy token. */
-export const NOTIFICATION_SECRET: SecretKind = { purpose: "notification-secret-encryption", associatedData: "dossier notification secret v1" };
-/** The OpenRouter key for scoring (E25-4), apart from an AI provider's. */
-export const OPENROUTER_SCORING_KEY: SecretKind = { purpose: "openrouter-scoring-key-encryption", associatedData: "dossier openrouter scoring key v1" };
-/** The Google account's refresh token (E15-1). */
-export const GOOGLE_TOKEN: SecretKind = { purpose: "google-token-encryption", associatedData: "dossier google token v1" };
-/** The Google OAuth client's secret, entered in Settings → Google. */
-export const GOOGLE_CLIENT_SECRET: SecretKind = { purpose: "google-client-secret-encryption", associatedData: "dossier google client secret v1" };
-
-/** hunt: a mailbox's password (IMAP and SMTP) or Microsoft refresh token (mail/account.ts). */
-export const MAIL_SECRET: SecretKind = { purpose: "mail-secret-encryption", associatedData: "hunt mail secret v1" };
-/** hunt: the Microsoft app registration's client secret, entered in Settings → Mailbox. */
-export const MICROSOFT_CLIENT_SECRET: SecretKind = { purpose: "microsoft-client-secret-encryption", associatedData: "hunt microsoft client secret v1" };
-/** hunt: the authenticator key for two-step sign-in, kept in the data folder (auth/two-step-store.ts). */
+/** The authenticator key for two-step sign-in, on the account (auth/two-step.ts). */
 export const TWO_STEP_KEY: SecretKind = { purpose: "two-step-key-encryption", associatedData: "hunt two-step key v1" };
 
 const VERSION = "v1";

@@ -51,27 +51,22 @@ describe("activityTimeline (E8-9)", () => {
     ]);
   });
 
-  it("never says hunt sent an application: Gmail goes out on the user's click", () => {
+  it("never says hunt sent an application, except on the user's own click", () => {
     const line = (via: "GMAIL" | "EMAIL" | "OTHER" | null) => recordText({ id: "r", kind: "SENT_CONFIRMED", at: at(1), via });
     expect(line("GMAIL")).toBe("You sent it with Gmail from hunt, on your own click");
     expect(line("EMAIL")).toBe("You said you sent it by email. hunt sent nothing");
     expect(line("OTHER")).toBe("You said you sent it another way. hunt sent nothing");
     expect(line(null)).toBe("You said you sent it. hunt sent nothing");
-    expect(recordText({ id: "r", kind: "SENT_SUGGESTED", at: at(1) })).toBe("An app connected to hunt said you sent it. Waiting for your answer");
     expect(recordText({ id: "r", kind: "SAFETY_ACKNOWLEDGED", at: at(1) })).toBe("You marked it as sent after the scam warning");
   });
 
-  it("has the whole journey: mail either way, logged replies and follow-ups, interviews and the offer (hunt)", () => {
+  it("has the whole journey: logged replies and follow-ups, interviews and the offer (hunt)", () => {
     const timeline = activityTimeline({
       notes: [],
       events: [],
       record: [
         { id: "r1", kind: "REPLY_LOGGED", at: at(3), reply: "INTERVIEW", text: "Can you do Thursday at 10?", summary: "" },
         { id: "r2", kind: "FOLLOW_UP_SENT", at: at(2) },
-      ],
-      emails: [
-        { id: "m1", incoming: true, who: "Dana at Ledgerly", subject: "Your application", sentAt: at(2, 8) },
-        { id: "m2", incoming: false, who: "", subject: "Re: Your application", sentAt: at(2, 9) },
       ],
       interviews: [
         { id: "i1", round: 1, at: at(4) },
@@ -87,8 +82,6 @@ describe("activityTimeline (E8-9)", () => {
       { kind: "record", id: "interview:i1", text: "Interview", date: "4 Oct" },
       { kind: "record", id: "r1", text: "They replied: an interview invitation", date: "3 Oct", body: "Can you do Thursday at 10?", removable: "r1" },
       { kind: "record", id: "r2", text: "You followed up", date: "2 Oct", removable: "r2" },
-      { kind: "email", id: "m2", incoming: false, who: "", subject: "Re: Your application", date: "2 Oct" },
-      { kind: "email", id: "m1", incoming: true, who: "Dana at Ledgerly", subject: "Your application", date: "2 Oct" },
       { kind: "created", id: "created", date: "1 Oct" },
     ]);
   });

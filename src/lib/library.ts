@@ -22,7 +22,7 @@ import { prisma } from "@/lib/prisma";
 
 // The positions library (E22-5, #391): every posting a search finds, kept
 // once, whichever search and portal found it. A search keeps which postings
-// it found (PostingFind); the library is the one list Positions shows, with
+// it found (PostingFind); the library is the one list Jobs shows, with
 // its filters. Dismissed postings stay, trimmed, so they never come back.
 // The same job found on another portal is merged into the one already there
 // (E22-6, #392): it shows once, found on both.
@@ -81,8 +81,8 @@ async function keep(
   // hunt: a blocked company's postings arrive dismissed (safety/blocked.ts).
   const blocked = found.length > 0 ? new Set((await db.blockedCompany.findMany({ select: { companyKey: true } })).map((row) => row.companyKey)) : new Set<string>();
   for (const posting of found) {
-    const where = { source_externalId: { source: posting.source, externalId: posting.externalId } };
-    const existing = await db.posting.findUnique({ where, select: { id: true, complete: true, dismissedAt: true, removedAt: true, lastFoundAt: true, mergedIntoId: true } });
+    const where = { source: posting.source, externalId: posting.externalId };
+    const existing = await db.posting.findFirst({ where, select: { id: true, complete: true, dismissedAt: true, removedAt: true, lastFoundAt: true, mergedIntoId: true } });
     const keys = { matchCompany: companyKey(posting.company) };
     let id: string;
     // The posting that shows: this one, or the one it's the same job as (E22-6).

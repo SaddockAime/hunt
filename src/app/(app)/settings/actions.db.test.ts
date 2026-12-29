@@ -9,7 +9,9 @@ import { createTestClient, resetDatabase } from "@/test/db";
 import { seedBuiltIns } from "../../../../prisma/seed/built-ins";
 
 import { json, stubFetch } from "@/lib/ai/test-http";
-import { DECISIONS_KEY, decryptSecret, JOB_SOURCE_KEY, OPENROUTER_SCORING_KEY, TYPESAFE_KEY } from "@/lib/secrets";
+import { hashPassword } from "@/lib/auth/password-hash";
+import { runAsEveryone } from "@/lib/current-user";
+import { decryptSecret, JOB_SOURCE_KEY } from "@/lib/secrets";
 import { clearJobSearchCache } from "@/lib/job-search/cache";
 import { jsearchV2LastPage } from "@/test/job-search-fixtures";
 
@@ -19,19 +21,12 @@ import {
   setPortalOn,
   testPortal,
   addDocumentLanguage,
-  addConnectorRedirect,
-  disconnectApps,
-  removeConnectorRedirect,
+  deleteMyAccount,
   listAiModels,
   saveAiProvider,
   saveAiTimeout,
   saveApiKey,
-  saveScorer,
-  saveOpenRouterScoringModel,
-  saveScoringKey,
-  setConnector,
   testAiConnection,
-  testScoringModel,
   updateSettings,
 } from "./actions";
 
@@ -42,10 +37,15 @@ vi.mock("@/lib/prisma", async () => {
   db.client = createTestClient();
   return { prisma: db.client };
 });
-vi.mock("@/lib/auth/session", () => ({
-  getSession: async () => ({ persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) }),
+const account = vi.hoisted(() => ({ admin: true }));
+const endSession = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/session")>()),
+  getSession: async () => ({ userId: "owner", email: "owner@example.org", admin: account.admin, persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) }),
+  endSession,
 }));
-vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
+vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32), DOSSIER_DATA_DIR: "/tmp/hunt-settings-actions-test" } }));
 const revalidatePath = vi.hoisted(() => vi.fn());
 vi.mock("next/cache", () => ({ revalidatePath }));
 // The real config and key handling, with a mock model behind them.
@@ -63,18 +63,20 @@ const settings = () => loadSettings();
 
 beforeEach(async () => {
   await resetDatabase(prisma());
-  await seedBuiltIns(prisma());
+  // Everyone's, as the install's seed makes them, not the signed-in user's.
+  await runAsEveryone(() => seedBuiltIns(prisma()));
   provider.current = new MockProvider({ model: "qwen2.5:3b", models: ["qwen2.5:3b", "llama3.1:8b"] });
+  account.admin = true;
 });
 afterAll(() => prisma().$disconnect());
 
 describe("saveAiProvider", () => {
   it("saves the provider, address and model (SET-1)", async () => {
-    expect(await saveAiProvider({ provider: "LOCAL", baseUrl: " http://ollama:11434 ", model: "qwen2.5:3b" })).toEqual({
+    expect(await saveAiProvider({ provider: "OPENAI", baseUrl: " http://ollama:11434 ", model: "qwen2.5:3b" })).toEqual({
       ok: true,
       data: { keyState: "none", keyEnding: null },
     });
-    expect(await settings()).toMatchObject({ provider: "LOCAL", baseUrl: "http://ollama:11434", model: "qwen2.5:3b" });
+    expect(await settings()).toMatchObject({ provider: "OPENAI", baseUrl: "http://ollama:11434", model: "qwen2.5:3b" });
   });
 
   it("removes the key when the provider changes, so it never reaches another server, but only once that's agreed to", async () => {
@@ -101,10 +103,10 @@ describe("saveAiProvider", () => {
       ok: true,
       data: { keyState: "set", keyEnding: "cret" },
     });
-    expect(decryptApiKey((await settings()).apiKeyEnc!)).toBe("sk-or-secret");
+    expect(decryptApiKey("owner", (await settings()).apiKeyEnc!)).toBe("sk-or-secret");
 
     expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://api.deepseek.com", model: "" })).toMatchObject({ data: { confirmKeyRemoval: true } });
-    expect(decryptApiKey((await settings()).apiKeyEnc!)).toBe("sk-or-secret");
+    expect(decryptApiKey("owner", (await settings()).apiKeyEnc!)).toBe("sk-or-secret");
     expect(await saveAiProvider({ provider: "OPENAI", baseUrl: "https://api.deepseek.com", model: "", removeKey: true })).toEqual({
       ok: true,
       data: { keyState: "none", keyEnding: null, keyRemoved: true },
@@ -116,7 +118,7 @@ describe("saveAiProvider", () => {
 
   it("tells the layout to read the AI state again, so the overview doesn't show the old one", async () => {
     revalidatePath.mockClear();
-    await saveAiProvider({ provider: "LOCAL", baseUrl: "http://ollama:11434", model: "qwen2.5:3b" });
+    await saveAiProvider({ provider: "OPENAI", baseUrl: "http://ollama:11434", model: "qwen2.5:3b" });
     expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
   });
 });
@@ -142,7 +144,7 @@ describe("saveApiKey", () => {
     expect(JSON.stringify(result)).not.toContain("sk-ant");
     const { apiKeyEnc } = await settings();
     expect(apiKeyEnc).toMatch(/^v1\./);
-    expect(decryptApiKey(apiKeyEnc!)).toBe("sk-ant-secret-3f9a");
+    expect(decryptApiKey("owner", apiKeyEnc!)).toBe("sk-ant-secret-3f9a");
   });
 
   it("sends one short request with the new key and keeps what it found, with the kind of failure", async () => {
@@ -169,7 +171,7 @@ describe("saveApiKey", () => {
     expect((await settings()).aiTest).toBeNull();
   });
 
-  it("saves the provider too when it only came from the environment", async () => {
+  it("saves the provider too when none was chosen yet", async () => {
     await saveApiKey({ provider: "ANTHROPIC", change: { action: "set", value: "sk-ant" } });
     expect(await settings()).toMatchObject({ provider: "ANTHROPIC" });
   });
@@ -194,17 +196,17 @@ describe("testAiConnection and listAiModels", () => {
 
   it("keep the result with what it tested (E34-1)", async () => {
     const { data } = (await testAiConnection({})) as { data: { at: string; seconds: number } };
-    expect((await settings()).aiTest).toEqual({ at: data.at, provider: "LOCAL", baseUrl: "http://localhost:11434", model: expect.any(String), ok: true, seconds: data.seconds, error: null, kind: null });
+    expect((await settings()).aiTest).toEqual({ at: data.at, provider: "OPENAI", baseUrl: "https://api.openai.com/v1", model: expect.any(String), ok: true, seconds: data.seconds, error: null, kind: null });
     provider.current = new MockProvider({ model: null });
     await testAiConnection({});
-    expect((await settings()).aiTest).toMatchObject({ ok: false, seconds: null, error: "Choose a model in Settings → AI provider first." });
+    expect((await settings()).aiTest).toMatchObject({ ok: false, seconds: null, error: "Choose a model in Settings → AI key first." });
   });
 
   it("report a failure in plain words", async () => {
     provider.current = new MockProvider({ model: null });
     expect(await testAiConnection({})).toEqual({
       ok: true,
-      data: { connected: false, message: "Choose a model in Settings → AI provider first.", kind: "config", at: expect.any(String) },
+      data: { connected: false, message: "Choose a model in Settings → AI key first.", kind: "config", at: expect.any(String) },
     });
   });
 });
@@ -247,7 +249,7 @@ describe("job search settings (E14-4, E22-3)", () => {
 
   it("switches any number of portals on and off, and says what the section shows", async () => {
     const result = await setPortalOn({ portal: "JSEARCH", on: true });
-    expect(result).toMatchObject({ ok: true, data: { freehire: { host: "freehire.me" } } });
+    expect(result).toMatchObject({ ok: true });
     expect(result.ok && result.data.portals.map((entry) => [entry.id, entry.on])).toEqual([
       ["JSEARCH", true],
       ["ADZUNA", false],
@@ -263,27 +265,12 @@ describe("job search settings (E14-4, E22-3)", () => {
       ["RECRUITEE", false],
       ["TEAMTAILOR", false],
       ["BAMBOOHR", false],
-      ["ARBEITSAGENTUR", false],
     ]);
     await setPortalOn({ portal: "FREEHIRE", on: true });
     expect(Object.entries((await settings()).portals!).filter(([, entry]) => entry.on).map(([id]) => id)).toEqual(["JSEARCH", "FREEHIRE"]);
     await setPortalOn({ portal: "JSEARCH", on: false });
     expect((await settings()).portals!.JSEARCH.on).toBe(false);
     expect(await setPortalOn({ portal: "LINKEDIN" as never, on: true })).toMatchObject({ ok: false });
-  });
-
-  it("switches the Bundesagentur für Arbeit on only with its note accepted (#223)", async () => {
-    expect(await setPortalOn({ portal: "ARBEITSAGENTUR", on: true })).toEqual({
-      ok: false,
-      error: "Tick “I understand” under the note first.",
-    });
-    expect((await settings()).portals).toBeNull();
-    const saved = await setPortalOn({ portal: "ARBEITSAGENTUR", on: true, accepted: true });
-    expect(saved.ok && portal(saved.data, "ARBEITSAGENTUR")).toMatchObject({ on: true, acceptedAt: expect.any(String) });
-    expect(Date.parse((await settings()).portals!.ARBEITSAGENTUR.acceptedAt!)).toBeGreaterThan(Date.now() - 60_000);
-    // Once accepted, switching it on again needs no second tick.
-    await setPortalOn({ portal: "ARBEITSAGENTUR", on: false });
-    expect(await setPortalOn({ portal: "ARBEITSAGENTUR", on: true })).toMatchObject({ ok: true });
   });
 
   it("stores each portal's key encrypted, keeps it when switching, and only says it's set", async () => {
@@ -329,22 +316,11 @@ describe("job search settings (E14-4, E22-3)", () => {
     expect(await savePortalField({ portal: "JSEARCH", field: "host", value: "elsewhere" })).toEqual({ ok: false, error: "Choose one of the options." });
   });
 
-  it("moves the settings from before E22-3 the first time anything is saved", async () => {
-    const { encryptSecret } = await import("@/lib/secrets");
-    const { saveSettings } = await import("@/lib/settings-data");
-    const key = encryptSecret(JOB_SOURCE_KEY, "az");
-    await saveSettings({ jobSource: "ADZUNA", adzunaAppId: "app-9", adzunaKeyEnc: key });
-    await setPortalOn({ portal: "FREEHIRE", on: true });
-    const after = await settings();
-    expect(after).toMatchObject({ jobSource: null, adzunaAppId: null, adzunaKeyEnc: null, portalKeysEnc: { ADZUNA: { key } } });
-    expect(after.portals).toMatchObject({ ADZUNA: { on: true, fields: { appId: "app-9" } }, FREEHIRE: { on: true } });
-  });
-
   it("tests a portal with its key", async () => {
     clearJobSearchCache();
     expect(await testPortal({ portal: "JSEARCH" })).toEqual({
       ok: true,
-      data: { connected: false, message: "Add your JSearch key in Settings → Job search first." },
+      data: { connected: false, message: "Add your JSearch key in Settings → Job sources first." },
     });
 
     await savePortalKey({ portal: "JSEARCH", field: "key", change: { action: "set", value: "ak_secret" } });
@@ -355,93 +331,46 @@ describe("job search settings (E14-4, E22-3)", () => {
     stubFetch(() => json({}, { status: 401 }));
     expect(await testPortal({ portal: "JSEARCH" })).toEqual({
       ok: true,
-      data: { connected: false, message: "JSearch didn't accept your key. Check it in Settings → Job search." },
+      data: { connected: false, message: "JSearch didn't accept your key. Check it in Settings → Job sources." },
     });
     vi.unstubAllGlobals();
   });
 });
 
-describe("scoring settings (#274, E25-2)", () => {
-  it("saves the scoring model, and its key encrypted for it only", async () => {
-    const none = { JEV: "none", DECISIONS: "none", OPENROUTER: "none" };
-    expect(await saveScorer({ scorer: "JEV" })).toEqual({ ok: true, data: { scorer: "JEV", keys: none, openrouterModel: "openai/gpt-6-luna" } });
-    expect(await saveScoringKey({ scorer: "JEV", change: { action: "set", value: " ts_secret " } })).toMatchObject({ ok: true, data: { scorer: "JEV", keys: { ...none, JEV: "set" } } });
-    const saved = await settings();
-    expect(saved.scorer).toBe("JEV");
-    expect(saved.typesafeKeyEnc).not.toContain("ts_secret");
-    expect(decryptSecret(TYPESAFE_KEY, saved.typesafeKeyEnc!)).toBe("ts_secret");
-    expect(() => decryptSecret(JOB_SOURCE_KEY, saved.typesafeKeyEnc!)).toThrow();
-
-    expect(await saveScoringKey({ scorer: "JEV", change: { action: "clear" } })).toMatchObject({ ok: true, data: { scorer: "JEV", keys: none } });
-    expect((await settings()).typesafeKeyEnc).toBeNull();
-    // The AI model has no key of its own.
-    expect(await saveScoringKey({ scorer: "AI", change: { action: "set", value: "x" } })).toEqual({ ok: false, error: "Your AI model needs no key." });
-    expect(await saveScorer({ scorer: "AI" })).toMatchObject({ ok: true, data: { scorer: "AI" } });
-  });
-
-  it("saves OpenAI Decisions' and OpenRouter's keys, each for its own model, and OpenRouter's model (E25-3, E25-4)", async () => {
-    expect(await saveScoringKey({ scorer: "DECISIONS", change: { action: "set", value: "sk-decisions" } })).toMatchObject({ ok: true, data: { keys: { DECISIONS: "set", OPENROUTER: "none" } } });
-    expect(await saveScoringKey({ scorer: "OPENROUTER", change: { action: "set", value: "sk-or" } })).toMatchObject({ ok: true, data: { keys: { DECISIONS: "set", OPENROUTER: "set" } } });
-    const saved = await settings();
-    expect(decryptSecret(DECISIONS_KEY, saved.decisionsKeyEnc!)).toBe("sk-decisions");
-    expect(decryptSecret(OPENROUTER_SCORING_KEY, saved.openrouterScoringKeyEnc!)).toBe("sk-or");
-    expect(() => decryptSecret(TYPESAFE_KEY, saved.decisionsKeyEnc!)).toThrow();
-
-    expect(await saveOpenRouterScoringModel({ model: " mistralai/mistral-small-2603 " })).toMatchObject({ ok: true, data: { openrouterModel: "mistralai/mistral-small-2603" } });
-    expect(await saveOpenRouterScoringModel({ model: "" })).toMatchObject({ ok: true, data: { openrouterModel: "openai/gpt-6-luna" } });
-  });
-
-  it("tests OpenAI Decisions with one short question", async () => {
-    await saveScoringKey({ scorer: "DECISIONS", change: { action: "set", value: "sk-decisions" } });
-    const requests = stubFetch(() => json({ model: "gpt-6-luna", answers: [{ type: "predicate", name: "check", probability: 0.97 }], usage: { input_tokens: 40, output_tokens: 0 } }));
-    expect(await testScoringModel({ scorer: "DECISIONS" })).toEqual({ ok: true, data: { connected: true, model: "gpt-6-luna", seconds: expect.any(Number) } });
-    expect(requests[0].url.href).toBe("https://api.openai.com/v1/decisions");
-    expect(requests[0].headers.get("authorization")).toBe("Bearer sk-decisions");
-    vi.unstubAllGlobals();
-  });
-
-  it("tests Jev with the saved key, with one short question", async () => {
-    expect(await testScoringModel({ scorer: "JEV" })).toEqual({ ok: true, data: { connected: false, message: "Enter your TypeSafe key in Settings → Scoring first." } });
-
-    await saveScoringKey({ scorer: "JEV", change: { action: "set", value: "ts_secret" } });
-    const requests = stubFetch(() => json({ model: "jev-1.14.0", answers: { check: { type: "noul", noul: 0.98 } } }));
-    expect(await testScoringModel({ scorer: "JEV" })).toEqual({ ok: true, data: { connected: true, model: "jev-1.14.0", seconds: expect.any(Number) } });
-    expect(requests[0].url.href).toBe("https://api.typesafe.ai/v1/systemone");
-    expect(requests[0].headers.get("authorization")).toBe("Bearer ts_secret");
-    expect(requests[0].body).toMatchObject({ model: "jev-latest", questions: { check: { type: "noul" } } });
-
-    stubFetch(() => json({}, { status: 401 }));
-    expect(await testScoringModel({ scorer: "JEV" })).toEqual({ ok: true, data: { connected: false, message: "TypeSafe didn't accept the key. Check it in Settings → Scoring." } });
-    vi.unstubAllGlobals();
+describe("what only an admin changes", () => {
+  it("refuses the job sources and their keys to anyone else", async () => {
+    account.admin = false;
+    const refusal = { ok: false, error: "Only the person who runs this copy of hunt can change that." };
+    expect(await setPortalOn({ portal: "JSEARCH", on: true })).toEqual(refusal);
+    expect(await savePortalField({ portal: "ADZUNA", field: "appId", value: "app-1" })).toEqual(refusal);
+    expect(await savePortalKey({ portal: "JSEARCH", field: "key", change: { action: "set", value: "ak_secret" } })).toEqual(refusal);
+    expect(await testPortal({ portal: "JSEARCH" })).toEqual(refusal);
+    expect(await prisma().installSetting.count()).toBe(0);
   });
 });
 
-describe("the MCP connector (#221, #281)", () => {
-  it("turns on with the time it did, which every token carries, and off again", async () => {
-    expect(await disconnectApps({})).toEqual({ ok: false, error: "The MCP connector is off already." });
-    expect(await setConnector({ on: true })).toEqual({ ok: true, data: { on: true } });
-    const since = (await settings()).connectorEnabledAt;
-    expect(Date.parse(since!)).toBeGreaterThan(Date.now() - 60_000);
-
-    // Disconnect all apps: a new time, so every token stops working.
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(await disconnectApps({})).toMatchObject({ ok: true, toast: "Every app is disconnected. Connect again from an app to use hunt there." });
-    expect((await settings()).connectorEnabledAt).not.toBe(since);
-
-    await setConnector({ on: false });
-    expect((await settings()).connectorEnabledAt).toBeNull();
+describe("deleteMyAccount", () => {
+  const password = "correct horse battery";
+  const users = () => prisma().user.findMany({ orderBy: { id: "asc" }, select: { id: true } });
+  beforeEach(async () => {
+    await prisma().user.update({ where: { id: "owner" }, data: { passwordHash: await hashPassword(password) } });
   });
 
-  it("keeps other apps' callback addresses, once each, and refuses one that isn't safe", async () => {
-    const n8n = "https://n8n.example/rest/oauth2-credential/callback";
-    expect(await addConnectorRedirect({ uri: ` ${n8n} ` })).toEqual({ ok: true, data: { redirects: [n8n] } });
-    expect(await addConnectorRedirect({ uri: n8n })).toEqual({ ok: true, data: { redirects: [n8n] } });
-    expect(await addConnectorRedirect({ uri: "http://n8n.example/callback" })).toEqual({
-      ok: false,
-      error: "Use an https:// address, or http:// only for an app on this computer or your own network.",
-    });
-    expect(await addConnectorRedirect({ uri: "http://localhost:5678/callback" })).toMatchObject({ ok: true, data: { redirects: [n8n, "http://localhost:5678/callback"] } });
-    expect((await settings()).connectorRedirects).toEqual([n8n, "http://localhost:5678/callback"]);
-    expect(await removeConnectorRedirect({ uri: n8n })).toEqual({ ok: true, data: { redirects: ["http://localhost:5678/callback"] } });
+  it("needs the password", async () => {
+    expect(await deleteMyAccount({ password: "wrong" })).toEqual({ ok: false, error: "That's not your password." });
+    expect(await users()).toEqual([{ id: "owner" }]);
+    expect(endSession).not.toHaveBeenCalled();
+  });
+
+  it("keeps the only admin while others have accounts", async () => {
+    await prisma().user.create({ data: { id: "other", email: "other@example.org", passwordHash: "" } });
+    expect(await deleteMyAccount({ password })).toMatchObject({ ok: false, error: expect.stringContaining("only admin") });
+    expect(await users()).toEqual([{ id: "other" }, { id: "owner" }]);
+  });
+
+  it("removes the account and signs out", async () => {
+    await expect(deleteMyAccount({ password })).rejects.toMatchObject({ digest: expect.stringContaining("/login") });
+    expect(await users()).toEqual([]);
+    expect(endSession).toHaveBeenCalled();
   });
 });

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
+import { countAgentQueue } from "@/lib/agent/view";
+import { verifySession } from "@/lib/auth/session";
 import { listProfiles } from "@/lib/profiles";
-import { isAiUsable } from "@/lib/ai/config";
-import { handsOffToClaude } from "@/lib/connector/handoff";
-import { enabledPortals, loadJobSearchConfig, portalSetup } from "@/lib/job-search/config";
+import { enabledPortals, loadJobSearchConfig } from "@/lib/job-search/config";
 import { COUNTRIES } from "@/lib/job-search/countries";
 import { defaultSearch, EMPTY_QUERY, foundSearchIds, latestRole, libraryFromParams, queryFromParams, searchQuerySchema } from "@/lib/job-search/search";
 import { countLibrary, listLibrary } from "@/lib/library";
@@ -14,10 +14,10 @@ import { userTimeZone } from "@/lib/time-zone";
 
 import { JobsScreen } from "./jobs-screen";
 
-export const metadata: Metadata = { title: "Positions" };
+export const metadata: Metadata = { title: "Jobs" };
 
 /**
- * Positions (E14-6, E22-5): the search form and the positions library,
+ * Jobs (E14-6, E22-5): the search form and the positions library,
  * through the filters in the URL (tab, show, found, portal, age, score);
  * ?tab=archive is the Archive (E22-7). A search
  * lands on ?found=<id>, what it found. Links from before still work:
@@ -28,11 +28,10 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const params = await searchParams;
   const filters = libraryFromParams(params);
   const typed = queryFromParams(params);
-  const [config, timeZone, counts, scoreInClaude, settings, profiles] = await Promise.all([
+  const [config, timeZone, counts, settings, profiles] = await Promise.all([
     loadJobSearchConfig(),
     userTimeZone(),
     countLibrary(),
-    isAiUsable().then(handsOffToClaude),
     loadSettings(),
     listProfiles(),
   ]);
@@ -46,13 +45,9 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     listSearches({ timeZone, now }),
     oneSearch ? loadSearch(oneSearch, { timeZone, now }) : null,
   ]);
-  const enabled = enabledPortals(config);
-
   return (
     <JobsScreen
-      sources={enabled}
-      arbeitsagenturNote={enabled.includes("ARBEITSAGENTUR") && !portalSetup(config, "ARBEITSAGENTUR")?.acceptedAt}
-      scoreInClaude={scoreInClaude}
+      sources={enabledPortals(config)}
       profiles={profiles}
       // Named here: the browser's ICU can name a few countries differently from the server's.
       countries={COUNTRIES}
@@ -67,6 +62,8 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       counts={counts}
       archiveDays={settings.archiveAfterDays}
       today={now.toISOString()}
+      daily={{ on: settings.agentEnabled, drafts: await countAgentQueue() }}
+      admin={(await verifySession()).admin}
     />
   );
 }

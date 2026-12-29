@@ -108,8 +108,8 @@ describe("AgentScreen (E16-6)", () => {
 
   it("says what it searches, when it ran and when it runs next (E32-5)", () => {
     open();
-    expect(screen.getByRole("heading", { level: 1, name: "Job agent" })).toBeInTheDocument();
-    const bar = within(screen.getByRole("region", { name: "Agent" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Daily search" })).toBeInTheDocument();
+    const bar = within(screen.getByRole("region", { name: "Daily search" }));
     expect(bar.getByText("Next run Wed 21 Oct, 07:00")).toBeInTheDocument();
     expect(bar.getByText("Ran Tue 20 Oct, 07:00 · 3 of 3 requests left today")).toBeInTheDocument();
     expect(screen.getByText("Last run: 2 new postings are waiting for a look.")).toBeInTheDocument();
@@ -238,23 +238,22 @@ describe("AgentScreen (E16-6)", () => {
 
   it("points to Settings while it's off, not set up, or out of runs for the day", () => {
     const { unmount } = open({ enabled: false, nextRun: null });
-    expect(screen.getByRole("note")).toHaveTextContent("The job agent is off. Turn it on in Settings → Job agent. What it found before is still here, and in Positions.");
-    expect(screen.getByRole("link", { name: "Turn it on in Settings → Job agent" })).toHaveAttribute("href", "/settings?section=agent");
+    expect(screen.getByRole("note")).toHaveTextContent("The daily search is off. Turn it on in Settings → Daily search. What it found before is still here, and in Jobs.");
+    expect(screen.getByRole("link", { name: "Turn it on in Settings → Daily search" })).toHaveAttribute("href", "/settings?section=agent");
     expect(screen.getByText("Next run").nextElementSibling).toHaveTextContent("Off");
     unmount();
 
-    const second = open({ setupProblem: "Switch on a portal in Settings → Job search first.", setupSection: "jobs" });
-    expect(screen.getByRole("note")).toHaveTextContent("Switch on a portal. Go to Settings → Job search");
-    expect(screen.getByRole("link", { name: "Go to Settings → Job search" })).toHaveAttribute("href", "/settings?section=jobs");
+    const second = open({ setupProblem: "Add what to look for in Settings → Daily search first.", setupSection: "agent" });
+    expect(screen.getByRole("note")).toHaveTextContent("Add what to look for. Go to Settings → Daily search");
+    expect(screen.getByRole("link", { name: "Go to Settings → Daily search" })).toHaveAttribute("href", "/settings?section=agent");
     second.unmount();
+
+    const third = open({ setupProblem: "No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job sources.", setupSection: "jobs" });
+    expect(screen.getByRole("link", { name: "Go to Settings → Job sources" })).toHaveAttribute("href", "/settings?section=jobs");
+    third.unmount();
 
     open({ limitReached: true });
     expect(screen.getByRole("note")).toHaveTextContent("The whole batch needs more source requests than are available.");
-  });
-
-  it("links missing Jev credentials to the scoring settings", () => {
-    open({ setupProblem: "Enter your TypeSafe key in Settings → Scoring first.", setupSection: "scoring" });
-    expect(screen.getByRole("link", { name: "Go to Settings → Scoring" })).toHaveAttribute("href", "/settings?section=scoring");
   });
 
   it("says when there's nothing yet", () => {

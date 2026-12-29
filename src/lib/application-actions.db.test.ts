@@ -56,18 +56,10 @@ describe("setArchived (E9-5)", () => {
   it("says so when the application is gone", async () => {
     expect(await setArchived({ id: "gone", archived: true })).toEqual({ ok: false, error: "That application no longer exists." });
   });
-
-  it("clears its mail's status suggestions when archived (#358)", async () => {
-    await prisma().emailMessage.create({
-      data: { gmailId: "m1", threadId: "t1", direction: "INCOMING", fromName: "", fromAddress: "hr@acme.example", subject: "Re: Application", body: "Could we talk?", sentAt: new Date(), applicationId: "app-1", suggestedStatus: "INTERVIEW" },
-    });
-    await setArchived({ id: "app-1", archived: true });
-    expect(await prisma().emailMessage.findUniqueOrThrow({ where: { gmailId: "m1" } })).toMatchObject({ applicationId: "app-1", suggestedStatus: null });
-  });
 });
 
 describe("deleteApplication (E9-5)", () => {
-  it("deletes it with its documents and their versions, chat, notes, history and jobs, its emails' included", async () => {
+  it("deletes it with its documents and their versions, chat, notes, history and jobs", async () => {
     const resume = await prisma().document.findFirstOrThrow({ where: { applicationId: "app-1" } });
     await prisma().documentVersion.create({ data: { documentId: resume.id, units: [], cause: "WRITTEN" } });
     expect(await deleteApplication({ id: "app-1" })).toEqual({ ok: true, data: null });
@@ -82,7 +74,6 @@ describe("deleteApplication (E9-5)", () => {
     expect(counts).toEqual([0, 0, 0, 0, 0, 0]);
     expect(await prisma().job.findMany({ select: { id: true } })).toEqual([{ id: "other" }]);
   });
-
 
   it("says so when it's already gone", async () => {
     await deleteApplication({ id: "app-1" });

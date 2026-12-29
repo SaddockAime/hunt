@@ -1,45 +1,24 @@
-/** The settings sections (PRD §6.8), in the order of their groups (E34). */
+/** The settings sections, in the order the list shows them. */
 export const SETTINGS_SECTIONS = [
-  { id: "ai", label: "AI provider" },
+  { id: "ai", label: "AI key" },
+  { id: "agent", label: "Daily search" },
+  { id: "jobs", label: "Job sources" },
   { id: "documents", label: "Documents" },
-  { id: "scoring", label: "Scoring" },
-  { id: "jobs", label: "Job search" },
-  { id: "agent", label: "Job agent" },
-  { id: "google", label: "Google" },
-  // hunt: any mailbox, or Microsoft.
-  { id: "mailbox", label: "Mailbox" },
-  { id: "notifications", label: "Notifications" },
-  // hunt: two-step sign-in.
   { id: "signin", label: "Sign-in" },
-  { id: "data", label: "Data and backups" },
-  { id: "about", label: "About" },
-  { id: "connector", label: "MCP connector" },
+  { id: "emails", label: "Emails from hunt" },
+  { id: "data", label: "Your data" },
 ] as const;
 
-export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
+/** Shown only to whoever runs this copy. */
+export const PEOPLE_SECTION = { id: "people", label: "People" } as const;
 
-/** A section, or the overview of them all (E34-2). */
-export type SettingsPage = SettingsSectionId | "overview";
+const ALL_SECTIONS = [...SETTINGS_SECTIONS, PEOPLE_SECTION];
 
-/** The overview's groups, and the section list's (E34-2, E34-3). */
-export const SETTINGS_GROUPS: readonly { label: string; sections: readonly SettingsSectionId[] }[] = [
-  { label: "Writing", sections: ["ai", "documents", "scoring"] },
-  { label: "Finding work", sections: ["jobs", "agent"] },
-  { label: "Connected", sections: ["google", "mailbox", "notifications"] },
-  { label: "Your data · About", sections: ["signin", "data", "about"] },
-  // hunt: for people who also use Claude's apps; most never need it.
-  { label: "Extras", sections: ["connector"] },
-];
+export type SettingsSectionId = (typeof ALL_SECTIONS)[number]["id"];
 
-export const settingsLabel = (id: SettingsSectionId) => SETTINGS_SECTIONS.find((section) => section.id === id)!.label;
-
-/**
- * The section in `?section=`, or the overview when it's missing or unknown
- * (ST1); "claude" is the MCP connector's old name (#281).
- */
-export function settingsSectionFromParam(value: string | string[] | undefined): SettingsPage {
-  if (value === "claude") return "connector";
-  return SETTINGS_SECTIONS.find((section) => section.id === value)?.id ?? "overview";
+/** The section in `?section=`, or the first when it's missing or unknown. */
+export function settingsSectionFromParam(value: string | string[] | undefined): SettingsSectionId {
+  return ALL_SECTIONS.find((section) => section.id === value)?.id ?? "ai";
 }
 
-export const settingsSectionHref = (id: SettingsPage) => (id === "overview" ? "/settings" : `/settings?section=${id}`);
+export const settingsSectionHref = (id: SettingsSectionId) => `/settings?section=${id}`;

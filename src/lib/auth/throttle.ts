@@ -21,10 +21,10 @@ export const PER_IP: ThrottlePolicy = {
 };
 
 /**
- * All IPs together, as a backstop: without a reverse proxy, X-Forwarded-For
- * can be faked, so rotating it mustn't allow unlimited guesses (decision in #30).
+ * Per account, whatever the address: without a reverse proxy, X-Forwarded-For
+ * can be faked, so rotating it mustn't allow unlimited guesses at a password.
  */
-export const GLOBAL: ThrottlePolicy = {
+export const PER_ACCOUNT: ThrottlePolicy = {
   maxFailures: 30,
   windowMs: 10 * MINUTE,
   baseBlockMs: 30 * SECOND,
@@ -69,14 +69,6 @@ export function afterFailure(
 /** "Too many attempts. Try again in 30 seconds." (in minutes from two minutes on) */
 export function tooManyAttemptsMessage(ms: number): string {
   return `Too many attempts. Try again in ${duration(ms)}.`;
-}
-
-/**
- * When only the limit on everyone stopped a browser that never signed in
- * here (#334): it isn't this browser's fault, and there are two ways round it.
- */
-export function pausedForNewBrowsersMessage(ms: number): string {
-  return `Too many wrong passwords were tried lately, so new browsers have to wait ${duration(ms)}. A browser you've signed in with before can sign in now, and restarting hunt ends the wait.`;
 }
 
 /** "30 seconds", or in minutes from two minutes on. */

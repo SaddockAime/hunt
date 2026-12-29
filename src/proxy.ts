@@ -1,14 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { passwordIsSet } from "@/lib/auth/password-store";
-import { decodeSession, SESSION_COOKIE, sessionTokenOptions } from "@/lib/auth/session";
+import { decodeSession, SESSION_COOKIE } from "@/lib/auth/session";
 import { contentSecurityPolicy, createNonce } from "@/lib/csp";
-import { isDesktopApp } from "@/lib/desktop";
 import { messages } from "@/lib/messages";
 import { PRINT_TOKEN_HEADER, verifyPrintToken } from "@/lib/pdf/print-token";
 
-/** The Claude connector's endpoint, its sign-in and the metadata that points to them. */
-const CONNECTOR_PATHS = /^\/(?:api\/(?:mcp|oauth)(?:\/|$)|\.well-known\/oauth-(?:authorization-server|protected-resource)(?:\/|$))/;
+/** The pages for someone with no session: signing in, making or recovering an account, and what they agree to. */
+const SIGNED_OUT_PAGES = new Set(["/first-run", "/login", "/sign-up", "/reset-password", "/privacy", "/terms"]);
 
 /**
  * Sends signed-out visitors to /login before a page renders (PRD AUTH-1),
@@ -21,30 +19,8 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   // hunt: the front door's own page (app/home) is shown at "/" by a rewrite, which the proxy sees again as /home; it holds nothing, so it passes for everyone.
   if (pathname === "/home") return pass(request);
-  // hunt: until a password is chosen, there's only the first-run page (password-store.ts).
-  if (pathname === "/first-run") return pass(request);
-  if (!passwordIsSet()) {
-    // Opened at its address, a new copy says what it is first; it leads on to the first-run page. The desktop app has its own sign-in.
-    if (pathname === "/" && !isDesktopApp()) return frontDoor(request);
-    if (pathname.startsWith("/api/")) return NextResponse.json({ error: messages.signedOut }, { status: 401 });
-    return NextResponse.redirect(new URL("/first-run", request.url));
-  }
-  // hunt: "Forgot your password?" (owner-code.ts) is for signed-out visitors too.
-  if (pathname === "/login" || pathname === "/reset-password") return pass(request);
-  // The Claude connector (#221) brings its own credentials, an OAuth token,
-  // which its routes check; they answer 404 while it's off.
-  if (CONNECTOR_PATHS.test(pathname)) return NextResponse.next();
-  // The desktop app signing itself in (desktop.ts), and the system browser
-  // (desktop-browser.ts, #365): the routes check the token or the one-time code.
-  if (pathname === "/api/desktop/sign-in" || pathname === "/api/desktop/browser-link" || pathname === "/api/desktop/browser-sign-in") {
-    return NextResponse.next();
-  }
-
-  const session = await decodeSession(
-    request.cookies.get(SESSION_COOKIE)?.value,
-    sessionTokenOptions(),
-  );
-  if (session) return pass(request);
+  if (SIGNED_OUT_PAGES.has(pathname)) return pass(request);
+  if (await decodeSession(request.cookies.get(SESSION_COOKIE)?.value)) return pass(request);
 
   // Server Actions answer a signed-out call with a friendly error themselves
   // (see action()); a redirect here would break their response.
@@ -63,8 +39,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.json({ error: messages.signedOut }, { status: 401 });
   }
 
-  // hunt: someone opening this copy's address signed out meets the front door first, which leads to sign-in. The desktop app goes straight to sign-in.
-  if (pathname === "/" && !isDesktopApp()) return frontDoor(request);
+  // hunt: someone opening this copy's address signed out meets the front door first, which leads to sign-in.
+  if (pathname === "/") return frontDoor(request);
   const login = new URL("/login", request.url);
   if (pathname !== "/") login.searchParams.set("next", `${pathname}${search}`);
   return NextResponse.redirect(login);

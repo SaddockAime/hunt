@@ -1,10 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 
 import { Client } from "pg";
-
-import { isSqliteUrl } from "@/lib/database";
 
 import { templateDatabaseUrl, workerDatabaseUrl } from "./db";
 
@@ -22,12 +19,6 @@ export default async function setup() {
   });
   // Vitest numbers its workers from 1 up to at most this many.
   const workers = Array.from({ length: availableParallelism() }, (_, index) => index + 1);
-
-  if (isSqliteUrl(template)) {
-    const file = (url: string) => url.replace(/^file:/, "");
-    for (const worker of workers) copyFileSync(file(template), file(workerDatabaseUrl(worker)));
-    return;
-  }
 
   const name = (url: string) => decodeURIComponent(new URL(url).pathname.slice(1));
   // From the server's own database: a template can't be copied while someone is connected to it.

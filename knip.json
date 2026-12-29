@@ -14,27 +14,6 @@
       ],
       "ignoreDependencies": [
         "@prisma/client"
-      ],
-      "ignoreBinaries": [
-        "prepare-server"
-      ]
-    },
-    "desktop": {
-      "entry": [
-        "src/{main,preload,bar-preload}.ts",
-        "scripts/*.mjs",
-        "server-tools/*.mjs",
-        "start/*.{js,css}",
-        "bar/*.{js,css}"
-      ],
-      "ignoreDependencies": [
-        "electron-builder"
-      ],
-      "ignoreBinaries": [
-        "electron-builder"
-      ],
-      "ignoreUnresolved": [
-        "./server.js"
       ]
     }
   }

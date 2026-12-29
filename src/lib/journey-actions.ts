@@ -11,9 +11,8 @@ import { loadTaskOptions } from "@/lib/ai/task-options";
 import { classifyReply } from "@/lib/ai/tasks";
 import { SUGGESTED_STATUS } from "@/lib/ai/tasks/classify-reply";
 import { recordEvent } from "@/lib/application-events";
-import { worthSuggesting } from "@/lib/google/matching";
+import { worthSuggesting } from "@/lib/status";
 import { prisma } from "@/lib/prisma";
-import { loadSettings } from "@/lib/settings-data";
 import { lastKnownTimeZone, userTimeZone } from "@/lib/time-zone";
 
 // hunt: what the user logs by hand on an application they sent, so its
@@ -76,8 +75,8 @@ export const logReply = action(
 export const readPastedReply = action(z.object({ id: z.string().min(1), text: z.string().trim().min(20, "Paste the reply first.").max(20_000) }), async ({ id, text }) => {
   const application = await prisma.application.findUnique({ where: { id }, select: { company: true, role: true } });
   if (!application) throw new ActionError(GONE);
-  if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Choose the kind of reply yourself, or set one up in Settings → AI provider.");
-  const [provider, options, settings] = await Promise.all([getAiProvider(), loadTaskOptions(), loadSettings()]);
+  if (!(await isAiConfigured())) throw new ActionError("That needs your AI key. Choose the kind of reply yourself, or add it in Settings → AI key.");
+  const [provider, options] = await Promise.all([getAiProvider(), loadTaskOptions()]);
   const { data } = await classifyReply(
     provider,
     {
@@ -85,7 +84,7 @@ export const readPastedReply = action(z.object({ id: z.string().min(1), text: z.
       subject: "",
       body: text,
       sentAt: new Date(),
-      timeZone: settings.workTimeZone ?? (await lastKnownTimeZone()),
+      timeZone: await lastKnownTimeZone(),
       application: [application.role, application.company].filter(Boolean).join(" at ") || null,
     },
     options,

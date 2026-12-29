@@ -53,22 +53,16 @@ RUN mkdir /tools && node -e ' \
   const resolutions = require("/app/package.json").resolutions ?? {}; \
   require("node:fs").writeFileSync("/tools/package.json", JSON.stringify({ \
     private: true, \
-    dependencies: { prisma: version("prisma"), dotenv: version("dotenv"), "better-sqlite3": version("better-sqlite3") }, \
+    dependencies: { prisma: version("prisma"), dotenv: version("dotenv") }, \
     overrides: { ...Object.fromEntries(Object.entries(resolutions).map(([from, to]) => [from.split("@npm:")[0], to])), effect: "3.22.1" }, \
   }));' \
   && cd /tools && npm install --omit=dev --no-audit --no-fund \
   && cp -r /app/prisma7.config.ts /app/prisma /tools/
 # The seed as one JavaScript file, so it runs without tsx (E12-3). Bundled
-# CommonJS packages (pg) need a real require; SQLite's native module is
-# installed in /tools above instead.
+# CommonJS packages (pg) need a real require.
 RUN node_modules/.bin/esbuild prisma/seed.ts --bundle --platform=node --format=esm --target=node24 \
-  --external:pg-native --external:better-sqlite3 --outfile=/tools/seed.mjs \
+  --external:pg-native --alias:server-only=next/dist/compiled/server-only/empty.js --outfile=/tools/seed.mjs \
   --banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);'
-# `hash-password`, which makes the hash for DOSSIER_PASSWORD, as one file too.
-RUN node_modules/.bin/esbuild scripts/hash-password.ts --bundle --platform=node --format=esm --target=node24 \
-  --outfile=/tools/hash-password.mjs --banner:js='#!/usr/bin/env node' \
-  && chmod 755 /tools/hash-password.mjs
-
 FROM base AS production
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
@@ -88,12 +82,10 @@ RUN --mount=type=bind,from=deps,source=/app/node_modules/playwright-core,target=
   node /tmp/playwright-core/cli.js install --with-deps --only-shell chromium \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=build /tools ./tools
-# On the PATH, so `docker run --rm -it hunt:local hash-password` works.
-RUN ln -s /app/tools/hash-password.mjs /usr/local/bin/hash-password
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
-# Backups and export zips (mount a volume here); the server's own cache.
+# Export zips and the server's secret (mount a volume here); the server's own cache.
 RUN mkdir -p /data .next/cache && chown node:node /data .next/cache
 USER node
 EXPOSE 3000

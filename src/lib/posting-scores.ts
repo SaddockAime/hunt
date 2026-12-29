@@ -6,7 +6,7 @@ import type { FoundPosting } from "@/lib/job-search/search";
 import { byBestFit, coverageOf } from "@/lib/posting-coverage";
 import { prisma } from "@/lib/prisma";
 
-// Scores kept per posting and profile (#208, E25-5): from Score in Positions, or the job agent.
+// Scores kept per posting and profile (#208, E25-5): from Score in Jobs, or the job agent.
 
 /** Keeps a posting's score, replacing an older one. */
 export async function saveScore(posting: Pick<FoundPosting, "source" | "externalId">, fit: PostingFit, scoredWith: string, profileId: string): Promise<void> {

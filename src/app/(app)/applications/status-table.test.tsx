@@ -53,13 +53,12 @@ describe("a status's own list (E29-2)", () => {
     expect(within(screen.getByRole("row", { name: /^Recent/ })).queryByRole("link", { name: /follow-up/ })).not.toBeInTheDocument();
   });
 
-  it("shows the last reply in screening, the next interview, and an offer's salary", () => {
+  it("shows when it went out and its match in screening, the next interview, and an offer's salary", () => {
     const { unmount } = render(
-      <StatusTable status="SCREENING" onMove={vi.fn()} rows={[applicationRow("s", { status: "SCREENING", role: "Screened", lastReply: { on: "12 Nov", from: "Ana at Tidewater" }, waiting: 1 })]} />,
+      <StatusTable status="SCREENING" onMove={vi.fn()} rows={[applicationRow("s", { status: "SCREENING", role: "Screened", sent: "12 Nov" })]} />,
     );
-    expect(headers()).toEqual(["Application", "Last reply", "From", "Next step", "Actions"]);
-    expect(cells(/^Screened/).slice(1, 4)).toEqual(["12 Nov", "Ana at Tidewater", "Answer for Screened, Ledgerly"]);
-    expect(screen.getByRole("link", { name: /^Answer/ })).toHaveAttribute("href", "/applications/s?tab=conversation");
+    expect(headers()).toEqual(["Application", "Sent", "Match", "Next step", "Actions"]);
+    expect(cells(/^Screened/).slice(1, 4)).toEqual(["12 Nov", "5/7", ""]);
     unmount();
 
     const second = render(<StatusTable status="INTERVIEW" onMove={vi.fn()} rows={[applicationRow("i", { status: "INTERVIEW", role: "Interviewing", nextInterview: "Thu 19 Nov, 14:00" })]} />);

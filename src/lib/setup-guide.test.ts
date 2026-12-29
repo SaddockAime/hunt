@@ -1,34 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import { nextSetupStep, opensSetupGuide, previousSetupStep, setupInProgress, setupStepFromParam } from "./setup-guide";
+import { opensSetupGuide, SETUP_RAIL, SETUP_STEPS, setupInProgress, setupStepFromParam } from "./setup-guide";
 
 describe("the setup guide (E21)", () => {
-  it("opens by itself only on a fresh install that hasn't seen it", () => {
+  it("opens by itself only on a fresh account that hasn't seen it", () => {
     expect(opensSetupGuide({ guide: null, name: "", applications: 0 })).toBe(true);
     expect(opensSetupGuide({ guide: null, name: " ", applications: 0 })).toBe(true);
     expect(opensSetupGuide({ guide: null, name: "Jane Doe", applications: 0 })).toBe(false);
     expect(opensSetupGuide({ guide: null, name: "", applications: 1 })).toBe(false);
-    expect(opensSetupGuide({ guide: { step: "ai", finished: false }, name: "", applications: 0 })).toBe(false);
+    expect(opensSetupGuide({ guide: { step: "profile", finished: false }, name: "", applications: 0 })).toBe(false);
   });
 
   it("goes on where it was left, unless a step is asked for", () => {
     expect(setupStepFromParam(undefined, null)).toBe("start");
-    expect(setupStepFromParam(undefined, { step: "google", finished: false })).toBe("google");
-    expect(setupStepFromParam(undefined, { step: "google", finished: true })).toBe("start");
-    expect(setupStepFromParam("scoring", { step: "google", finished: false })).toBe("scoring");
+    expect(setupStepFromParam(undefined, { step: "profile", finished: false })).toBe("profile");
+    expect(setupStepFromParam(undefined, { step: "profile", finished: true })).toBe("start");
+    expect(setupStepFromParam("jobs", { step: "profile", finished: false })).toBe("jobs");
     expect(setupStepFromParam("nowhere", null)).toBe("start");
-    expect(setupStepFromParam(["ai", "jobs"], null)).toBe("start");
+    expect(setupStepFromParam(["profile", "jobs"], null)).toBe("start");
   });
 
-  it("steps forward and back, and stops at the ends", () => {
-    expect(nextSetupStep("start")).toBe("ai");
-    // hunt: the profile comes right after the AI, and email last.
-    expect(nextSetupStep("ai")).toBe("profile");
-    expect(nextSetupStep("profile")).toBe("jobs");
-    expect(nextSetupStep("google")).toBe("done");
-    expect(nextSetupStep("done")).toBe("done");
-    expect(previousSetupStep("ai")).toBe("start");
-    expect(previousSetupStep("start")).toBe("start");
+  it("has a CV and the work wanted, after the start, with no AI key needed", () => {
+    expect(SETUP_STEPS).toEqual(["start", "profile", "jobs"]);
+    expect(SETUP_RAIL.map(({ step }) => step)).toEqual(["profile", "jobs"]);
   });
 
   it("holds other questions back while it's open", () => {

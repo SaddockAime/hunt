@@ -1,64 +1,65 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { ActionError, publicAction } from "@/lib/action";
-import { clientIp, trustsProxy } from "@/lib/auth/client-ip";
-import { knownBrowser, rememberBrowser } from "@/lib/auth/known-browser";
-import { startLoginAttempt } from "@/lib/auth/login-throttle";
+import { countedAttempt } from "@/lib/auth/guard";
+import { rememberBrowser } from "@/lib/auth/known-browser";
 import { safeNextPath } from "@/lib/auth/next-path";
-import { passwordMatches, startSession } from "@/lib/auth/session";
-import { secondStepPasses, twoStepIsOn, twoStepUnreadable } from "@/lib/auth/two-step-store";
-import { pausedForNewBrowsersMessage, tooManyAttemptsMessage } from "@/lib/auth/throttle";
-import { isDesktopClient } from "@/lib/desktop-client";
-import { prisma } from "@/lib/prisma";
+import { hashPassword, verifyPassword } from "@/lib/auth/password-hash";
+import { startSession } from "@/lib/auth/session";
+import { readTwoStep, secondStepPasses } from "@/lib/auth/two-step";
+import { userByEmail } from "@/lib/auth/users";
+import { runAs } from "@/lib/current-user";
 import { loadProfileName } from "@/lib/profile-data";
 
 import { loginMessages } from "./messages";
 
+let nobody: Promise<string> | undefined;
+/** Checked when there's no such account, so the answer takes as long either way. */
+const nobodysHash = () => (nobody ??= hashPassword("nobody"));
+
 /**
- * Signs in with the password that DOSSIER_PASSWORD is a hash of (PRD AUTH-1, AUTH-4).
- * Attempts are rate-limited per IP and globally, or per IP and browser for a
- * browser that signed in before (AUTH-5, #334). Returns
- * where to go next: the requested page if it's on this site, or the dashboard.
+ * Signs in with an email and password (PRD AUTH-1, AUTH-4), and the second
+ * step when the account has it. Attempts are rate-limited per IP and account,
+ * or per IP and browser for a browser that signed in before (AUTH-5, #334).
+ * Returns where to go next: the requested page if it's on this site, or the
+ * dashboard.
  */
 export const signIn = publicAction(
   z.object({
-    password: z.string(),
-    /** hunt: the authenticator's code or a recovery code, when two-step sign-in is on. */
+    email: z.string().max(254),
+    password: z.string().max(1000),
+    /** The authenticator's code or a recovery code, when two-step sign-in is on. */
     code: z.string().max(64).optional(),
     remember: z.boolean(),
     next: z.string().optional(),
   }),
-  async ({ password, code = "", remember, next }, { toast }) => {
-    if (!password) throw new ActionError(loginMessages.empty);
+  async ({ email, password, code = "", remember, next }, { toast }) => {
+    if (!email.trim() || !password) throw new ActionError(loginMessages.empty);
 
-    // Counted before the password is checked, so a burst can't get past the limit (#329).
-    const attempt = await startLoginAttempt(prisma, { ip: clientIp(await headers()), browser: await knownBrowser(), ipTrusted: trustsProxy() });
-    if (!attempt.allowed) {
-      const message = attempt.limit === "everyone" ? pausedForNewBrowsersMessage : tooManyAttemptsMessage;
-      throw new ActionError(message(attempt.waitMs));
-    }
-    if (!(await passwordMatches(password))) throw new ActionError(loginMessages.wrong);
-    // hunt: two-step sign-in was on, and its file is damaged: the password alone doesn't get in.
-    if (twoStepUnreadable()) throw new ActionError(loginMessages.twoStepUnreadable);
-    // hunt: the second step, counted as an attempt like the password, so codes can't be guessed either.
-    if (twoStepIsOn() && !secondStepPasses(code)) throw new ActionError(code.trim() ? loginMessages.wrongCode : loginMessages.needCode);
+    const user = await userByEmail(email);
+    const attempt = await countedAttempt(email.trim().toLowerCase(), user);
+    const matches = await verifyPassword(password, user?.passwordHash || (await nobodysHash()));
+    if (!user || !matches) throw new ActionError(loginMessages.wrong);
+    if (user.disabledAt) throw new ActionError(loginMessages.off);
+    // Two-step sign-in was on, and what's saved for it is damaged: the password alone doesn't get in.
+    if (readTwoStep(user.twoStep) === "unreadable") throw new ActionError(loginMessages.twoStepUnreadable);
+    // Counted as an attempt like the password, so codes can't be guessed either.
+    if (!(await secondStepPasses(user, code))) throw new ActionError(code.trim() ? loginMessages.wrongCode : loginMessages.needCode);
     await attempt.succeeded();
 
-    // The desktop app keeps its sign-in across launches (#359); a browser only when asked.
-    await startSession({ persistent: remember || isDesktopClient((await headers()).get("user-agent")) });
-    await rememberBrowser();
-    const firstName = (await loadProfileName()).trim().split(/\s+/)[0] || "there";
+    await startSession(user, { persistent: remember });
+    await rememberBrowser(user);
+    const firstName = (await runAs(user.id, () => loadProfileName())).trim().split(/\s+/)[0] || "there";
     toast(`Welcome back, ${firstName}.`);
     return { redirectTo: safeNextPath(next) };
   },
 );
 
 /** What the sign-in form shows after a submit that `signInWithForm` handled. */
-export type SignInFormState = { error: string } | null;
+export type SignInFormState = { error: string; email: string } | null;
 
 /**
  * `signIn` for the form's own submit, which the browser makes before the
@@ -67,13 +68,15 @@ export type SignInFormState = { error: string } | null;
  * error for the page to show. There's no welcome toast this way.
  */
 export async function signInWithForm(_previous: SignInFormState, form: FormData): Promise<SignInFormState> {
+  const email = text(form, "email");
   const result = await signIn({
+    email,
     password: text(form, "password"),
     code: text(form, "code") || undefined,
     remember: form.get("remember") === "on",
     next: text(form, "next") || undefined,
   });
-  if (!result.ok) return { error: result.error };
+  if (!result.ok) return { error: result.error, email };
   redirect(result.data.redirectTo);
 }
 

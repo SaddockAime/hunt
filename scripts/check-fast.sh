@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 since="${1:-HEAD}"
 # Changed and new files that still exist, one per line.
 files=$( { git diff --name-only --diff-filter=d "$since" --; git ls-files --others --exclude-standard; } | sort -u)
-code=$(printf '%s\n' "$files" | grep -E '\.(ts|tsx|mts|mjs|js)$' | grep -v '^desktop/' || true)
+code=$(printf '%s\n' "$files" | grep -E '\.(ts|tsx|mts|mjs|js)$' || true)
 
 docker/bin/yarn typecheck
 

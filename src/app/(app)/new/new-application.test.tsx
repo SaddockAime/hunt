@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,7 +8,7 @@ import type { JobView } from "@/lib/jobs/runner";
 import { lookUpAppliedBefore } from "@/lib/apply-actions";
 import { cancel } from "@/lib/jobs/actions";
 
-import { addGapSkill, addSentApplication, fetchPostingText, handOffToClaude, savePostingForLater, startReadingPosting, startScoringPosting, startWritingApplication } from "./actions";
+import { addGapSkill, addSentApplication, fetchPostingText, makeWithoutAi, savePostingForLater, startReadingPosting, startScoringPosting, startWritingApplication } from "./actions";
 import { NewApplication } from "./new-application";
 
 vi.mock("./actions", () => ({
@@ -18,11 +18,12 @@ vi.mock("./actions", () => ({
   savePostingForLater: vi.fn(),
   addGapSkill: vi.fn(),
   fetchPostingText: vi.fn(),
-  handOffToClaude: vi.fn(),
   addSentApplication: vi.fn(),
   loadLetterTemplate: vi.fn(async () => ({ ok: true, data: "" })),
   makeWithoutAi: vi.fn(),
 }));
+// The dialog that asks for a key checks it with the Settings action.
+vi.mock("@/app/(app)/settings/actions", () => ({ connectAi: vi.fn() }));
 // hunt: the review asks what was already sent to the company; nothing was, unless a test says so.
 vi.mock("@/lib/apply-actions", () => ({ lookUpAppliedBefore: vi.fn(async () => ({ ok: true, data: { line: "", latestId: null } })) }));
 vi.mock("@/lib/jobs/actions", () => ({ retry: vi.fn(async () => ({ ok: true, data: null })), cancel: vi.fn(async () => ({ ok: true, data: null })) }));
@@ -74,8 +75,8 @@ describe("the paste step (E7-1)", () => {
     expect(screen.getByLabelText("Job posting")).toHaveAttribute("placeholder", "Paste the job posting here: the whole text, as it appears. Or just its link.");
     expect(screen.getByLabelText("Link to the posting")).toHaveAttribute("placeholder", "Or a link to it · optional");
     expect(screen.getByRole("button", { name: "Add it to keep track" })).toBeInTheDocument();
-    // Nothing about AI providers while one is set up.
-    expect(screen.queryByText(/No AI provider yet/)).not.toBeInTheDocument();
+    // Nothing about an AI key while one is set up.
+    expect(screen.queryByText(/No AI key yet/)).not.toBeInTheDocument();
   });
 
   it("offers saved postings and agent finds to start from, with their coverage (E31-2)", () => {
@@ -226,7 +227,6 @@ describe("the paste step (E7-1)", () => {
       postingUrl: "https://jobs.example/ledgerly",
       profileId: undefined,
       postingId: null,
-      startupId: null,
       company: "Ledgerly",
       role: "Designer",
       sentOn: "2026-09-01",
@@ -236,33 +236,27 @@ describe("the paste step (E7-1)", () => {
     expect(startReadingPosting).not.toHaveBeenCalled();
   });
 
-  it("points to Settings and the Claude connector when no AI provider is set up", async () => {
+  it("asks for the AI key where it's first needed, when there's none (hunt)", async () => {
     render(<NewApplication {...props} aiReady={false} />);
-    expect(screen.getByRole("link", { name: "Choose one" })).toHaveAttribute("href", "/settings?section=ai");
-    expect(screen.getByRole("link", { name: "write it with Claude" })).toHaveAttribute("href", "/settings?section=connector");
+    expect(screen.getByRole("link", { name: "Add one" })).toHaveAttribute("href", "/settings?section=ai");
     await userEvent.type(screen.getByLabelText("Job posting"), "Ledgerly is hiring.");
     await userEvent.click(screen.getByRole("button", { name: "Read the posting" }));
-    expect(toast).toHaveBeenCalledWith("Choose an AI provider in Settings first, or write it with Claude.");
+    expect(screen.getByRole("dialog", { name: "Add your AI key" })).toBeInTheDocument();
     expect(startReadingPosting).not.toHaveBeenCalled();
   });
 
-  it("hands the posting to a Claude chat when the connector is on and Dossier has no model (#221)", async () => {
-    const tab = { closed: false, opener: {}, location: { href: "about:blank" }, close: vi.fn() };
-    const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
-    vi.mocked(handOffToClaude).mockResolvedValue({ ok: true, data: { url: "https://claude.ai/new?q=write" } });
-    render(<NewApplication {...props} aiReady={false} writeInClaude />);
-    expect(screen.getByRole("link", { name: "Choose a model" })).toHaveAttribute("href", "/settings?section=ai");
+  it("makes one from the base resume and letter template, without AI (hunt)", async () => {
+    vi.mocked(makeWithoutAi).mockResolvedValueOnce({ ok: true, data: "app-7" });
+    render(<NewApplication {...props} aiReady={false} />);
     await userEvent.type(screen.getByLabelText("Job posting"), "Ledgerly is hiring.");
-    await userEvent.type(screen.getByLabelText(/^Link to the posting/), "https://jobs.example/1");
-    await userEvent.click(screen.getByRole("button", { name: "Write it with Claude" }));
-    // The tab opens during the click, then goes to the chat.
-    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
-    expect(handOffToClaude).toHaveBeenCalledWith({ posting: "Ledgerly is hiring.", postingUrl: "https://jobs.example/1" });
-    expect(tab.location.href).toBe("https://claude.ai/new?q=write");
-    expect(tab.opener).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Make it from your base resume" }));
+    const form = within(screen.getByRole("form", { name: "Without AI" }));
+    await waitFor(() => expect(form.getByLabelText("Cover letter template")).toBeEnabled());
+    await userEvent.type(form.getByLabelText("Company"), "Ledgerly");
+    await userEvent.click(form.getByRole("button", { name: "Make the application" }));
+    expect(makeWithoutAi).toHaveBeenCalledWith({ posting: "Ledgerly is hiring.", postingUrl: "", profileId: undefined, postingId: null, company: "Ledgerly", role: "", template: "" });
+    expect(router.push).toHaveBeenCalledWith("/applications/app-7");
     expect(startReadingPosting).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith("Writing it in Claude. It shows up under Applications as a Draft once Claude has saved it.");
-    open.mockRestore();
   });
 
   it("asks which profile to use when there are several, and reads the posting for it (E24-6)", async () => {
@@ -478,7 +472,7 @@ describe("the review (E31-3)", () => {
     expect(screen.getByLabelText("Language")).toHaveDisplayValue("German, from Settings");
   });
 
-  it("saves the posting for later instead, into Positions (E31-3)", async () => {
+  it("saves the posting for later instead, into Jobs (E31-3)", async () => {
     vi.mocked(savePostingForLater).mockResolvedValue({ ok: true, data: "posting-9" });
     await review();
     await userEvent.click(screen.getByRole("button", { name: "Save it for later" }));
@@ -489,7 +483,7 @@ describe("the review (E31-3)", () => {
       readJobId: "job-1",
       postingId: null,
     });
-    expect(toast).toHaveBeenCalledWith("Saved for later, under Saved in Positions.");
+    expect(toast).toHaveBeenCalledWith("Saved for later, under Saved in Jobs.");
     expect(router.push).toHaveBeenCalledWith("/jobs?show=saved");
   });
 
@@ -530,7 +524,6 @@ describe("writing it (E31-4)", () => {
       postingUrl: "",
       applyUrl: "",
       postingId: null,
-      startupId: null,
     });
     expect(router.replace).toHaveBeenCalledWith("/applications/app-1");
     // The tab's draft is done with, once the page has gone; until then the review stays.
@@ -540,23 +533,14 @@ describe("writing it (E31-4)", () => {
     expect(sessionStorage.length).toBe(0);
   });
 
-  it("writes for the Find jobs posting or the startup it started from (E14-8, #222)", async () => {
+  it("writes for the Jobs posting it started from (E14-8)", async () => {
     vi.mocked(startWritingApplication).mockResolvedValue({ ok: true, data: "app-1" });
-    const { unmount } = render(<NewApplication {...props} fromPosting={{ id: "posting-1", text: "Ledgerly: Designer\n\nWe're hiring.", url: "https://jobs.example/1", complete: true }} />);
+    render(<NewApplication {...props} fromPosting={{ id: "posting-1", text: "Ledgerly: Designer\n\nWe're hiring.", url: "https://jobs.example/1", complete: true }} />);
     await userEvent.click(screen.getByRole("button", { name: "Read the posting" }));
     expect(startReadingPosting).toHaveBeenCalledWith({ posting: "Ledgerly: Designer\n\nWe're hiring.", postingId: "posting-1" });
     emit({ status: "DONE", result: read });
     await userEvent.click(screen.getAllByRole("button", { name: "Write resume and letter" })[0]);
     expect(startWritingApplication).toHaveBeenCalledWith(expect.objectContaining({ postingUrl: "https://jobs.example/1", postingId: "posting-1" }));
-    unmount();
-
-    render(<NewApplication {...props} fromPosting={{ id: null, startup: { id: "startup-1", company: "Canalworks" }, text: "Canalworks is hiring a designer.", url: "https://news.example/1", complete: true }} />);
-    expect(screen.getByLabelText("Job posting")).toHaveValue("Canalworks is hiring a designer.");
-    expect(toast).toHaveBeenCalledWith("Here's what Startups knows about Canalworks, without its addresses. Add the role you're after if it doesn't say, then read it.");
-    await userEvent.click(screen.getByRole("button", { name: "Read the posting" }));
-    emit({ status: "DONE", result: read });
-    await userEvent.click(screen.getAllByRole("button", { name: "Write resume and letter" })[0]);
-    expect(startWritingApplication).toHaveBeenLastCalledWith(expect.objectContaining({ postingId: null, startupId: "startup-1" }));
   });
 
   it("stays on the review, with everything kept, when it can't start", async () => {
@@ -592,14 +576,14 @@ describe("keeping the draft (E7-7)", () => {
     expect(router.replace).toHaveBeenCalledWith("/new");
   });
 
-  it("starts over from a Find jobs posting, at the paste step, to check first (E14-8)", async () => {
+  it("starts over from a Jobs posting, at the paste step, to check first (E14-8)", async () => {
     const { unmount } = render(<NewApplication {...props} />);
     await userEvent.type(screen.getByLabelText("Job posting"), "Something else.");
     unmount();
     render(<NewApplication {...props} fromPosting={{ id: "posting-1", text: "Ledgerly: Designer\n\nWe're hiring.", url: "https://jobs.example/1", complete: true }} />);
     expect(screen.getByLabelText("Job posting")).toHaveValue("Ledgerly: Designer\n\nWe're hiring.");
     expect(screen.getByLabelText(/^Link to the posting/)).toHaveValue("https://jobs.example/1");
-    expect(toast).toHaveBeenCalledWith("Here's the posting from Positions. Check it, then read it.");
+    expect(toast).toHaveBeenCalledWith("Here's the posting from Jobs. Check it, then read it.");
     expect(router.replace).toHaveBeenCalledWith("/new");
     expect(startReadingPosting).not.toHaveBeenCalled();
   });

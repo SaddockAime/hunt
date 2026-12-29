@@ -80,7 +80,7 @@ export async function postingDetails(
   return text;
 }
 
-/** "Test connection" in Settings → Job search: throws a JobSearchError when the source or the key doesn't work. */
+/** "Test connection" in Settings → Job sources: throws a JobSearchError when the source or the key doesn't work. */
 export async function testSource(source: JobSource, credentials: PortalFields, context: RequestContext = {}): Promise<void> {
   await logged(() => adapterFor(source).test(credentials, context));
 }

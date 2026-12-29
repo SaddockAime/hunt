@@ -4,6 +4,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { ColorSchemeButton } from "@/components/color-scheme-button";
 import { buttonClassName } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { REPOSITORY_URL } from "@/lib/releases";
 import type { ColorScheme } from "@/lib/ui-preferences";
 import type { WhereHuntRuns } from "@/lib/where-hunt-runs";
 
@@ -14,12 +15,10 @@ import { SampleApply, SampleBoard, SampleFind, SampleFollow, SampleTailor } from
 // hunt is, shows it with a sample (never anyone's data), and says where this
 // copy keeps what you give it. Static: it reads nothing and holds nothing.
 
-const SOURCE = "https://github.com/SaddockAime/hunt";
-
 type Props = {
   where: WhereHuntRuns;
-  /** A password has been chosen: sign in. Not yet: set this copy up. */
-  passwordSet: boolean;
+  /** Someone has an account: sign in. No one yet: set this copy up. */
+  hasAccounts: boolean;
   /** The scheme chosen last, if any: the switch starts from it. */
   colorScheme?: ColorScheme;
 };
@@ -28,7 +27,7 @@ const FEATURES = [
   {
     title: "Find",
     heading: "Find roles worth your time",
-    text: "Turn on the job sources you like, company boards included, and let the job agent look each morning. Or paste the link to one posting you've seen, and hunt reads it for you. Each role shows how many of its requirements your profile covers.",
+    text: "Turn on the job sources you like, company boards included, and let hunt look for you each day. Or paste the link to one posting you've seen, and hunt reads it for you. Each role shows how many of its requirements your profile covers.",
     picture: <SampleFind />,
   },
   {
@@ -46,36 +45,31 @@ const FEATURES = [
   {
     title: "Follow",
     heading: "Know where every application stands",
-    text: "Connect a mailbox and hunt reads the replies, suggests the move (Interview, Rejected…) and can draft an answer. Quiet for too long? It offers to close it. Nothing moves without your click.",
+    text: "Note a reply and hunt suggests the move (Interview, Rejected…). Quiet for too long? It offers a follow-up, or to close it. Nothing moves without your click.",
     picture: <SampleFollow />,
   },
 ] as const;
 
 const ALSO = [
   "Paste a link to one posting",
-  "A CV and cover letter for a kind of role, with no job in mind",
   "Interview preparation",
   "Follow-up reminders",
-  "Notifications by email, webhook or ntfy",
   "Install it on your phone",
-  "Export and backups",
+  "Export your data",
   "Two-step sign-in",
 ];
 
 const KEEPS = (where: WhereHuntRuns) => [
   {
     title: where === "computer" ? "It stays on this computer" : "It stays on this server",
-    text:
-      where === "computer"
-        ? "Your profile, applications and mail are kept in hunt's own folder on this computer. Nothing about you is sent to hunt's makers: there's no account to make and nothing counts your visits."
-        : "Your profile, applications and mail are kept in this copy's own folder, on the server it runs on. Nothing about you is sent to hunt's makers: there are no accounts here and nothing counts your visits.",
+    text: `Your profile and applications are kept in your own account, on the ${where === "computer" ? "computer" : "server"} this copy of hunt runs on. Nothing about you is sent to hunt's makers, and nothing counts your visits.`,
   },
-  { title: "You hold the pen", text: "hunt never sends an application, or presses Submit, on its own. Every send is your click, after you've read what goes." },
-  { title: "Your AI, your key", text: "Use the AI provider you choose, or a model running on your own computer. A key you save is stored encrypted and never shown again." },
+  { title: "You hold the pen", text: "hunt never sends an application or presses Submit. You send each one, after you've read what goes." },
+  { title: "Your AI, your key", text: "Use the AI provider you choose. A key you save is stored encrypted and never shown again." },
 ] as const;
 
-export function HomeView({ where, passwordSet, colorScheme }: Props) {
-  const start = passwordSet ? { href: "/login", label: "Sign in" } : { href: "/first-run", label: "Set up your copy" };
+export function HomeView({ where, hasAccounts, colorScheme }: Props) {
+  const start = hasAccounts ? { href: "/login", label: "Sign in" } : { href: "/first-run", label: "Set up your copy" };
   return (
     <div className="min-h-screen bg-surface text-ink">
       <header className="mx-auto flex w-full max-w-[1120px] items-center gap-3 px-6 py-5 sm:px-8">
@@ -106,15 +100,15 @@ export function HomeView({ where, passwordSet, colorScheme }: Props) {
           <p className="text-meta text-muted">
             {where === "computer"
               ? "This copy of hunt runs on your own computer. Only you can open it."
-              : passwordSet
-                ? "This is a private copy of hunt, running on its own server. Only its owner can sign in."
-                : "This copy of hunt is new and has no owner yet. Whoever runs it chooses its password with a setup code only they can read."}
+              : hasAccounts
+                ? "Sign in with your account. New here? You need an invite code, unless sign-up is open."
+                : "This copy of hunt is new. Whoever runs it makes the first account with a setup code only they can read."}
           </p>
         </section>
 
         <section className="flex min-w-0 flex-col gap-4">
           <SampleBoard />
-          <p className="text-meta text-muted">A sample board with made-up postings. Yours fills with your own. Drag a card to another stage, or take the move a reply suggests.</p>
+          <p className="text-meta text-muted">A sample board with made-up postings. Yours fills with your own. Drag a card to another stage, or move it as replies come in.</p>
         </section>
 
         <div id="how" className="flex scroll-mt-8 flex-col gap-20">
@@ -161,14 +155,14 @@ export function HomeView({ where, passwordSet, colorScheme }: Props) {
       <footer className="border-t border-line">
         <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-6 text-meta text-muted sm:px-8">
           <span>Free software, AGPL-3.0</span>
-          <a href={SOURCE} target="_blank" rel="noopener noreferrer" className="underline underline-offset-3 hover:text-ink">
-            Source
-          </a>
-          <a href={`${SOURCE}/blob/main/PRIVACY.md`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-3 hover:text-ink">
+          <Link href="/privacy" className="underline underline-offset-3 hover:text-ink">
             Privacy
-          </a>
-          <a href={`${SOURCE}/blob/main/SECURITY.md`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-3 hover:text-ink">
-            Security
+          </Link>
+          <Link href="/terms" className="underline underline-offset-3 hover:text-ink">
+            Terms
+          </Link>
+          <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-3 hover:text-ink">
+            Source code
           </a>
         </div>
       </footer>

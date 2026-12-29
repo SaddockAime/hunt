@@ -29,13 +29,13 @@ export type SavedAgentSearch = {
 
 /** Shared setup wording for the engine and the master enable action. */
 export function agentSearchSetupProblem(searches: readonly SavedAgentSearch[]): string | null {
-  if (!searches.length) return "Add what to look for in Settings → Job agent first.";
+  if (!searches.length) return "Add what to look for in Settings → Daily search first.";
   const enabled = searches.filter((search) => search.enabled);
-  if (!enabled.length) return "Enable an Agent search in Settings → Job agent first.";
+  if (!enabled.length) return "Enable an Agent search in Settings → Daily search first.";
   const empty = enabled.find((search) => !search.query.keywords.trim());
-  if (empty) return `Add what to look for in “${empty.name}” in Settings → Job agent first.`;
+  if (empty) return `Add what to look for in “${empty.name}” in Settings → Daily search first.`;
   const missingCountry = enabled.find((search) => !search.query.country);
-  if (missingCountry) return `Choose a country for “${missingCountry.name}” in Settings → Job agent first.`;
+  if (missingCountry) return `Choose a country for “${missingCountry.name}” in Settings → Daily search first.`;
   return null;
 }
 

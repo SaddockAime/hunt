@@ -11,9 +11,8 @@ import type { NeedsYouItem } from "@/lib/dashboard";
 import { QuietDays } from "./quiet-days";
 
 /** Where a row's button goes: the right tab, and the work its click starts (U3), e.g. Prepare's checklist. */
-export function needsYouHref(item: Pick<NeedsYouItem, "id" | "tab" | "action">): string {
+export function needsYouHref(item: Pick<NeedsYouItem, "id" | "action">): string {
   const query = new URLSearchParams();
-  if (item.tab) query.set("tab", item.tab);
   if (item.action === "Follow up") query.set("tab", "email");
   if (item.action === "Prepare") query.set("start", "prepare");
   if (item.action === "Follow up") query.set("start", "follow-up");

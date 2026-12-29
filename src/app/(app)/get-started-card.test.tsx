@@ -12,15 +12,15 @@ vi.mock("next/link", () => ({ default: ({ href, ...props }: ComponentProps<"a">)
 vi.mock("./actions", () => ({ hideGetStarted: vi.fn(async () => ({ ok: true, data: null })) }));
 vi.mock("@/components/toast", () => ({ toastResult: (result: unknown) => result }));
 
-const list = getStarted({ profile: true, ai: false, letter: false, jobs: true, agent: false, mail: false, notifications: false, backup: false });
+const list = getStarted({ profile: true, ai: false, letter: false, jobs: true, agent: false, backup: false });
 
 describe("GetStartedCard (hunt)", () => {
   it("shows how far along it is, each step a link that says whether it's done", () => {
     render(<GetStartedCard items={list.items} done={list.done} />);
     const card = screen.getByRole("region", { name: "Get started" });
-    expect(card).toHaveTextContent("2 of 8 done.");
+    expect(card).toHaveTextContent("2 of 6 done.");
     const links = within(card).getAllByRole("link");
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(6);
     expect(links[0]).toHaveAccessibleName(/^Say which levels.*Done\., done$/);
     expect(links[0]).toHaveAttribute("href", "/profile");
     expect(within(card).getByRole("link", { name: /^Choose an AI provider \(optional\)/ })).toHaveAccessibleName(/not done yet$/);

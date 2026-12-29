@@ -12,34 +12,84 @@ import { Input } from "@/components/ui/input";
 import { copyText } from "@/lib/copy-text";
 
 import { SettingsSectionIntro } from "./settings-screen";
-import { confirmTwoStep, newRecoveryCodes, startTwoStep, stopTwoStep } from "./sign-in-actions";
+import { changePassword, confirmTwoStep, newRecoveryCodes, startTwoStep, stopTwoStep } from "./sign-in-actions";
 
-export type SignInView = { desktop: true } | { desktop: false; on: false } | { desktop: false; on: true; since: string; recoveryLeft: number };
+export type SignInView = { on: false } | { on: true; since: string; recoveryLeft: number };
 
 /**
  * hunt: Settings → Sign-in. Two-step sign-in asks for a code from an
  * authenticator app after the password: worth turning on once hunt can be
  * reached from the internet. Recovery codes get in when the phone is lost.
  */
-export function SignInSection({ view }: { view: SignInView }) {
+export function SignInSection({ email, view }: { email: string; view: SignInView }) {
   const [codes, setCodes] = useState<string[] | null>(null);
 
   return (
     <>
       <SettingsSectionIntro title="Sign-in">
-        Your password signs you in. With two-step sign-in, hunt also asks for a code from an authenticator app on your phone, so
-        a stolen password isn&apos;t enough. Turn it on when hunt can be reached from the internet.
+        You sign in as {email} with your password. With two-step sign-in, hunt also asks for a code from an authenticator app on your phone, so
+        a stolen password isn&apos;t enough.
       </SettingsSectionIntro>
-      {view.desktop ? (
-        <Card className="text-sm text-muted">On this computer, the desktop app signs you in, so there&apos;s no password or two-step sign-in to set up.</Card>
-      ) : codes ? (
+      {codes ? (
         <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />
       ) : view.on ? (
         <TwoStepOn since={view.since} recoveryLeft={view.recoveryLeft} onNewCodes={setCodes} />
       ) : (
         <TwoStepSetup onOn={setCodes} />
       )}
+      <ChangePassword />
     </>
+  );
+}
+
+function ChangePassword() {
+  const empty = { current: "", password: "", confirm: "" };
+  const [values, setValues] = useState(empty);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useSafeTransition();
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (pending) return;
+    startTransition(async () => {
+      const result = await changePassword(values);
+      if (!result.ok) return setError(result.error);
+      toastResult(result);
+      setValues(empty);
+    });
+  };
+
+  const field = (name: keyof typeof empty, label: string) => (
+    <Input
+      label={label}
+      type="password"
+      autoComplete={name === "current" ? "current-password" : "new-password"}
+      value={values[name]}
+      onChange={(event) => {
+        setValues({ ...values, [name]: event.target.value });
+        setError(null);
+      }}
+      className="w-64"
+    />
+  );
+
+  return (
+    <Card className="flex flex-col items-start gap-3">
+      <h3 className="text-control font-medium">Change your password</h3>
+      <form onSubmit={submit} noValidate className="flex flex-col items-start gap-3">
+        {field("current", "Your password now")}
+        {field("password", "New password")}
+        {field("confirm", "The new password again")}
+        {error && (
+          <p role="alert" className="text-meta text-error">
+            {error}
+          </p>
+        )}
+        <Button type="submit" variant="secondary" size="sm" disabled={pending || !values.current || !values.password || !values.confirm}>
+          Change password
+        </Button>
+      </form>
+    </Card>
   );
 }
 

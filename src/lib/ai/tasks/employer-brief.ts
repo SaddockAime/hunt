@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { withoutAddresses } from "@/lib/startups/text";
+import { withoutAddresses } from "@/lib/web/text";
 
 import { postingForPrompt, system, UNTRUSTED_POSTING, type Task } from "./prompt-parts";
 

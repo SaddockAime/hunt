@@ -2,9 +2,9 @@
 # and renewed by Caddy. Point your domain's DNS (an A record, and AAAA for
 # IPv6) at the server, open ports 80 and 443, then:
 #
-#   HUNT_DOMAIN=hunt.example.org docker compose -f compose.lite.yml -f compose.caddy.yml up -d
+#   HUNT_DOMAIN=hunt.example.org docker compose --env-file .env.hunt -f compose.production.yml -f compose.caddy.yml up -d
 #
-# or put HUNT_DOMAIN=hunt.example.org in a .env file next to this one.
+# or put HUNT_DOMAIN=hunt.example.org in .env.hunt.
 # hunt itself is only reachable through Caddy. docs/install.md has the steps.
 
 services:

@@ -83,7 +83,7 @@ describe("“They replied” (hunt)", () => {
     expect(await prisma().applicationEvent.count()).toBe(0);
 
     ai.ready = false;
-    expect(await readPastedReply({ id: "app-1", text })).toMatchObject({ ok: false, error: expect.stringContaining("needs an AI provider") });
+    expect(await readPastedReply({ id: "app-1", text })).toMatchObject({ ok: false, error: expect.stringContaining("needs your AI key") });
     expect(await readPastedReply({ id: "app-1", text: "Too short" })).toMatchObject({ ok: false });
   });
 });

@@ -47,8 +47,8 @@ const COLUMNS: Record<ColumnStatus, { label: string; className: string; cell: (r
     { label: "Match", className: "w-[92px]", cell: ring },
   ],
   SCREENING: [
-    { label: "Last reply", className: "w-[130px]", cell: (row) => row.lastReply?.on ?? dash },
-    { label: "From", className: "w-[200px]", cell: (row) => (row.lastReply ? <span className="block truncate">{row.lastReply.from}</span> : dash) },
+    { label: "Sent", className: "w-[150px]", cell: (row) => row.sent ?? dash },
+    { label: "Match", className: "w-[92px]", cell: ring },
   ],
   INTERVIEW: [
     { label: "Next interview", className: "w-[190px]", cell: (row) => (row.nextInterview ? flagged(row, row.nextInterview) : <span className="text-muted">No date yet</span>) },

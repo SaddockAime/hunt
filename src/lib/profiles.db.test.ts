@@ -19,7 +19,6 @@ const {
   loadProfileWorkplace,
   markWorkplaceSeen,
   openProfileId,
-  profileNamed,
   profileSearchDefaults,
   saveProfileSettings,
   saveProfileWorkplace,
@@ -135,16 +134,7 @@ describe("profiles (E24-2)", () => {
   });
 });
 
-describe("a profile for the connector and agent searches (E24-6)", () => {
-  it("finds a profile by id or by name in any case, the first when none is asked for", async () => {
-    const backend = await prisma().profile.create({ data: { name: "Backend ", sort: 1 } });
-    expect(await profileNamed(undefined)).toEqual({ id: TEST_PROFILE_ID, name: "My profile" });
-    expect(await profileNamed(" ")).toEqual({ id: TEST_PROFILE_ID, name: "My profile" });
-    expect(await profileNamed("BACKEND")).toEqual({ id: backend.id, name: "Backend " });
-    expect(await profileNamed(backend.id)).toEqual({ id: backend.id, name: "Backend " });
-    expect(await profileNamed("Frontend")).toEqual({ error: `There's no profile called "Frontend". The profiles are: "My profile", "Backend ".` });
-  });
-
+describe("a profile for agent searches (E24-6)", () => {
   it("starts an agent search with the profile's levels, the shared city and country, its radius and Remote only", async () => {
     await prisma().profileField.createMany({
       data: [

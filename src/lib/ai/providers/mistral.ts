@@ -3,7 +3,6 @@ import "server-only";
 import OpenAI from "openai";
 import type { ReasoningEffort } from "openai/resources/shared";
 
-import type { UsageSink } from "@/lib/usage";
 
 import { AiError } from "../errors";
 import type { ChatAnswer, ChatCall } from "../provider";
@@ -34,13 +33,12 @@ export class MistralProvider extends OpenAICompatibleProvider {
     private readonly apiKey: string | null,
     model: string | null,
     timeoutMs: number,
-    onUsage?: UsageSink,
   ) {
-    super("MISTRAL", baseURL, apiKey, model, timeoutMs, onUsage);
+    super("MISTRAL", baseURL, apiKey, model, timeoutMs);
   }
 
   protected override async chat(call: ChatCall): Promise<ChatAnswer> {
-    if (!this.apiKey) throw AiError.config("Add your Mistral API key in Settings → AI provider first.");
+    if (!this.apiKey) throw AiError.config("Add your Mistral API key in Settings → AI key first.");
     try {
       return await super.chat(call);
     } catch (error) {
@@ -52,7 +50,7 @@ export class MistralProvider extends OpenAICompatibleProvider {
       }
       // The key is fine; the plan doesn't include the model.
       if (error instanceof OpenAI.PermissionDeniedError && /subscription|tier/i.test(error.message)) {
-        throw new AiError("model", `Your Mistral plan doesn't include “${call.model}”. Pick another model in Settings → AI provider.`, "PermissionDeniedError 403");
+        throw new AiError("model", `Your Mistral plan doesn't include “${call.model}”. Pick another model in Settings → AI key.`, "PermissionDeniedError 403");
       }
       throw error;
     }

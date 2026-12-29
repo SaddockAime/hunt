@@ -3,10 +3,8 @@ import { describe, expect, it } from "vitest";
 import { demoProfile } from "@/lib/demo-profile";
 
 import sample from "../../../../prisma/seed/prototype-sample.json";
-import { LmStudioProvider } from "../providers/lmstudio";
-import { LocalProvider } from "../providers/local";
 import { MistralProvider } from "../providers/mistral";
-import { liveLmStudio, liveMistral } from "../test-live";
+import { liveMistral } from "../test-live";
 
 import { matchFromRequirements } from "@/lib/application-data";
 import { DEFAULT_WORKPLACE } from "@/lib/profile-workplace";
@@ -16,25 +14,18 @@ import { extractPosting, scorePosting, tailorResume, writeCoverLetter, type Task
 
 // The whole chain against a real model, skipped unless asked for:
 //
-//   AI_LIVE=ollama docker/bin/yarn vitest run src/lib/ai/tasks/tasks.live.test.ts
-//   AI_LIVE=mistral docker/bin/yarn vitest run src/lib/ai/tasks/tasks.live.test.ts
-//   AI_LIVE=lmstudio docker/bin/yarn vitest run src/lib/ai/tasks/tasks.live.test.ts
+//   AI_LIVE=mistral corepack yarn vitest run src/lib/ai/tasks/tasks.live.test.ts
 //
-// (Mistral's key and LM Studio's model as in providers.live.test.ts.)
+// (Mistral's key as in providers.live.test.ts.)
 //
 // It prints what the model wrote, to judge the prompts by, not only their shape.
 
 const live = new Set((process.env.AI_LIVE ?? "").split(","));
 const mistral = live.has("mistral") ? await liveMistral() : null;
-const lmStudio = live.has("lmstudio") ? await liveLmStudio() : null;
-const provider = mistral
-  ? new MistralProvider("https://api.mistral.ai/v1", mistral.key, mistral.model, 600_000)
-  : lmStudio
-    ? new LmStudioProvider(lmStudio.url, lmStudio.key, lmStudio.model, 600_000)
-    : new LocalProvider(process.env.OLLAMA_URL ?? "http://ollama:11434", process.env.OLLAMA_MODEL ?? "qwen2.5:3b", 600_000);
+const provider = new MistralProvider("https://api.mistral.ai/v1", mistral?.key ?? null, mistral?.model ?? null, 600_000);
 const options: TaskOptions = { creativity: "BALANCED", strict: true, language: null };
 
-describe.runIf(live.has("ollama") || mistral !== null || lmStudio !== null)("live: the application chain", { timeout: 900_000 }, () => {
+describe.runIf(mistral !== null)("live: the application chain", { timeout: 900_000 }, () => {
   it("extracts, scores, tailors and writes the Ledgerly application", async () => {
     const profile = demoProfile();
     const started = Date.now();

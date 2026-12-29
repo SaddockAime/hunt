@@ -21,14 +21,14 @@ vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: { o
 const initial: AgentSettings = { enabled: false, hour: 7, covers: "two-thirds", maxScores: 15, maxDrafts: 3, autoDraft: false };
 const search: SavedAgentSearch = { id: "one", name: "Data roles", query: { keywords: "Data scientist", place: "Berlin", country: "de", radiusKm: 25, remoteOnly: false, postedWithin: "any" }, enabled: true, sort: 0, profileId: null, allProfiles: false, createdAt: new Date(), updatedAt: new Date() };
 const countries = [{ code: "de", name: "Germany" }, { code: "nl", name: "Netherlands" }];
-const open = (props: Partial<Parameters<typeof AgentSection>[0]> = {}) => render(<AgentSection initial={initial} searches={[search]} source="JSEARCH" sources={["JSEARCH"]} scoring={{ scorer: "AI", ready: true }} countries={countries} timeZone="Europe/Berlin" {...props} />);
+const open = (props: Partial<Parameters<typeof AgentSection>[0]> = {}) => render(<AgentSection initial={initial} searches={[search]} sources={["JSEARCH"]} countries={countries} timeZone="Europe/Berlin" {...props} />);
 
 beforeEach(() => vi.clearAllMocks());
 
-describe("Settings → Job agent", () => {
+describe("Settings → Daily search", () => {
   it("adopts refreshed search snapshots without losing an open editor draft", async () => {
     const user = userEvent.setup();
-    const props = { initial, searches: [search], source: "JSEARCH" as const, sources: ["JSEARCH" as const], scoring: { scorer: "AI" as const, ready: true }, countries, timeZone: "Europe/Berlin" };
+    const props = { initial, searches: [search], sources: ["JSEARCH" as const], countries, timeZone: "Europe/Berlin" };
     const { rerender } = render(<AgentSection {...props} />);
     await user.click(screen.getByRole("button", { name: "Edit Data roles" }));
     await user.type(screen.getByLabelText("What"), " unsaved");
@@ -42,13 +42,6 @@ describe("Settings → Job agent", () => {
     expect(screen.getByText("Recurring searches (0/3)")).toBeInTheDocument();
   });
 
-  it("says on this computer that it only runs while hunt is open (#325)", () => {
-    open({ initial: { ...initial, enabled: true }, onlyWhileOpen: true });
-    expect(screen.getByRole("switch", { name: "Run the job agent" })).toHaveAccessibleDescription(
-      /On this computer, only while hunt is open: when it's closed at that hour, the run starts once you open it, the same day\.$/,
-    );
-  });
-
   it("allows duplicate names and distinguishes their accessible controls by position", async () => {
     const user = userEvent.setup();
     const second = { ...search, id: "two", sort: 1, query: { ...search.query, keywords: "Designer" } };
@@ -58,13 +51,15 @@ describe("Settings → Job agent", () => {
     vi.mocked(moveRecurringSearch).mockResolvedValueOnce({ ok: true, data: [second, search] });
     await user.click(screen.getByRole("button", { name: "Move up: Data roles (search 2)" }));
     expect(moveRecurringSearch).toHaveBeenCalledWith({ id: "two", direction: "up" });
+    // The buttons stay off until the move has settled.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit Data roles (search 1)" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Edit Data roles (search 1)" }));
     expect(screen.getByLabelText("What")).toHaveValue("Designer");
   });
 
   it("saves shared settings without a query bridge and explains the shared request and AI budgets", async () => {
     const user = userEvent.setup(); open();
-    await user.click(screen.getByRole("switch", { name: "Run the job agent" }));
+    await user.click(screen.getByRole("switch", { name: "Run the daily search" }));
     expect(saveAgentSettings).toHaveBeenLastCalledWith({ enabled: true });
     await user.selectOptions(screen.getByLabelText("Runs after"), "09:00");
     expect(saveAgentSettings).toHaveBeenLastCalledWith({ hour: 9 });
@@ -136,42 +131,26 @@ describe("Settings → Job agent", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Not saved");
     expect(screen.getByLabelText("What")).toHaveValue("Data scientist NLP");
     vi.mocked(saveRecurringSearch).mockResolvedValueOnce({ ok: true, data: { ...search, query: { ...search.query, keywords: "Data scientist NLP" } } });
-    await user.click(screen.getByRole("button", { name: "Save search" }));
+    await user.click(await screen.findByRole("button", { name: "Save search" }));
     expect(saveRecurringSearch).toHaveBeenLastCalledWith(expect.objectContaining({ id: "one", query: expect.objectContaining({ keywords: "Data scientist NLP" }) }));
     vi.mocked(setRecurringSearchEnabled).mockResolvedValueOnce({ ok: true, data: { ...search, enabled: false } });
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Data roles" })).toBeEnabled());
     await user.click(screen.getByRole("switch", { name: "Data roles" }));
     await waitFor(() => expect(screen.getByRole("switch", { name: "Data roles" })).toHaveAttribute("aria-checked", "false"));
     expect(setRecurringSearchEnabled).toHaveBeenCalledWith({ id: search.id, enabled: false });
   });
 
-  it("points to the source or AI provider while one isn't set up", () => {
-    const { unmount } = open({ source: null });
-    expect(screen.getByRole("note")).toHaveTextContent("The agent searches the source you choose in Settings → Job search, which is off. Choose one first.");
-    expect(screen.getByRole("link", { name: "Settings → Job search" })).toHaveAttribute("href", "/settings?section=jobs");
-    unmount();
-    open({ scoring: { scorer: "AI", ready: false } });
-    expect(screen.getByRole("note")).toHaveTextContent("The agent scores postings with the AI provider in Settings → AI provider, which isn't set up yet. Choose one first.");
-    expect(screen.getByRole("link", { name: "Settings → AI provider" })).toHaveAttribute("href", "/settings?section=ai");
+  it("points to Job sources while none is on", () => {
+    open({ sources: [] });
+    expect(screen.getByRole("note")).toHaveTextContent("No job source is on. Turn one on in Settings → Job sources.");
+    expect(screen.getByRole("link", { name: "Settings → Job sources" })).toHaveAttribute("href", "/settings?section=jobs");
   });
 
-  it("asks for the TypeSafe key when Jev scores without one (#274)", () => {
-    open({ scoring: { scorer: "JEV", ready: false } });
-    expect(screen.getByRole("note")).toHaveTextContent("The agent scores postings with Jev, which needs your TypeSafe key in Settings → Scoring.");
-    expect(screen.getByRole("link", { name: "Settings → Scoring" })).toHaveAttribute("href", "/settings?section=scoring");
-  });
-
-  it("says the basic match keeps the profile on this computer (hunt)", () => {
-    const { unmount } = open({ scoring: { scorer: "BASIC", ready: true } });
-    expect(screen.getByText(/Scoring uses the basic match, on this computer: your profile goes nowhere\./)).toBeInTheDocument();
-    unmount();
+  it("says who receives the profile with an AI key, and without one (hunt)", () => {
     open();
-    expect(screen.getByText(/The providers receive your profile; the portals only get the search\./)).toBeInTheDocument();
-  });
-
-  it("says it doesn't search the Bundesagentur für Arbeit (#223)", () => {
-    open({ source: "ARBEITSAGENTUR" });
-    expect(screen.getByRole("note")).toHaveTextContent("The agent doesn't search the Bundesagentur für Arbeit. Choose JSearch, Adzuna or FreeHire in Settings → Job search for it.");
-    expect(screen.getByRole("link", { name: "Settings → Job search" })).toHaveAttribute("href", "/settings?section=jobs");
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.getByText(/One shared daily schedule/)).toHaveTextContent("your AI provider scores the postings and writes the drafts, and receives your profile. Without one, hunt matches the words itself");
+    expect(screen.getByText(/One shared daily schedule/)).toHaveTextContent("The job sources only get the search.");
   });
 
   it("caps at three including disabled searches, moves accessibly and confirms deletion", async () => {
@@ -185,6 +164,7 @@ describe("Settings → Job agent", () => {
     await user.click(screen.getByRole("button", { name: "Move up: Second" }));
     expect(moveRecurringSearch).toHaveBeenCalledWith({ id: "two", direction: "up" });
     expect(screen.getByRole("button", { name: "Move up: Second" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Delete Third" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Delete Third" }));
     expect(deleteRecurringSearch).not.toHaveBeenCalled();
     const dialog = screen.getByRole("alertdialog");
@@ -194,18 +174,11 @@ describe("Settings → Job agent", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Add search" })).toBeEnabled());
   });
 
-  it("warns for Bundesagentur without disabling manual search and points to missing global providers", () => {
-    const { unmount } = open({ source: "ARBEITSAGENTUR" });
-    expect(screen.getByRole("note")).toHaveTextContent("Searches you run yourself in Positions are unaffected.");
-    unmount(); open({ source: null });
-    expect(screen.getByRole("link", { name: "Settings → Job search" })).toHaveAttribute("href", "/settings?section=jobs");
-  });
-
   it("rolls back a rejected shared setting change", async () => {
     const user = userEvent.setup(); open();
     vi.mocked(saveAgentSettings).mockResolvedValueOnce({ ok: false, error: "Enable a search first." });
-    await user.click(screen.getByRole("switch", { name: "Run the job agent" }));
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Run the job agent" })).toHaveAttribute("aria-checked", "false"));
+    await user.click(screen.getByRole("switch", { name: "Run the daily search" }));
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Run the daily search" })).toHaveAttribute("aria-checked", "false"));
     expect(toast).toHaveBeenCalledWith("Enable a search first.");
   });
 });

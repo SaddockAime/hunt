@@ -1,6 +1,6 @@
 import { countryCodeFor, countryName } from "./countries";
 
-// Where a posting is, as Positions and the agent show it (hunt). Some
+// Where a posting is, as Jobs and the agent show it (hunt). Some
 // portals put every country a remote job is open to in its place
 // ("Afghanistan, Albania, Algeria, …"), which buries the rest of the row;
 // others name the one country a "remote" job hires in ("Poland"), which a

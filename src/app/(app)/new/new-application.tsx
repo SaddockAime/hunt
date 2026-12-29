@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { AiKeyDialog } from "@/components/ai-key-dialog";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import type { Tone } from "@/generated/prisma/enums";
@@ -17,10 +18,9 @@ import type { ReadPostingResult } from "@/lib/jobs/read-posting";
 import { linkOnly } from "@/lib/link-only";
 import { webHref } from "@/lib/web-link";
 
-import { openPendingTab, sendPendingTab } from "@/lib/claude-tab";
 
 
-import { addGapSkill, fetchPostingText, handOffToClaude, savePostingForLater, startReadingPosting, startScoringPosting, startWritingApplication } from "./actions";
+import { addGapSkill, fetchPostingText, savePostingForLater, startReadingPosting, startScoringPosting, startWritingApplication } from "./actions";
 import { AlreadySent } from "./already-sent";
 import { WithoutAi } from "./without-ai";
 import { createDraftStore } from "./draft-store";
@@ -61,8 +61,6 @@ export type Draft = {
   knownGaps?: string[];
   /** The Find jobs posting it was started from (E14-8); missing in drafts from before. */
   postingId?: string | null;
-  /** The startup it was started from with "Write to them" (#222). */
-  startupId?: string | null;
   /** "Score it" (public issue 66): the job scoring the posting, and its score; missing in drafts from before. */
   scoreJobId?: string | null;
   score?: PostingFit | null;
@@ -72,12 +70,10 @@ export type Draft = {
   applyUrl?: string;
 };
 
-/** A posting handed over by "Start application" on Find jobs (E14-8), or by "Write to them" on Startups (#222). */
+/** A posting handed over by "Start application" on Find jobs (E14-8). */
 type FromPosting = {
-  /** The Find jobs posting; null for a startup. */
-  id: string | null;
-  /** The startup and its name, from Startups. */
-  startup?: { id: string; company: string };
+  /** The Find jobs posting. */
+  id: string;
   text: string;
   url: string;
   /** hunt: who's hiring and for what, as the source said, for "Make it without AI" (the AI reads its own). */
@@ -146,8 +142,6 @@ function useLeaveGuard(active: boolean, onLeave: () => void) {
 export type NewApplicationProps = {
   /** Whether an AI provider is set up; without one, the page points to Settings. */
   aiReady: boolean;
-  /** The Claude connector is on and Dossier has no usable AI model: a Claude chat writes it instead (#221). */
-  writeInClaude?: boolean;
   /** Offered through "Use a sample posting" before the first application. */
   samplePosting: string | null;
   /** Settings → default cover letter tone (SET-6). */
@@ -185,7 +179,6 @@ function pushStep(step: UrlStep) {
 /** The new application flow (E7): paste → read → review → create. */
 export function NewApplication({
   aiReady,
-  writeInClaude = false,
   samplePosting,
   defaultTone,
   defaultWrite = "both",
@@ -257,14 +250,11 @@ export function NewApplication({
       posting: fromPosting.text,
       postingUrl: fromPosting.url,
       postingId: fromPosting.id,
-      startupId: fromPosting.startup?.id ?? null,
-      details: { ...initial.details, company: fromPosting.company ?? fromPosting.startup?.company ?? "", role: fromPosting.role ?? "" },
+      details: { ...initial.details, company: fromPosting.company ?? "", role: fromPosting.role ?? "" },
     });
     toast(
-      fromPosting.startup
-        ? `Here's what Startups knows about ${fromPosting.startup.company}, without its addresses. Add the role you're after if it doesn't say, then read it.`
-        : fromPosting.complete
-          ? "Here's the posting from Positions. Check it, then read it."
+      fromPosting.complete
+          ? "Here's the posting from Jobs. Check it, then read it."
           : "Only the start of this posting came through. Paste the rest from the posting's page, then read it.",
     );
     router.replace("/new");
@@ -277,6 +267,7 @@ export function NewApplication({
     router.replace("/new");
   }, [fromLink, initial, router]);
   const [starting, setStarting] = useState(false);
+  const [askingForKey, setAskingForKey] = useState(false);
   const [fetching, setFetching] = useState(false);
   // hunt: why a link couldn't be read, with the way round it (Open the posting, Paste from clipboard).
   const [problem, setProblem] = useState<{ link: string; message: string } | null>(null);
@@ -348,20 +339,6 @@ export function NewApplication({
     const { title, company, location, mode, salary } = draft.details;
     const result = toastResult(await startScoringPosting({ posting: draft.posting, details: { title, company, location, mode, salary }, profileId }));
     if (result.ok) update({ scoreJobId: result.data });
-  };
-
-  // #221: Claude chat writes it on the user's own Claude plan, through the
-  // connector, and saves it here as a Draft application.
-  const writeWithClaude = async () => {
-    if (!draft.posting.trim()) return toast("Paste a job posting first.");
-    // Opened now, while the click still counts: a tab opened after waiting is blocked as a pop-up.
-    const chat = openPendingTab();
-    setStarting(true);
-    const result = toastResult(await handOffToClaude({ posting: draft.posting, postingUrl: draft.postingUrl, profileId }));
-    setStarting(false);
-    if (!result.ok) return void chat?.close();
-    sendPendingTab(chat, result.data.url);
-    toast("Writing it in Claude. It shows up under Applications as a Draft once Claude has saved it.");
   };
 
   // E7-8: the posting's text from its link, to check before reading it. A link that can't be read says why, with the way round it (hunt).
@@ -448,7 +425,6 @@ export function NewApplication({
         postingUrl: draft.postingUrl,
         applyUrl: draft.applyUrl ?? "",
         postingId: draft.postingId ?? null,
-        startupId: draft.startupId ?? null,
       }),
     );
     if (!result.ok) return setStarting(false);
@@ -457,7 +433,7 @@ export function NewApplication({
     router.replace(`/applications/${result.data}${draft.write === "letter" ? "?tab=letter" : ""}`);
   };
 
-  // "Not applying? Save it for later" (E31-3): into Positions, under Saved.
+  // "Not applying? Save it for later" (E31-3): into Jobs, under Saved.
   const [saving, setSaving] = useState(false);
   const saveForLater = async () => {
     if (saving) return;
@@ -467,7 +443,7 @@ export function NewApplication({
       await savePostingForLater({ posting: draft.posting, postingUrl: draft.postingUrl, details: { title, company, role, location, mode, salary }, readJobId: draft.readJobId, postingId: draft.postingId ?? null }),
     );
     if (!result.ok) return setSaving(false);
-    toast("Saved for later, under Saved in Positions.");
+    toast("Saved for later, under Saved in Jobs.");
     leaving.current = true;
     router.push("/jobs?show=saved");
   };
@@ -484,14 +460,10 @@ export function NewApplication({
   };
 
   if (step === "paste") {
-    const read = writeInClaude ? (
-      <Button aria-disabled={!draft.posting.trim() || starting || undefined} onClick={() => void (starting ? undefined : writeWithClaude())}>
-        Write it with Claude
-      </Button>
-    ) : (
+    const read = (
       <Button
         aria-disabled={!aiReady || (!draft.posting.trim() && !draft.postingUrl.trim()) || starting || undefined}
-        onClick={() => void (starting ? undefined : aiReady ? readPosting() : toast("Choose an AI provider in Settings first, or write it with Claude."))}
+        onClick={() => void (starting ? undefined : aiReady ? readPosting() : setAskingForKey(true))}
       >
         {fetching ? "Fetching the posting…" : "Read the posting"}
       </Button>
@@ -544,23 +516,11 @@ export function NewApplication({
                   Add it to keep track
                 </button>
               </span>
-              {!aiReady && !writeInClaude && (
+              {!aiReady && (
                 <span>
-                  No AI provider yet?{" "}
+                  No AI key yet?{" "}
                   <Link href="/settings?section=ai" className={link}>
-                    Choose one
-                  </Link>{" "}
-                  or{" "}
-                  <Link href="/settings?section=connector" className={link}>
-                    write it with Claude
-                  </Link>
-                </span>
-              )}
-              {writeInClaude && (
-                <span>
-                  Rather have hunt write it?{" "}
-                  <Link href="/settings?section=ai" className={link}>
-                    Choose a model
+                    Add one
                   </Link>
                 </span>
               )}
@@ -574,7 +534,7 @@ export function NewApplication({
           alreadySent={
             (withoutAi && (
               <WithoutAi
-                from={{ posting: draft.posting, postingUrl: draft.postingUrl, profileId, postingId: draft.postingId ?? null, startupId: draft.startupId ?? null }}
+                from={{ posting: draft.posting, postingUrl: draft.postingUrl, profileId, postingId: draft.postingId ?? null }}
                 initial={{ company: draft.details.company, role: draft.details.role }}
                 onMade={(id) => {
                   toast("Made from your base resume and letter template. Read them through before you send.");
@@ -586,7 +546,7 @@ export function NewApplication({
             )) ||
             (alreadySent && (
               <AlreadySent
-                from={{ posting: draft.posting, postingUrl: draft.postingUrl, profileId, postingId: draft.postingId ?? null, startupId: draft.startupId ?? null }}
+                from={{ posting: draft.posting, postingUrl: draft.postingUrl, profileId, postingId: draft.postingId ?? null }}
                 initial={{ company: draft.details.company, role: draft.details.role }}
                 onAdded={(id) => {
                   toast("Added to your applications.");
@@ -599,6 +559,7 @@ export function NewApplication({
           }
           startFrom={startFrom}
         />
+        {askingForKey && <AiKeyDialog onClose={() => setAskingForKey(false)} onConnected={() => router.refresh()} />}
       </div>
     );
   }

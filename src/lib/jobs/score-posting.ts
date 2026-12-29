@@ -23,12 +23,12 @@ const profileFitResult = fitResult.extend({ profileId: z.string(), profileName: 
 export const scoreProfilesSchema = z.union([z.literal("all"), z.string().min(1)]).optional();
 
 /**
- * Score in Positions (#208, E25-5): how well one posting fits one profile or
+ * Score in Jobs (#208, E25-5): how well one posting fits one profile or
  * every profile, as the job agent scores them, with the scoring model
  * Settings → Scoring chose. A source that sent only the start of it is asked
  * for the rest first. Each score is kept with the posting; with all
  * profiles, those whose levels aren't chosen yet are left out. Gives the
- * posting's best score and all its scores, as Positions shows them.
+ * posting's best score and all its scores, as Jobs shows them.
  */
 export const scorePostingJob = defineJob({
   type: "posting-score",

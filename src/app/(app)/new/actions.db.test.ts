@@ -16,7 +16,7 @@ vi.mock("@/lib/prisma", async () => {
   return { prisma: db.client };
 });
 vi.mock("@/lib/auth/session", () => ({
-  getSession: async () => ({ persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) }),
+  getSession: async () => ({ userId: "owner", email: "owner@example.org", admin: true, persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) }),
 }));
 vi.mock("@/lib/jobs/runner", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/jobs/runner")>()),
@@ -160,7 +160,7 @@ describe("startWritingApplication (E31-4)", () => {
     expect(await prisma().application.findUniqueOrThrow({ where: { id: result.ok ? result.data : "" } })).toMatchObject({ profileId: backend.id });
   });
 
-  it("links the Find jobs posting and the startup it was started from, leaving one already applied for alone (E14-8, #222)", async () => {
+  it("links the Find jobs posting it was started from, leaving one already applied for alone (E14-8)", async () => {
     await finishedJobs();
     const earlier = await prisma().application.create({ data: { title: "Applied before" } });
     const taken = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "job-0", applicationId: earlier.id } });
@@ -171,18 +171,16 @@ describe("startWritingApplication (E31-4)", () => {
     await prisma().job.delete({ where: { id: "write-job" } });
     await finishedJobs();
     const posting = await prisma().posting.create({ data: { source: "JSEARCH", externalId: "job-1", title: "Senior Product Designer" } });
-    const startup = await prisma().startup.create({ data: { source: "HN", externalId: "1", company: "Ledgerly", roles: [], emails: [], links: [], reasons: [] } });
-    const result = await startWritingApplication({ ...writing, postingId: posting.id, startupId: startup.id });
+    const result = await startWritingApplication({ ...writing, postingId: posting.id });
     const id = result.ok ? result.data : "";
     expect(await prisma().posting.findUniqueOrThrow({ where: { id: posting.id } })).toMatchObject({ applicationId: id });
-    expect(await prisma().startup.findUniqueOrThrow({ where: { id: startup.id } })).toMatchObject({ applicationId: id });
   });
 });
 
 describe("savePostingForLater (E31-3)", () => {
   const later = { posting: "Ledgerly is hiring a Senior Product Designer.", postingUrl: "jobs.ledgerly.example/42", details: { title: "Designer at Ledgerly", company: "Ledgerly B.V.", role: "Senior Product Designer", location: "Amsterdam", mode: "Remote", salary: "€80k" } };
 
-  it("saves a pasted posting under Saved in Positions, as Pasted, with the reading's score; the same text twice is one", async () => {
+  it("saves a pasted posting under Saved in Jobs, as Pasted, with the reading's score; the same text twice is one", async () => {
     await finishedJobs();
     await prisma().job.update({
       where: { id: "read-job" },

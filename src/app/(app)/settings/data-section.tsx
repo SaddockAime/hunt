@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
 import { toast } from "@/components/toast";
@@ -9,8 +9,8 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Toggle } from "@/components/ui/toggle";
 import { useTrackSave } from "@/components/save-tracker";
 import { useJob } from "@/hooks/use-job";
 import { apiJson } from "@/lib/api-fetch";
@@ -20,24 +20,10 @@ import type { JobView } from "@/lib/jobs/runner";
 import { downloadFrom } from "@/lib/save-file";
 import { JOB_RETENTION_OPTIONS } from "@/lib/settings";
 
-import { deleteEverything, startZippingPdfs, updateSettings } from "./actions";
+import { deleteEverything, deleteMyAccount, startZippingPdfs, updateSettings } from "./actions";
 import { SettingsSectionIntro } from "./settings-screen";
 
 type ZipResult = { file: string; fileName: string; documents: number };
-/** Nightly backups (E10-7) as the server sees them. */
-export type BackupStatus = {
-  on: boolean;
-  retentionDays: number;
-  /** DOSSIER_DATA_DIR/backups */
-  dir: string;
-  /** "today at 03:00", or null before the first one. */
-  lastRun: string | null;
-  /** Why the last one failed, if it did. */
-  problem: string | null;
-  /** In the desktop app on this computer, which isn't always on at 03:00 (#325). */
-  onlyWhileOpen?: boolean;
-};
-
 type Summary = { applications: number; roles: number; skills: number; themes: number; notes: number };
 type Preview = { file: File; incoming: Summary; current: Summary; exportedAt: string };
 
@@ -68,19 +54,16 @@ async function send(file: File, preview: boolean): Promise<{ ok: true; data: Rec
 export function DataSection({
   hasApiKey,
   exportName,
-  backups,
   jobRetentionHours,
 }: {
   hasApiKey: boolean;
   exportName: string;
-  backups: BackupStatus;
   /** How long finished background jobs are kept. */
   jobRetentionHours: number;
 }) {
   const [includeKey, setIncludeKey] = useState(false);
   const router = useRouter();
   const track = useTrackSave();
-  const [nightly, setNightly] = useState(backups.on);
   const [retention, setRetention] = useState(jobRetentionHours);
   const fileInput = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -113,22 +96,12 @@ export function DataSection({
 
   const runImport = async (file: File) => {
     setImporting(true);
-    toast("Backing up your data, then importing…");
+    toast("Importing…");
     const result = await send(file, false);
     setImporting(false);
     if (!result.ok) return toast(result.error);
-    toast(`Imported. Your previous data is backed up as ${String(result.data.backup)}.`);
+    toast("Imported.");
     router.refresh();
-  };
-
-  const switchBackups = (on: boolean) => {
-    setNightly(on);
-    void track(updateSettings({ nightlyBackup: on })).then((result) => {
-      if (!result.ok) {
-        setNightly(!on);
-        toast(result.error);
-      }
-    });
   };
 
   const changeRetention = (hours: number) => {
@@ -152,14 +125,14 @@ export function DataSection({
 
   return (
     <>
-      <SettingsSectionIntro title="Data and backups">
-        Everything you enter lives in one database on your server, and nothing is sold: there&apos;s no one to sell it to. What leaves it goes to
-        the AI provider and job source you choose, Google if you connect Gmail, and the daily usage ping and update check (see About).
+      <SettingsSectionIntro title="Your data">
+        Everything you enter lives in this server&apos;s database, and nothing is sold. What leaves it goes to the AI provider whose key you
+        added and to the job sources searched.
       </SettingsSectionIntro>
       <Card padding="none" className="flex flex-col px-7 pt-1.5 pb-2.5">
         <DataRow
           title="Export everything"
-          description="Profile, applications, documents and themes in one JSON file. Handy for backups or moving servers."
+          description="Profile, applications, documents and themes in one JSON file. Handy as a backup, or for moving to another server."
           action={
             <DownloadPdfButton
               variant="secondary"
@@ -210,7 +183,7 @@ export function DataSection({
         </DataRow>
         <DataRow
           title="Import"
-          description="Restore from an export file. Your current data is backed up first."
+          description="Restore from an export file. It replaces what you have now."
           action={
             <>
               <input
@@ -245,27 +218,9 @@ export function DataSection({
             </Select>
           }
         />
-        <div className="flex flex-col gap-2 border-t border-line py-4">
-          <Toggle
-            label="Nightly backups"
-            description={
-              nightly
-                ? `Kept for ${backups.retentionDays} days in ${backups.dir}. ${
-                    backups.lastRun ? `Last one ran ${backups.lastRun}.` : "The first one runs tonight at 03:00."
-                  }${backups.onlyWhileOpen ? " On this computer, they only run while hunt is open: a night it was closed is made up soon after you open it." : ""}`
-                : "Off. You'll only have what you export yourself."
-            }
-            checked={nightly}
-            onCheckedChange={switchBackups}
-          />
-          {nightly && backups.problem && (
-            <p role="alert" className="rounded-control bg-danger-surface px-3 py-2 text-meta text-error">
-              The last backup failed: {backups.problem}
-            </p>
-          )}
-        </div>
       </Card>
       <DangerZone />
+      <DeleteAccount />
       {preview && (
         <ConfirmDialog
           open
@@ -274,8 +229,8 @@ export function DataSection({
           description={
             <>
               The file, exported {new Date(preview.exportedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}, has{" "}
-              {describe(preview.incoming)}. It replaces your profile, settings and {describe(preview.current)}. Your current data is
-              backed up first.
+              {describe(preview.incoming)}. It replaces your profile, settings and {describe(preview.current)}. Export first if you
+              might want them back.
             </>
           }
           confirmLabel="Import and replace"
@@ -283,6 +238,37 @@ export function DataSection({
         />
       )}
     </>
+  );
+}
+
+/** The account and everything in it, gone, once the password is given. */
+function DeleteAccount() {
+  const [password, setPassword] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!password || deleting) return;
+    setDeleting(true);
+    // On success the action takes you to the sign-in page.
+    const result = await deleteMyAccount({ password });
+    setDeleting(false);
+    if (result && !result.ok) toast(result.error, { error: true });
+  };
+
+  return (
+    <Card className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h3 className="text-[15px] font-medium">Delete my account</h3>
+        <p className="text-control text-muted">Removes your account and everything in it from this server. This can&apos;t be undone.</p>
+      </div>
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+        <Input label="Your password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className="w-64" />
+        <Button type="submit" variant="danger-outline" size="sm" disabled={!password || deleting}>
+          {deleting ? "Deleting…" : "Delete my account"}
+        </Button>
+      </form>
+    </Card>
   );
 }
 
@@ -340,7 +326,7 @@ function DangerZone() {
           Delete everything
         </h3>
         <p className="text-control text-muted">
-          Removes your profile, all applications and documents, your settings and the backups from this server. This can&apos;t be
+          Removes your profile, all applications and documents and your settings from this server. This can&apos;t be
           undone, so export first if you might want it back.
         </p>
       </div>

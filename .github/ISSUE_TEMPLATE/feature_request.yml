@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for the idea. Please search the [open and closed issues](https://github.com/SaddockAime/hunt/issues?q=is%3Aissue) first. If someone has asked for it already, a thumbs-up or a comment there helps more than a new issue.
 
-        hunt is made for one person, on their own computer. [Known limitations](https://github.com/SaddockAime/hunt#known-limitations) in the README lists what that leaves out for now.
+        hunt stays small on purpose: find jobs, write for each one, keep track. [Known limitations](https://github.com/SaddockAime/hunt#known-limitations) in the README lists what that leaves out for now.
 
   - type: textarea
     id: problem

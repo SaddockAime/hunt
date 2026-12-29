@@ -16,7 +16,6 @@ import { writeDocumentsJob } from "@/lib/jobs/write-documents";
 import { logServerError } from "@/lib/log";
 import { dismissPosting, storePosting, unmarkPosting } from "@/lib/postings";
 import { prisma } from "@/lib/prisma";
-import { emit } from "@/lib/notifications/notify";
 import { profileIdOr } from "@/lib/profiles";
 import { loadSettings } from "@/lib/settings-data";
 
@@ -180,22 +179,10 @@ export async function draftCandidate(candidateId: string, context: JobContext): 
 /** Prepares one candidate's draft in the background (E16-5): from Prepare draft, or a run with auto-draft on. */
 export const agentDraftJob = defineJob({
   type: "agent-draft",
-  input: z.object({
-    candidateId: z.string().min(1),
-    /** Prepared by the agent on its own (auto-draft), which sends "A draft is ready" (E26-6); Prepare draft never does. */
-    auto: z.boolean().default(false),
-  }),
+  background: true,
+  input: z.object({ candidateId: z.string().min(1) }),
   result: z.object({ applicationId: z.string().min(1) }),
-  run: async ({ candidateId, auto }, context) => {
-    const applicationId = await draftCandidate(candidateId, context);
-    if (auto) {
-      const candidate = await prisma.agentCandidate.findUnique({ where: { id: candidateId }, select: { title: true, company: true, covered: true, requirements: true } });
-      if (candidate) {
-        await emit("draft.ready", { applicationId, title: candidate.title, company: candidate.company, coverage: candidate.requirements > 0 ? { hit: candidate.covered, total: candidate.requirements } : null });
-      }
-    }
-    return { applicationId };
-  },
+  run: async ({ candidateId }, context) => ({ applicationId: await draftCandidate(candidateId, context) }),
 });
 
 /**

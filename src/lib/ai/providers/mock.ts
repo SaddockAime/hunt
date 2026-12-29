@@ -1,4 +1,3 @@
-import type { TokenCount, UsageSink } from "@/lib/usage";
 
 import { BaseProvider, type ChatAnswer, type ChatCall } from "../provider";
 
@@ -20,18 +19,14 @@ export class MockProvider extends BaseProvider {
       models?: string[];
       reply?: MockReply;
       timeoutMs?: number;
-      /** What each answer reports it used; nothing by default. */
-      tokens?: TokenCount;
-      onUsage?: UsageSink;
     } = {},
   ) {
-    super(options.model === undefined ? "mock-model" : options.model, options.timeoutMs ?? 60_000, options.onUsage);
+    super(options.model === undefined ? "mock-model" : options.model, options.timeoutMs ?? 60_000);
   }
 
   protected async chat(call: ChatCall): Promise<ChatAnswer> {
     this.calls.push(call);
     const answer = await (this.options.reply ?? (() => "OK"))(call);
-    call.used(this.options.tokens ?? { input: null, output: null });
     return { text: typeof answer === "string" ? answer : JSON.stringify(answer), cutOff: false };
   }
 

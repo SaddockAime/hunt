@@ -44,7 +44,7 @@ const widerThanTheScreen = (page: Page) =>
       .map((element) => `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 80)}: ${Math.round(element.getBoundingClientRect().right)}px`);
   });
 
-const SCREENS = ["/", "/apply", "/jobs", "/applications", "/applications?view=table", "/agent", "/inbox", "/profile", "/resume", "/settings", "/usage"];
+const SCREENS = ["/", "/apply", "/jobs", "/applications", "/applications?view=table", "/agent", "/profile", "/resume", "/settings"];
 
 for (const screen of SCREENS) {
   test(`${screen} fits a phone's screen and passes the accessibility check`, async ({ page }) => {
@@ -60,14 +60,12 @@ for (const screen of SCREENS) {
 // The rest of what's used on a phone: a fit check each (their accessibility is checked on a computer's screen, in accessibility.spec.ts).
 const MORE_SCREENS = [
   "/new",
-  "/startups",
   "/help",
-  "/settings?section=mailbox",
   "/settings?section=signin",
   "/settings?section=documents",
-  "/settings?section=notifications",
-  "/settings?section=google",
   "/settings?section=data",
+  "/settings?section=emails",
+  "/settings?section=people",
 ];
 
 test("the other screens fit a phone's screen too", async ({ page }) => {
@@ -96,11 +94,12 @@ test("an application's tabs each fit a phone's screen", async ({ page }) => {
 });
 
 test("buttons are big enough for a finger", async ({ page }) => {
-  await page.goto("/inbox");
+  await page.goto("/jobs");
   // Every real button on the page (not the links in running text): 44px tall or more.
   const small = await page.evaluate(() =>
     [...document.querySelectorAll("main button")]
-      .filter((button) => /\bbg-(primary|input|danger-fill)\b/.test(button.className))
+      // A switch is drawn small, with a tap area of 44px around it (toggle.tsx).
+      .filter((button) => button.getAttribute("role") !== "switch" && /\bbg-(primary|input|danger-fill)\b/.test(button.className))
       .map((button) => ({ name: button.textContent?.trim() ?? "", height: Math.round(button.getBoundingClientRect().height) }))
       .filter((button) => button.height > 0 && button.height < 44),
   );
@@ -119,7 +118,7 @@ test("the sign-in page fits a phone's screen", async ({ browser }) => {
 test("the tab bar goes to the places used most, and the menu holds the rest", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/");
   const tabs = page.getByRole("navigation", { name: "Shortcuts" });
-  await expect(tabs.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
   await tabs.getByRole("link", { name: /^Applications/ }).click();
   await expect(page).toHaveURL(/\/applications/);
   await expect(tabs.getByRole("link", { name: /^Applications/ })).toHaveAttribute("aria-current", "page");

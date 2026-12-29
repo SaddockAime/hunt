@@ -8,6 +8,7 @@ import { zipSync, type Zippable } from "fflate";
 import { z } from "zod";
 
 import { DocumentKind } from "@/generated/prisma/enums";
+import { currentUserId } from "@/lib/current-user";
 import { env } from "@/lib/env";
 import { resolveFileName } from "@/lib/file-name";
 import { renderPdf } from "@/lib/pdf/render";
@@ -16,10 +17,10 @@ import { loadProfileName } from "@/lib/profile-data";
 import { loadSettings } from "@/lib/settings-data";
 
 import { defineJob } from "./runner";
-import { TRACKED } from "@/lib/tracked-only";
 
-/** Where finished zips wait to be downloaded, in DOSSIER_DATA_DIR. */
-export const downloadsDir = () => path.join(env.DOSSIER_DATA_DIR, "downloads");
+const allDownloads = () => path.join(env.DOSSIER_DATA_DIR, "downloads");
+/** Where the current user's finished zips wait to be downloaded, in DOSSIER_DATA_DIR. */
+export const downloadsDir = async () => path.join(allDownloads(), await currentUserId());
 
 /** Zips nobody downloaded are removed after this long. */
 const KEEP_MS = 60 * 60 * 1000;
@@ -44,20 +45,19 @@ function unique(name: string, taken: Set<string>): string {
 
 /** Removes zips nobody downloaded in time; the job sweep calls it too. */
 export async function removeOldZips(now: number): Promise<void> {
-  const dir = downloadsDir();
-  const names = await readdir(dir).catch(() => []);
+  const names = await readdir(allDownloads(), { recursive: true }).catch(() => []);
   await Promise.all(
     names.map(async (name) => {
-      const file = path.join(dir, name);
-      const { mtimeMs } = await stat(file).catch(() => ({ mtimeMs: now }));
-      if (now - mtimeMs > KEEP_MS) await unlink(file).catch(() => {});
+      const file = path.join(allDownloads(), name);
+      const stats = await stat(file).catch(() => null);
+      if (stats?.isFile() && now - stats.mtimeMs > KEEP_MS) await unlink(file).catch(() => {});
     }),
   );
 }
 
-/** Removes every zip waiting to be downloaded (Delete everything, E10-8). */
+/** Removes the current user's zips waiting to be downloaded (Delete everything, E10-8). */
 export async function deleteAllDownloads(): Promise<void> {
-  await rm(downloadsDir(), { recursive: true, force: true });
+  await rm(await downloadsDir(), { recursive: true, force: true });
 }
 
 /** The documents that are printed: an application's email isn't. */
@@ -65,7 +65,7 @@ const PRINTED = [DocumentKind.RESUME, DocumentKind.COVER_LETTER];
 
 /** The tailored documents there are to zip. */
 export async function countTailoredDocuments(): Promise<number> {
-  return prisma.document.count({ where: { kind: { in: PRINTED }, application: TRACKED } });
+  return prisma.document.count({ where: { kind: { in: PRINTED } } });
 }
 
 /**
@@ -88,7 +88,7 @@ export const zipPdfsJob = defineJob({
     await removeOldZips(now.getTime());
     const [applications, name, settings] = await Promise.all([
       prisma.application.findMany({
-        where: { ...TRACKED, documents: { some: { kind: { in: PRINTED } } } },
+        where: { documents: { some: { kind: { in: PRINTED } } } },
         orderBy: { createdAt: "asc" },
         select: { id: true, company: true, role: true, documents: { where: { kind: { in: PRINTED } }, select: { kind: true }, orderBy: { kind: "asc" } } },
       }),
@@ -123,9 +123,10 @@ export const zipPdfsJob = defineJob({
       // PDFs are compressed already: store them as they are.
       files[`${folder}/${fileName}`] = [pdf, { level: 0 }];
     }
-    await mkdir(downloadsDir(), { recursive: true });
+    const dir = await downloadsDir();
+    await mkdir(dir, { recursive: true });
     const file = `${randomUUID()}.zip`;
-    await writeFile(path.join(downloadsDir(), file), zipSync(files), { mode: 0o600 });
+    await writeFile(path.join(dir, file), zipSync(files), { mode: 0o600 });
     return { file, fileName: zipFileName(now), documents: documents.length };
   },
 });

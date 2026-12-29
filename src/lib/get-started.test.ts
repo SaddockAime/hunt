@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getStarted, type GetStartedState } from "./get-started";
 
-const none: GetStartedState = { profile: false, ai: false, letter: false, jobs: false, agent: false, mail: false, notifications: false, backup: false };
+const none: GetStartedState = { profile: false, ai: false, letter: false, jobs: false, agent: false, backup: false };
 
 describe("getStarted (hunt)", () => {
   it("lists the needed steps first, then the optional ones, each linked to its place", () => {
@@ -14,8 +14,6 @@ describe("getStarted (hunt)", () => {
       ["agent", false],
       ["backup", false],
       ["ai", true],
-      ["mail", true],
-      ["notifications", true],
     ]);
     expect(items.find((item) => item.id === "jobs")!.href).toBe("/settings?section=jobs");
     expect(done).toBe(0);
@@ -25,10 +23,15 @@ describe("getStarted (hunt)", () => {
   it("ticks what's done, and is finished once every needed step is, optional ones or not", () => {
     const needed = { ...none, profile: true, letter: true, jobs: true, agent: true, backup: true };
     expect(getStarted({ ...needed, backup: false }).finished).toBe(false);
-    const list = getStarted({ ...needed, mail: true });
+    const list = getStarted(needed);
     expect(list.finished).toBe(true);
-    expect(list.done).toBe(6);
-    expect(list.items.filter((item) => !item.done).map((item) => item.id)).toEqual(["ai", "notifications"]);
+    expect(list.done).toBe(5);
+    expect(list.items.filter((item) => !item.done).map((item) => item.id)).toEqual(["ai"]);
+  });
+
+  it("leaves the job sources, which are the whole copy's, to whoever runs it", () => {
+    expect(getStarted(none, { admin: false }).items.map((item) => item.id)).toEqual(["profile", "letter", "agent", "backup", "ai"]);
+    expect(getStarted({ ...none, profile: true, letter: true, agent: true, backup: true }, { admin: false }).finished).toBe(true);
   });
 
   it("doesn't need the letter template once an AI provider writes the letters", () => {

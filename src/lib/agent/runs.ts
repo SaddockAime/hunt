@@ -1,5 +1,6 @@
 import "server-only";
 
+import { currentUserId } from "@/lib/current-user";
 import { lockForTransaction } from "@/lib/db-lock";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/dates";
@@ -84,7 +85,7 @@ export async function reconcileInterruptedRuns(): Promise<void> {
       if (run.message !== null) continue;
       run.message = interruptedRunMessage(run);
     }
-    await tx.setting.update({ where: { key: "agentRuns" }, data: { value: JSON.stringify(runs) } });
+    await tx.setting.updateMany({ where: { key: "agentRuns" }, data: { value: JSON.stringify(runs) } });
   });
 }
 
@@ -126,7 +127,7 @@ export async function reserveRun(now: Date, manual: boolean, slots: readonly str
       searches: [],
     };
     const value = JSON.stringify([run, ...runs].slice(0, AGENT_RUNS_KEPT));
-    await tx.setting.upsert({ where: { key: "agentRuns" }, create: { key: "agentRuns", value }, update: { value } });
+    await tx.setting.upsert({ where: { userId_key: { userId: await currentUserId(), key: "agentRuns" } }, create: { key: "agentRuns", value }, update: { value } });
     return run;
   });
 }
@@ -141,7 +142,7 @@ export async function recordSourceRequest(run: AgentRun, index: number, now: Dat
     const times = requestTimes(entry);
     times[index] = now.toISOString();
     entry.sourceRequestAts = times;
-    await tx.setting.update({ where: { key: "agentRuns" }, data: { value: JSON.stringify(runs) } });
+    await tx.setting.updateMany({ where: { key: "agentRuns" }, data: { value: JSON.stringify(runs) } });
   });
 }
 
@@ -151,6 +152,6 @@ export async function recordRunEnd(run: AgentRun, message: string | null, search
     await lockForTransaction(tx, RUNS_LOCK);
     const runs = settingsFromRows(await tx.setting.findMany({ where: { key: "agentRuns" } })).agentRuns;
     const value = JSON.stringify(runs.map((entry) => entry.at === run.at ? { ...entry, message, ...(searches ? { searches } : {}) } : entry));
-    await tx.setting.upsert({ where: { key: "agentRuns" }, create: { key: "agentRuns", value }, update: { value } });
+    await tx.setting.upsert({ where: { userId_key: { userId: await currentUserId(), key: "agentRuns" } }, create: { key: "agentRuns", value }, update: { value } });
   });
 }

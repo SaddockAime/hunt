@@ -47,11 +47,6 @@ beforeEach(async () => {
 afterAll(() => prisma().$disconnect());
 
 describe("the Agent screen's data (E16-6)", () => {
-  it("links missing Jev credentials to Settings → Scoring", async () => {
-    await saveSettings({ scorer: "JEV" });
-    expect(await loadAgentView(now)).toMatchObject({ setupSection: "scoring", setupProblem: "Enter your TypeSafe key in Settings → Scoring first." });
-  });
-
   it("finds each search's latest retained outcome even when absent from the last batch, formatting quota in the user's zone", async () => {
     const first = await prisma().agentSearch.findFirstOrThrow();
     const second = await prisma().agentSearch.create({ data: { name: "Disabled", query: first.query!, enabled: false, sort: 1 } });
@@ -75,7 +70,7 @@ describe("the Agent screen's data (E16-6)", () => {
     expect(view.budget).toEqual([{ portal: "JSEARCH", name: "JSearch", used: 3 }]);
     expect(view.limitReached).toBe(true);
     // Rendering must not take execution ownership or mutate its ledger.
-    expect((await prisma().setting.findUniqueOrThrow({ where: { key: "agentRuns" } })).value).toContain('"message":null');
+    expect((await prisma().setting.findFirstOrThrow({ where: { key: "agentRuns" } })).value).toContain('"message":null');
   });
 
   it("keeps a queued scan pending without competing for execution ownership", async () => {
@@ -109,7 +104,7 @@ describe("the Agent screen's data (E16-6)", () => {
     expect(view.skipped.map((entry) => [entry.title, entry.why])).toEqual(
       expect.arrayContaining([
         ["Posting low", "Covers 1 of 3: under your cut-off (at least half)"],
-        ["Posting unscored", "Past the run's scoring limit: it stays in Positions unscored"],
+        ["Posting unscored", "Past the run's scoring limit: it stays in Jobs unscored"],
       ]),
     );
     expect(view.skipped).toHaveLength(2);
@@ -149,7 +144,7 @@ describe("the Agent screen's data (E16-6)", () => {
     });
     expect(await loadAgentView(now)).toMatchObject({
       enabled: false,
-      setupProblem: "Add what to look for in Settings → Job agent first.",
+      setupProblem: "Add what to look for in Settings → Daily search first.",
       setupSection: "agent",
       limitReached: true,
       nextRun: null,

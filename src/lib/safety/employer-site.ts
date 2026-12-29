@@ -1,7 +1,7 @@
 import { companyKey, isBoardLink } from "@/lib/dedupe";
 import { FREEMAIL } from "@/lib/free-mail";
-import { baseDomain } from "@/lib/google/matching";
-import { companySite, domainOf, findEmails } from "@/lib/startups/text";
+import { baseDomain } from "@/lib/web/text";
+import { companySite, domainOf, findEmails } from "@/lib/web/text";
 
 // hunt: where an employer's own website is, as far as a posting says. Pure:
 // nothing is fetched and nothing is guessed. A posting's link is often the

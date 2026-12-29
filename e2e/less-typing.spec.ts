@@ -1,11 +1,11 @@
 import { expect, test } from "./test";
 
-import { fakeStartupRequests, fillPosting, lastPrompt, resetData, sql } from "./support";
+import { fakeSiteRequests, fillPosting, lastPrompt, resetData, sql } from "./support";
 
 // hunt: less typing. Answers that forms ask for every time are written once
 // and copied where the user applies; the day to apply by is kept, changed on
 // the application and shown on the calendar; a posting whose page is gone is
-// said so before time is spent on it; Positions says when a posting closes;
+// said so before time is spent on it; Jobs says when a posting closes;
 // and a second application to a company says what was sent there before.
 test.beforeAll(resetData);
 
@@ -60,7 +60,7 @@ test("writes the usual answers once, copies them where you apply, and drafts a f
   await expect(card.getByRole("button", { name: "Copy Notice period or earliest start date" })).toBeVisible();
 });
 
-test("keeps the day to apply by, which the user can change, and shows it on the calendar", async ({ page }) => {
+test("keeps the day to apply by, which the user can change, and shows it on Home", async ({ page }) => {
   const ledgerly = await application("Ledgerly");
   expect(ledgerly.deadline).not.toBeNull();
   await page.goto(`/applications/${ledgerly.id}`);
@@ -75,21 +75,22 @@ test("keeps the day to apply by, which the user can change, and shows it on the 
   await expect(ready.getByRole("button", { name: "Change date" })).toBeVisible();
   await expect.poll(async () => (await application("Ledgerly")).deadline?.toISOString().slice(0, 10)).toBe(day);
 
-  // The dashboard's calendar has it as an all-day row that opens the application.
-  await page.goto(`/?date=${day}`);
-  const calendar = page.getByRole("region", { name: "Calendar" });
-  await expect(calendar.getByRole("button", { name: /1 closing date/ }).first()).toBeVisible();
-  await expect(calendar.getByRole("link", { name: /Apply by · Senior Product Designer · Ledgerly/ })).toHaveAttribute("href", `/applications/${ledgerly.id}`);
+  // Needs you on Home says so, and opens the application.
+  await page.goto("/");
+  const row = page.getByRole("region", { name: "Needs you" }).getByRole("listitem").filter({ hasText: "Ledgerly" });
+  await expect(row).toContainText(/apply by/i);
+  await expect(row.getByRole("link")).toHaveAttribute("href", new RegExp(`^/applications/${ledgerly.id}`));
 
-  // Without a closing date, it leaves the calendar.
+  // Without a closing date, it no longer says so.
   await page.goto(`/applications/${ledgerly.id}`);
   await page.getByRole("button", { name: /^Show how you fit/ }).click();
   await ready.getByRole("button", { name: "Change date" }).click();
   await ready.getByRole("button", { name: "No closing date" }).click();
   await expect(ready.getByText("No closing date saved.")).toBeVisible();
   await expect.poll(async () => (await application("Ledgerly")).deadline).toBeNull();
-  await page.goto(`/?date=${day}`);
-  await expect(calendar.getByRole("link", { name: /Apply by · Senior Product Designer · Ledgerly/ })).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Needs you" })).toBeVisible();
+  await expect(row.filter({ hasText: /apply by/i })).toHaveCount(0);
 });
 
 test("says in the apply session when the posting's page is gone, asking politely and only where the site allows", async ({ page }) => {
@@ -99,7 +100,7 @@ test("says in the apply session when the posting's page is gone, asking politely
     await page.getByRole("button", { name: "Start applying" }).click();
     return page.getByRole("dialog", { name: "Apply" }).getByRole("article", { name: "Ledgerly, Senior Product Designer" });
   };
-  const asked = async (url: string) => (await fakeStartupRequests()).filter((request) => request.url === url);
+  const asked = async (url: string) => (await fakeSiteRequests()).filter((request) => request.url === url);
 
   // A page that's gone: said before the user spends time on it.
   const gone = "https://quayjobs.example/jobs/service-designer";
@@ -131,7 +132,7 @@ test("says in the apply session when the posting's page is gone, asking politely
   await expect(card.getByText("This posting may have closed.")).toHaveCount(0);
 });
 
-test("says when a posting closes in Positions, and sorts by it", async ({ page }) => {
+test("says when a posting closes in Jobs, and sorts by it", async ({ page }) => {
   await page.goto("/jobs");
   await page.getByRole("search", { name: "Search postings" }).getByRole("button", { name: "Search" }).click();
   await expect(page).toHaveURL(/\/jobs\?found=c/);

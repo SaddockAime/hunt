@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 
-import { loadAutopilotToday } from "@/lib/autopilot/data";
 import { periodFromParam } from "@/lib/dashboard";
-import { waitingByApplication } from "@/lib/google/inbox-data";
 import { loadDashboard } from "@/lib/dashboard-data";
 import { loadGetStarted } from "@/lib/get-started-data";
 import { noteDay, noteState } from "@/lib/daily-note";
@@ -14,27 +11,23 @@ import { loadSettings } from "@/lib/settings-data";
 import { userTimeZone } from "@/lib/time-zone";
 
 import { Dashboard } from "./dashboard";
-import { CalendarSkeleton, DashboardCalendar } from "./dashboard-calendar";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = { title: "Home" };
 
 /**
  * Where the search stands (PRD §6.7). Read fresh on every visit, so a status
  * change anywhere shows at once (DSH-6). `?period=` picks the time filter,
  * else the one last used (E9-8). Interview times show in the browser's time
- * zone (E9-9). `?date=` picks the calendar's month (E15-6), which streams in
- * after the rest, as it waits on Google.
+ * zone (E9-9).
  */
 export default async function DashboardPage({ searchParams }: PageProps<"/">) {
-  const [{ period: param, date }, settings, timeZone] = await Promise.all([searchParams, loadSettings(), userTimeZone()]);
+  const [{ period: param }, settings, timeZone] = await Promise.all([searchParams, loadSettings(), userTimeZone()]);
   const now = new Date();
   const range = periodFromParam(param) ?? settings.dashboardPeriod;
-  const replies = await waitingByApplication().catch(() => undefined);
-  const [figures, name, getStarted, autopilot] = await Promise.all([
-    loadDashboard({ period: range, quietDays: settings.quietDays, timeZone, replies }),
+  const [figures, name, getStarted] = await Promise.all([
+    loadDashboard({ period: range, quietDays: settings.quietDays, timeZone }),
     loadProfileName(),
     loadGetStarted(settings),
-    loadAutopilotToday(now),
   ]);
   return (
     <Dashboard
@@ -47,12 +40,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
       quietDays={settings.quietDays}
       empty={figures.total === 0}
       getStarted={getStarted}
-      autopilot={autopilot}
-      calendar={
-        <Suspense fallback={<CalendarSkeleton />}>
-          <DashboardCalendar date={date} now={now} />
-        </Suspense>
-      }
     />
   );
 }

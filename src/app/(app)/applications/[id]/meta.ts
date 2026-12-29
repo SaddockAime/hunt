@@ -4,7 +4,7 @@ import { formatCalendarDate, formatDate } from "@/lib/dates";
 
 /**
  * Location · work mode · salary · "Apply by …" · "Created …", leaving out
- * empty parts (APP-1), then "Sent 2 Nov by Gmail" once sent (E29-7), and the
+ * empty parts (APP-1), then "Sent 2 Nov by email" once sent (E29-7), and the
  * profile it was made from when there's more than one (E24-6).
  */
 export function metaLine(

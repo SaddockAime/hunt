@@ -4,13 +4,14 @@ import { json, refused, stubFetch } from "@/lib/ai/test-http";
 import { clearJobSearchCache } from "@/lib/job-search/cache";
 import { JobSearchError } from "@/lib/job-search/errors";
 import { EMPTY_QUERY, type SearchQuery } from "@/lib/job-search/search";
+import { takeUse } from "@/lib/rate-window";
 
 import { portalAdapter } from "./engine";
 import { portalConfigSchema } from "./format";
 import { boardsSample, feedSample, jobPostingSample, jsonSample } from "./samples.test-data";
 
 const robots = vi.hoisted(() => ({ allowed: true, answered: true }));
-vi.mock("@/lib/startups/robots", () => ({ robotsAllowed: async () => robots.allowed, robotsAnswered: async () => robots.answered }));
+vi.mock("@/lib/web/robots", () => ({ robotsAllowed: async () => robots.allowed, robotsAnswered: async () => robots.answered }));
 vi.mock("@/lib/posting-fetch", () => ({ fetchPosting: vi.fn(async (url: string) => ({ ok: true, text: `Page text of ${url}`, source: "page", url })) }));
 
 const board = portalAdapter(portalConfigSchema.parse(jsonSample));
@@ -134,7 +135,7 @@ describe("a JSON portal", () => {
 
   it("says what went wrong in words, with the portal's own name and quota", async () => {
     stubFetch(() => json({}, { status: 401 }));
-    expect(await problem(board.search(query, fields, null))).toEqual(["key", "Sample Board didn't accept your key. Check it in Settings → Job search."]);
+    expect(await problem(board.search(query, fields, null))).toEqual(["key", "Sample Board didn't accept your key. Check it in Settings → Job sources."]);
     stubFetch(() => json({}, { status: 429 }));
     expect(await problem(board.search(query, fields, null))).toEqual(["quota", expect.stringContaining("for today")]);
     stubFetch(() => json({ error: "maintenance" }));
@@ -323,10 +324,10 @@ describe("a search for each board in a list", () => {
 
   it("says the names are wrong when no board can be read, and that the portal is down when it is", async () => {
     stubFetch(route);
-    expect(await problem(boards.search(germany, { boards: "nope\nnada" }, null))).toEqual(["key", "Sample Boards couldn't read nope and nada. Check them in Settings → Job search."]);
+    expect(await problem(boards.search(germany, { boards: "nope\nnada" }, null))).toEqual(["key", "Sample Boards couldn't read nope and nada. Check them in Settings → Job sources."]);
     stubFetch(() => json({}, { status: 503 }));
     expect(await problem(boards.search(germany, { boards: "acme" }, null))).toEqual(["unavailable", expect.stringContaining("isn't answering")]);
-    expect(await problem(boards.search(germany, { boards: "" }, null))).toEqual(["no-key", "Add your Sample Boards boards in Settings → Job search first."]);
+    expect(await problem(boards.search(germany, { boards: "" }, null))).toEqual(["no-key", "Add your Sample Boards boards in Settings → Job sources first."]);
   });
 
   it("tests every board, naming the ones that don't work", async () => {
@@ -341,5 +342,38 @@ describe("a search for each board in a list", () => {
     expect((await boards.search({ ...germany, country: "" }, { boards: "acme" }, null)).postings).toHaveLength(1);
     stubFetch(() => json({ results: [{ id: 9, title: big }] }));
     expect(await problem(board.search(query, fields, null))).toEqual(["changed", expect.any(String)]);
+  });
+});
+
+describe("the cap on requests to each portal", () => {
+  const DAY_MS = 24 * 60 * 60_000;
+  /** A portal of its own, so the other tests' requests don't count. */
+  const capped = (id: string) => portalAdapter(portalConfigSchema.parse({ ...jsonSample, id }));
+  const used = (id: string, times: number, at = Date.now()) => {
+    for (let i = 0; i < times; i++) expect(takeUse(`portal:${id}`, 1000, DAY_MS, at)).toBe(0);
+  };
+
+  it("sends 1,000 requests a day to one portal, then none, whoever asks", async () => {
+    const requests = stubFetch(() => json(answer));
+    used("CAPPED_PORTAL", 999);
+    const portal = capped("CAPPED_PORTAL");
+    await portal.search(query, fields, null);
+    expect(requests).toHaveLength(1);
+
+    expect(await problem(portal.search({ ...query, keywords: "researcher" }, { key: "another person's" }, null))).toEqual([
+      "rate-limited",
+      "Sample Board is limiting searches right now. Try again in about 24 hours.",
+    ]);
+    expect(requests).toHaveLength(1);
+    // Another portal has its own count.
+    await capped("OTHER_PORTAL").search(query, fields, null);
+    expect(requests).toHaveLength(2);
+  });
+
+  it("sends again once a day has passed", async () => {
+    const requests = stubFetch(() => json(answer));
+    used("YESTERDAY_PORTAL", 1000, Date.now() - DAY_MS);
+    await capped("YESTERDAY_PORTAL").search(query, fields, null);
+    expect(requests).toHaveLength(1);
   });
 });

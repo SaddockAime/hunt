@@ -17,8 +17,6 @@ export const applicationRow = (id: string, extra: Partial<ApplicationRow> = {}):
   approved: null,
   quietDays: 2,
   docs: { resume: true, letter: true },
-  lastReply: null,
-  waiting: 0,
   nextInterview: null,
   round: null,
   salary: "",

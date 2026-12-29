@@ -3,18 +3,19 @@ import "server-only";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { createPrismaClient } from "@/lib/database";
 import { env } from "@/lib/env";
+import { scoped } from "@/lib/scope";
 
 // Reuse one client across hot reloads in development instead of opening a new
 // connection pool on every change.
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function client(): PrismaClient {
-  globalForPrisma.prisma ??= createPrismaClient(env.DATABASE_URL);
+  globalForPrisma.prisma ??= scoped(createPrismaClient(env.DATABASE_URL));
   return globalForPrisma.prisma;
 }
 
 /**
- * The shared database client. It's created on first use rather than on
+ * The shared database client, held to the current user (scope.ts). It's created on first use rather than on
  * import, so `next build`, which imports every page, works without the
  * secrets that reading `env` requires.
  */

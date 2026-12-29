@@ -34,7 +34,7 @@ export const writeDocumentsJob = defineJob({
     match: matchSchema,
     tone: z.enum(Tone),
     note: z.string().max(2000),
-    /** Which documents to write (#367); the job agent and the connector write both. */
+    /** Which documents to write (#367); the job agent writes both. */
     write: z.enum(DOCUMENTS_TO_WRITE).default("both"),
     /** The profile it's tailored from (E24-6); the first when it's missing. */
     profileId: z.string().min(1).optional(),

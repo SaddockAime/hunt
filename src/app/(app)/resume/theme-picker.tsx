@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -12,14 +12,8 @@ type ThemePickerProps = {
   /** Set in the thumbnails' heading font. */
   userName: string;
   onSelect: (id: string) => void;
-  onCustomize: () => void;
-  /** What can be done with the theme in use (E5-7). */
-  actions?: {
-    duplicate: () => void;
-    exportFile: () => void;
-    remove: () => void;
-    importFile: (file: File) => void;
-  };
+  /** Deletes the theme in use, when it's one of the user's own. */
+  onRemove: () => void;
 };
 
 /**
@@ -37,12 +31,11 @@ function NameSuffix({ active }: { active: boolean }) {
   );
 }
 
-/** The Themes tab: built-in thumbnails, your own themes, and a way to make one (RES-2, RES-4). */
-export function ThemePicker({ themes, activeId, userName, onSelect, onCustomize, actions }: ThemePickerProps) {
+/** The Themes tab: built-in thumbnails, and the user's own themes from before (RES-2). */
+export function ThemePicker({ themes, activeId, userName, onSelect, onRemove }: ThemePickerProps) {
   const builtIn = themes.filter((theme) => theme.builtIn);
   const custom = themes.filter((theme) => !theme.builtIn);
   const active = themes.find((theme) => theme.id === activeId);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -59,7 +52,7 @@ export function ThemePicker({ themes, activeId, userName, onSelect, onCustomize,
         ))}
       </div>
 
-      <h2 className="mt-2.5 text-label text-muted">Your themes</h2>
+      {custom.length > 0 && <h2 className="mt-2.5 text-label text-muted">Your themes</h2>}
       {custom.length > 0 && (
         <div className="flex flex-col gap-1.5">
           {custom.map((theme) => {
@@ -90,50 +83,10 @@ export function ThemePicker({ themes, activeId, userName, onSelect, onCustomize,
           })}
         </div>
       )}
-      <button
-        type="button"
-        onClick={onCustomize}
-        className="flex flex-col gap-[3px] rounded-[10px] border border-dashed border-line-strong p-3.5 text-left text-control hover:border-line-strong"
-      >
-        <span className="font-medium">+ Make your own theme</span>
-        <span className="text-meta text-muted">Start from the current one and change fonts, color and layout.</span>
-      </button>
-
-      {actions && active && (
-        <div className="mt-2 flex flex-col gap-2 border-t border-line pt-4">
-          <p className="text-meta text-muted">
-            In use: <span className="text-ink">{active.name}</span>
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <Button variant="text" size="sm" aria-label={`Duplicate ${active.name}`} onClick={actions.duplicate}>
-              Duplicate
-            </Button>
-            <Button variant="text" size="sm" aria-label={`Export ${active.name}`} onClick={actions.exportFile}>
-              Export
-            </Button>
-            {!active.builtIn && (
-              <Button variant="danger-text" size="sm" aria-label={`Delete ${active.name}…`} onClick={actions.remove}>
-                Delete…
-              </Button>
-            )}
-          </div>
-          <Button variant="text" size="sm" className="self-start" onClick={() => fileInput.current?.click()}>
-            Import a theme…
-          </Button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".json,application/json"
-            tabIndex={-1}
-            aria-hidden="true"
-            className="hidden"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) actions.importFile(file);
-            }}
-          />
-        </div>
+      {active && !active.builtIn && (
+        <Button variant="danger-text" size="sm" className="self-start" onClick={onRemove}>
+          Delete {active.name}…
+        </Button>
       )}
     </div>
   );

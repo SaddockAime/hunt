@@ -1,12 +1,12 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { action, ActionError } from "@/lib/action";
+import { agentSearchSetupProblem } from "@/lib/agent/search";
+import { listAgentSearches, saveAgentSearch } from "@/lib/agent/searches";
 import { moveBack, removeArchived } from "@/lib/archive";
-import { isAiUsable } from "@/lib/ai/config";
-import { handOffFoundPosting, handsOffToClaude } from "@/lib/connector/handoff";
-import { loadJobSearchConfig, portalSetup, savePortals } from "@/lib/job-search/config";
 import { fullText } from "@/lib/job-search/find";
 import { foundPostingSchema, LIBRARY_SHOWS, LIBRARY_SORTS, POSTED_WITHIN, searchQuerySchema, sourceIdSchema } from "@/lib/job-search/search";
 import { findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
@@ -15,27 +15,32 @@ import { scoreLevelsProblem, type LevelsProblem } from "@/lib/profiles";
 import { libraryIds, listLibrary, markAllSeen, markSeen, splitPosting } from "@/lib/library";
 import { COVERS } from "@/lib/posting-coverage";
 import { removeSearch, retryPortal, runSearch, showMoreFor } from "@/lib/posting-searches";
+import { saveSettings } from "@/lib/settings-data";
 import { dismissPosting, savePosting, storePosting, unmarkPosting } from "@/lib/postings";
-import { scoringProblem } from "@/lib/scoring";
-import { loadScoringConfig } from "@/lib/scoring/config";
 
 // Find jobs (E14-6). Each search is kept with what it found (E14-10).
 // Postings come back from the screen as the search gave them, checked
 // against the posting shape.
 
-const postingRef = z.object({ source: sourceIdSchema, externalId: z.string().min(1).max(500) });
-const searchId = z.string().min(1).max(100);
-
-/** "I understand" under the Bundesagentur für Arbeit's note (#223), for a BA choice made before it, or by DOSSIER_JOBS_SOURCE. */
-export const acceptArbeitsagenturNote = action(z.object({}), async () => {
-  if (!portalSetup(await loadJobSearchConfig(), "ARBEITSAGENTUR")?.offered) throw new ActionError("The Bundesagentur für Arbeit isn't offered on this server.");
-  const acceptedAt = new Date().toISOString();
-  await savePortals(({ portals, keys }) => {
-    const current = portals.ARBEITSAGENTUR ?? { on: false, fields: {}, acceptedAt: null };
-    return { portals: { ...portals, ARBEITSAGENTUR: { ...current, acceptedAt } }, keys };
-  });
+/** "Look for me every day". With no search saved for it yet, the one on screen becomes it. */
+export const setDailySearch = action(z.object({ on: z.boolean(), query: searchQuerySchema }), async ({ on, query }, { toast }) => {
+  if (on) {
+    if ((await listAgentSearches()).length === 0) {
+      if (!query.keywords.trim() || !query.country) throw new ActionError("Search for a job in a country first: that search is the one run each day.");
+      await saveAgentSearch({ name: query.keywords.trim().slice(0, 100), query });
+    }
+    const problem = agentSearchSetupProblem(await listAgentSearches());
+    if (problem) throw new ActionError(problem);
+  }
+  await saveSettings({ agentEnabled: on });
+  revalidatePath("/jobs");
+  revalidatePath("/agent");
+  toast(on ? "hunt now looks for you once a day. What it finds waits under “See what it found”." : "The daily search is off.");
   return null;
 });
+
+const postingRef = z.object({ source: sourceIdSchema, externalId: z.string().min(1).max(500) });
+const searchId = z.string().min(1).max(100);
 
 /** "Search": asks the chosen source and keeps the search with what it found; gives its id, or what went wrong. */
 export const runJobSearch = action(z.object({ query: searchQuerySchema }), ({ query }) => runSearch(query));
@@ -78,7 +83,7 @@ const postingsCount = (count: number) => (count === 1 ? "1 posting" : `${count} 
 /** "Move back" in the Archive (E22-7), for one posting or those selected. */
 export const moveBackPostings = action(z.object({ postingIds }), async ({ postingIds }, { toast }) => {
   const count = await moveBack(postingIds);
-  toast(`${postingsCount(count)} moved back to Positions.`);
+  toast(`${postingsCount(count)} moved back to Jobs.`);
   return { count };
 });
 
@@ -157,21 +162,14 @@ export const restorePosting = action(postingRef.extend({ saved: z.boolean() }), 
 /**
  * "Score" (#208, E25-5): how well a posting fits one profile, or all of
  * them, in the background; a scoring under way is followed, not started
- * again. With the Claude connector on and no AI model of Dossier's own, a
- * Claude chat scores it instead (#221), unless Settings → Scoring chose another scoring model.
+ * again.
  */
 export const startScoringPosting = action(
   z.object({ posting: foundPostingSchema, profiles: scoreProfilesSchema }),
-  async ({ posting, profiles }): Promise<{ jobId: string } | { handoff: string } | { setLevels: LevelsProblem }> => {
+  async ({ posting, profiles }): Promise<{ jobId: string } | { setLevels: LevelsProblem }> => {
     // Scoring waits until the profile's levels are chosen (E24-3): the browser says so, with a link there. With all of them, it waits for none.
     const waiting = await scoreLevelsProblem(profiles);
     if (waiting) return { setLevels: waiting };
-    const scoring = await loadScoringConfig();
-    // The basic match is only the default while there's no AI (hunt): the connector's Claude chat scores better.
-    const defaultScorer = scoring.scorer === "AI" || (scoring.scorer === "BASIC" && !scoring.saved);
-    if (defaultScorer && (await handsOffToClaude(await isAiUsable()))) return { handoff: await handOffFoundPosting(posting, "score") };
-    const problem = await scoringProblem(scoring);
-    if (problem) throw new ActionError(problem);
     const key = scoreJobKey(posting);
     const [unfinished] = await findUnfinishedJobs(key);
     return { jobId: unfinished?.id ?? (await startJob(scorePostingJob, { posting, profiles }, { key })) };

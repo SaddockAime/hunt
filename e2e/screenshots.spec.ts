@@ -18,7 +18,7 @@ const OUT = "docs/screenshots";
 const SHOTS: readonly { name: string; path: string; ready: (page: Page) => Promise<void> }[] = [
   { name: "dashboard", path: "/", ready: (page) => expect(page.getByRole("heading", { level: 1 })).toBeVisible() },
   { name: "applications", path: "/applications", ready: (page) => expect(page.getByRole("heading", { level: 1, name: "Applications" })).toBeVisible() },
-  { name: "to-apply", path: "/apply", ready: (page) => expect(page.getByRole("heading", { level: 1, name: "To apply" })).toBeVisible() },
+  { name: "to-apply", path: "/apply", ready: (page) => expect(page.getByRole("heading", { level: 1, name: "Ready to send" })).toBeVisible() },
   { name: "positions", path: "/jobs", ready: (page) => expect(page.getByRole("heading", { level: 1 })).toBeVisible() },
   { name: "settings", path: "/settings", ready: (page) => expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible() },
 ];

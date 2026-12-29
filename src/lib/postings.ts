@@ -1,5 +1,6 @@
 import "server-only";
 
+import { currentUserId } from "@/lib/current-user";
 import type { Posting, Prisma } from "@/generated/prisma/client";
 import { closesAtOf } from "@/lib/closing-date";
 import { breakdownOf, isOlderScore } from "@/lib/fit";
@@ -8,7 +9,6 @@ import { stringsOf } from "@/lib/agent/candidates";
 import { lockAgentSearches } from "@/lib/agent/searches";
 import { prisma } from "@/lib/prisma";
 import { inBatches } from "@/lib/query-batches";
-import { TRACKED } from "@/lib/tracked-only";
 
 // Postings in the positions library (E22-5): every posting a search found,
 // and what the user did with it (E14-5): saved, dismissed, or started an
@@ -18,7 +18,7 @@ export type { PostingState };
 
 type PostingRef = { source: string; externalId: string };
 
-const whereRef = ({ source, externalId }: PostingRef) => ({ source_externalId: { source, externalId } });
+const whereRef = async ({ source, externalId }: PostingRef) => ({ userId_source_externalId: { userId: await currentUserId(), source, externalId } });
 
 function fieldsOf(found: FoundPosting) {
   // hunt: a closing day found once stays when a later, shorter answer doesn't give one.
@@ -67,7 +67,7 @@ export function foundFromPosting(posting: Posting): FoundPosting {
  */
 export async function storePosting(found: FoundPosting, marks: { savedAt?: Date | null; dismissedAt?: Date | null; seenAt?: Date; archivedAt?: null } = {}): Promise<Posting> {
   return prisma.$transaction(async (tx) => {
-    const where = whereRef(found);
+    const where = await whereRef(found);
     const existing = await tx.posting.findUnique({ where, select: { complete: true } });
     const { description, complete, ...rest } = fieldsOf(found);
     const text = existing?.complete && !complete ? {} : { description, complete };
@@ -84,7 +84,7 @@ export const savePosting = (found: FoundPosting) => storePosting(found, { savedA
 
 /** Dismiss: out of later searches, and out of Saved. Says whether it was saved, for Undo. */
 export async function dismissPosting(found: FoundPosting): Promise<{ wasSaved: boolean }> {
-  const before = await prisma.posting.findUnique({ where: whereRef(found), select: { savedAt: true } });
+  const before = await prisma.posting.findUnique({ where: await whereRef(found), select: { savedAt: true } });
   const posting = await storePosting(found, { dismissedAt: new Date(), savedAt: null, seenAt: new Date(), archivedAt: null });
   // Trimmed to what's needed to know it again (E22-5): it never comes back, and its text can be fetched again on Undo.
   await prisma.posting.update({ where: { id: posting.id }, data: { description: "", complete: false } });
@@ -107,7 +107,7 @@ export async function dismissPosting(found: FoundPosting): Promise<{ wasSaved: b
  */
 export async function unmarkPosting(ref: PostingRef, mark: "saved" | "dismissed", { saved = false }: { saved?: boolean } = {}): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const where = whereRef(ref);
+    const where = await whereRef(ref);
     if (!(await tx.posting.findUnique({ where, select: { id: true } }))) return;
     // It stays in the library either way: a search found it.
     await tx.posting.update({
@@ -150,7 +150,7 @@ export async function postingStates(found: readonly (PostingRef & { url: string 
       },
     })),
     // An agent draft waiting for review isn't applied for yet (#195).
-    db.application.findMany({ where: { ...TRACKED, postingUrl: { not: "" }, awaitingReview: false }, select: { id: true, postingUrl: true }, orderBy: { createdAt: "asc" } }),
+    db.application.findMany({ where: { postingUrl: { not: "" }, awaitingReview: false }, select: { id: true, postingUrl: true }, orderBy: { createdAt: "asc" } }),
     inBatches(refs, (batch) => db.postingScore.findMany({ where: { OR: batch }, include: { profile: { select: { name: true, sort: true, createdAt: true } } } })),
     // A posting the agent only skipped (E32-5) isn't one of its finds.
     inBatches(refs, (batch) => db.agentCandidate.findMany({ where: { OR: batch, skipReason: null }, select: { id: true, source: true, externalId: true, status: true, applicationId: true } })),

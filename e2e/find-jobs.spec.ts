@@ -17,7 +17,7 @@ test("searches, keeps postings, and starts an application from one", { tag: "@sm
   await expect(form.getByLabel("Country")).toHaveValue("nl");
   await form.getByRole("button", { name: "Search" }).click();
 
-  // A search lands on Positions, filtered to what it found (E22-5).
+  // A search lands on Jobs, filtered to what it found (E22-5).
   await expect(page).toHaveURL(/\/jobs\?found=c/);
   const list = page.getByRole("list", { name: "Postings" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
@@ -82,10 +82,9 @@ test("says when nothing was found", async ({ page }) => {
   await expect(page.getByText("No postings for “nothing” within 25 km of Rotterdam. Try a bigger radius or fewer words.")).toBeVisible();
 });
 
-test("tests the connection in Settings → Job search", async ({ page }) => {
+test("tests the connection in Settings → Job sources", async ({ page }) => {
   await page.goto("/settings?section=jobs");
   await expect(page.getByRole("switch", { name: /^JSearch/ })).toBeChecked();
-  await expect(page.getByLabel("API key")).toHaveAttribute("placeholder", "Using DOSSIER_JSEARCH_KEY · type one to save it here");
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(page.getByText(/^Connected · JSearch answered in/)).toBeVisible();
 });
@@ -119,41 +118,13 @@ test("scores a posting against the profile, and keeps the score (#208)", async (
   await sql(`DELETE FROM "PostingScore"`);
 });
 
-test("scores with Jev once it's chosen in Settings → Scoring (#274)", async ({ page }) => {
-  await resetData();
-  await page.goto("/settings?section=scoring");
-  await page.getByRole("radio", { name: "Jev by TypeSafe" }).click();
-  await expect(page.getByRole("note")).toContainText("Each posting you score goes to TypeSafe");
-  const key = page.getByLabel("TypeSafe key");
-  await key.fill("e2e-typesafe-key");
-  await key.press("Enter");
-  await expect(key).toHaveAttribute("placeholder", "Saved · type a new key to replace it");
-  await page.getByRole("button", { name: "Test connection" }).click();
-  await expect(page.getByText(/^Connected · jev-1\.14\.0 answered in/)).toBeVisible();
-
-  await page.goto("/jobs");
-  await page.getByRole("search", { name: "Search postings" }).getByRole("button", { name: "Search" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Senior Product Designer, Payments" })).toBeVisible();
-  await page.getByRole("button", { name: "Score", exact: true }).click();
-  // Jev answers the same questions (E25): every factor at the top but the past work, a level below.
-  const scored = page.getByRole("region", { name: "Senior Product Designer, Payments" });
-  await expect(scored.getByRole("img", { name: /^\d+ of \d+ requirements covered$/ })).toBeVisible({ timeout: 30_000 });
-  const fit = scored.getByRole("region", { name: "How it fits" });
-  await expect(fit.getByRole("listitem").first()).toHaveText(/^✓In favour: Requirements: You show 2 of 2 must-haves\.$/);
-  await expect(fit.getByRole("listitem").nth(1)).toHaveText(/^✓In favour: Work experience: You've done similar work, in another setting or with other tools\.$/);
-  expect((await sql<{ scoredWith: string }>(`SELECT "scoredWith" FROM "PostingScore"`))[0]?.scoredWith).toBe("score-posting-jev@2 (jev-1.14.0)");
-
-  await sql(`DELETE FROM "PostingScore"`);
-  await sql(`DELETE FROM "Setting" WHERE key IN ('scorer', 'typesafeKeyEnc')`);
-});
-
 test("searches FreeHire, which needs no key and has no radius", async ({ page }) => {
   const on = async (source: string, state: boolean) =>
-    expect.poll(async () => (JSON.parse((await sql<{ value: string }>(`SELECT value FROM "Setting" WHERE key = 'portals'`))[0]?.value ?? "{}") as Record<string, { on: boolean }>)[source]?.on).toBe(state);
+    expect.poll(async () => (JSON.parse((await sql<{ value: string }>(`SELECT value FROM "InstallSetting" WHERE key = 'portals'`))[0]?.value ?? "{}") as Record<string, { on: boolean }>)[source]?.on).toBe(state);
   await page.goto("/settings?section=jobs");
   // Any number of portals can be on (E22-3); this one searches FreeHire alone.
   await page.getByRole("switch", { name: /^FreeHire/ }).click();
-  await expect(page.getByText("No key needed. hunt searches FreeHire's public catalogue at freehire.me.")).toBeVisible();
+  await expect(page.getByText("No key needed.")).toBeVisible();
   await on("FREEHIRE", true);
   await page.getByRole("switch", { name: /^JSearch/ }).click();
   await on("JSEARCH", false);

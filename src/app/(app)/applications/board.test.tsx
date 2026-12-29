@@ -182,25 +182,21 @@ describe("the board (E9-2)", () => {
       return screen.findByRole("dialog", { name: "When's the interview?" });
     };
 
-    it("saves the date, in Google Calendar unless that's unticked (LB3)", async () => {
+    it("saves the date (LB3)", async () => {
       const user = userEvent.setup();
-      open({ calendar: true });
+      open();
       const dialog = await toInterview(user);
-      const box = within(dialog).getByRole("checkbox", { name: "Add to Google Calendar" });
-      expect(box).toBeChecked();
-      await user.click(box);
       fireEvent.change(within(dialog).getByLabelText("Date and time"), { target: { value: "2026-11-19T14:00" } });
       await user.click(within(dialog).getByRole("button", { name: "Save" }));
-      expect(setInterviewDate).toHaveBeenCalledWith({ id: "kestrel", at: new Date("2026-11-19T14:00").toISOString(), calendar: false });
+      expect(setInterviewDate).toHaveBeenCalledWith({ id: "kestrel", at: new Date("2026-11-19T14:00").toISOString() });
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
-    it("has no calendar box without Google, and Not yet known closes it with the move kept", async () => {
+    it("closes on Not yet known, with the move kept", async () => {
       vi.mocked(setInterviewDate).mockClear();
       const user = userEvent.setup();
       open();
       const dialog = await toInterview(user);
-      expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
       await user.click(within(dialog).getByRole("button", { name: "Not yet known" }));
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(setInterviewDate).not.toHaveBeenCalled();

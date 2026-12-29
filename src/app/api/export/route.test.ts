@@ -19,7 +19,7 @@ vi.mock("@/lib/settings-data", () => ({ saveSettings: vi.fn(async () => {}) }));
 const get = (query = "") => GET(new NextRequest(`http://localhost:3000/api/export${query}`), undefined);
 
 beforeEach(() => {
-  vi.mocked(getSession).mockResolvedValue({ persistent: false, issuedAt: new Date(), expiresAt: new Date() });
+  vi.mocked(getSession).mockResolvedValue({ userId: "owner", email: "owner@example.org", admin: false, persistent: false, issuedAt: new Date(), expiresAt: new Date() });
   vi.mocked(buildExport).mockClear();
   vi.mocked(saveSettings).mockReset().mockResolvedValue(undefined as never);
 });

@@ -1,44 +1,45 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 
+import { AccountForm } from "@/components/account-form";
 import { AuthFrame } from "@/components/auth-frame";
-import { OwnerCodeForm } from "@/components/owner-code-form";
-import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-store";
-import { CODE_FILE, RESET_CODE_MINUTES } from "@/lib/auth/owner-code";
-import { getSession } from "@/lib/auth/session";
-import { twoStepIsOn } from "@/lib/auth/two-step-store";
-import { isDesktopApp } from "@/lib/desktop";
-import { env } from "@/lib/env";
-import { installCommands, installKind } from "@/lib/install-kind";
+import { resetAccount } from "@/lib/auth/password-reset";
 import { WHERE_TAGLINE, whereHuntRuns } from "@/lib/where-hunt-runs";
+
+import { askForResetLink, chooseNewPassword } from "./actions";
 
 export const metadata: Metadata = { title: "Forgot your password?" };
 
-/**
- * hunt: "Forgot your password?". hunt writes a one-time code to its data
- * folder, and the code chooses a new password (owner-code.ts).
- */
-export default async function ResetPasswordPage() {
-  if (await getSession()) redirect("/");
-  if (isDesktopApp()) redirect("/login");
-  const command = installCommands(installKind())?.showCode?.reset ?? null;
+/** "Forgot your password?": asks for the email, and with the mailed link's token chooses the new one. */
+export default async function ResetPasswordPage({ searchParams }: PageProps<"/reset-password">) {
+  const { token } = await searchParams;
+  const account = typeof token === "string" ? await resetAccount(token) : null;
 
   return (
     <AuthFrame>
       <div className="flex w-full max-w-[420px] flex-col gap-8">
         <p className="font-serif text-[22px] leading-[1.3] tracking-[-0.01em] text-balance">{WHERE_TAGLINE[whereHuntRuns((await headers()).get("host"))]}</p>
-        {env.DOSSIER_PASSWORD ? (
-          <div className="flex flex-col gap-3 text-sm leading-[1.6] text-pretty">
-            <h1 className="font-serif text-[28px] leading-[1.15] tracking-[-0.01em]">Forgot your password?</h1>
-            <p>
-              This password is set with <code className="font-mono text-label">DOSSIER_PASSWORD</code> in hunt&apos;s settings file. Remove that line, or
-              put a new hash there, and restart hunt.
-            </p>
-          </div>
+        {typeof token === "string" && account ? (
+          <AccountForm
+            title="Choose a new password"
+            intro={<p>For {account.email}. Two-step sign-in is turned off with it; turn it on again in Settings → Sign-in.</p>}
+            fields={[
+              { name: "password", label: "New password", type: "password", autoComplete: "new-password" },
+              { name: "confirm", label: "The same password again", type: "password", autoComplete: "new-password" },
+            ]}
+            submit="Save and sign in"
+            hidden={{ token }}
+            action={chooseNewPassword}
+          />
         ) : (
-          <OwnerCodeForm purpose="reset" fileName={CODE_FILE.reset} command={command} minutes={RESET_CODE_MINUTES} minLength={MIN_PASSWORD_LENGTH} twoStepOn={twoStepIsOn()} />
+          <AccountForm
+            title="Forgot your password?"
+            intro={<p>{typeof token === "string" ? "That link was used already or is too old. Ask for a new one." : "Enter your email and hunt sends a link to choose a new one."}</p>}
+            fields={[{ name: "email", label: "Your email", type: "email", autoComplete: "username" }]}
+            submit="Send the link"
+            action={askForResetLink}
+          />
         )}
         <Link href="/login" className="self-start text-label text-muted underline underline-offset-3 hover:text-ink">
           Back to sign in

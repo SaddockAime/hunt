@@ -34,7 +34,7 @@ export function byBestFit<T extends { coverage: Coverage; at: number }>(a: T, b:
 /** The better of two coverages, as Best fit orders them. */
 export const betterCoverage = (a: Coverage, b: Coverage): Coverage => (byBestFit({ coverage: a, at: 0 }, { coverage: b, at: 0 }) <= 0 ? a : b);
 
-/** A cut-off: the agent's minimum and the Positions filter. */
+/** A cut-off: the agent's minimum and the Jobs filter. */
 export const COVERS = ["any", "half", "two-thirds", "all"] as const;
 export type Covers = (typeof COVERS)[number];
 

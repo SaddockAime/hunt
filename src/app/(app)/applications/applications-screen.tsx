@@ -15,7 +15,6 @@ import type { ApplicationStatus } from "@/generated/prisma/enums";
 import type { ApplicationRow } from "@/lib/applications-data";
 import { listHref, statusesIn, statusParamLabel, type ListParams, type StatusParam, type View } from "@/lib/applications-list";
 import { cn } from "@/lib/cn";
-import type { ReplyTracking } from "@/lib/reply-tracking";
 
 import { rememberListView, reorderBoard } from "./actions";
 import { Board } from "./board";
@@ -35,12 +34,10 @@ export type ApplicationsScreenProps = {
   archivedCount: number;
   /** hunt: applications ever sent, for "Where I applied" and its download. */
   sentCount?: number;
+  /** hunt: approved drafts waiting to be sent. */
+  readyCount?: number;
   /** Each open lane's sub-line (E29-3). */
   laneNotes?: Partial<Record<ApplicationStatus, string>>;
-  /** Google's calendar is in use, for the interview popover (E29-5). */
-  calendar?: boolean;
-  /** hunt isn't following replies (reply-tracking.ts) while applications wait on them: said under the title. */
-  tracking?: ReplyTracking;
 };
 
 const HINTS: Record<View, string> = {
@@ -57,7 +54,7 @@ const SEARCH_DELAY_MS = 250;
  * the search and the status tabs. Every change goes into the URL and the
  * server answers with the matching applications.
  */
-export function ApplicationsScreen({ params, rows, tabs, summary, empty, archivedCount, sentCount = 0, laneNotes, calendar = false, tracking }: ApplicationsScreenProps) {
+export function ApplicationsScreen({ params, rows, tabs, summary, empty, archivedCount, sentCount = 0, readyCount = 0, laneNotes }: ApplicationsScreenProps) {
   const router = useRouter();
   const [pending, startTransition] = useSafeTransition();
   const [query, setQuery] = useState(params.q);
@@ -141,6 +138,10 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
         description={summary}
         // New application is the sidebar's (E27-7).
         actions={
+          <>
+          <Link href="/apply" className={buttonClassName("secondary", "sm")}>
+            Ready to send{readyCount > 0 && ` (${readyCount})`}
+          </Link>
           <SegmentedControl<View>
             aria-label="View"
             size="sm"
@@ -151,22 +152,9 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
             value={params.view}
             onValueChange={(view) => go({ view })}
           />
+          </>
         }
       />
-      {tracking && (
-        <p className="px-4 pb-3 text-meta text-warning md:px-10">
-          {tracking.text}
-          {tracking.fix && (
-            <>
-              {" "}
-              <Link href={tracking.fix.href} className="font-medium text-ink underline underline-offset-2">
-                {tracking.fix.label}
-              </Link>
-            </>
-          )}
-        </p>
-      )}
-
       {empty ? (
         <FirstApplication />
       ) : (
@@ -222,7 +210,7 @@ export function ApplicationsScreen({ params, rows, tabs, summary, empty, archive
             {rows.length === 0 ? (
               <Nothing>{params.q ? `No applications match “${params.q}”.` : params.sent ? "Nothing you sent is in this view." : "Nothing in this view yet."}</Nothing>
             ) : board ? (
-              <Board rows={shown} statuses={statusesIn("all")} onMove={move} onReorder={reorder} notes={laneNotes} openClosed={status === "closed"} calendar={calendar} highlight={status} />
+              <Board rows={shown} statuses={statusesIn("all")} onMove={move} onReorder={reorder} notes={laneNotes} openClosed={status === "closed"} highlight={status} />
             ) : (
               // A status's own columns (E29-2); All and Closed keep the general list.
               hasOwnColumns(status) ? (

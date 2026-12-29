@@ -1,6 +1,6 @@
 import { isBoardLink } from "@/lib/dedupe";
 import { FREEMAIL } from "@/lib/free-mail";
-import { domainOf, findEmails, htmlToText } from "@/lib/startups/text";
+import { domainOf, findEmails, htmlToText } from "@/lib/web/text";
 
 // hunt: warning signs in a posting, worked out on this computer from its own
 // words and links, without AI and without asking anyone. It can't say a job

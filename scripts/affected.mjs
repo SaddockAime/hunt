@@ -43,11 +43,10 @@ const EVERYTHING = [
 ];
 /** Changes that can reach any browser test, and no unit test. */
 const EVERY_BROWSER_TEST = [/^playwright\.config\.ts$/, /^public\//, /^e2e\/(?!.*\.spec\.ts$)/];
-/** Changes no test here covers: the guides, the desktop app's own code (linted, not tested here), and how hunt is installed. */
+/** Changes no test here covers: the guides, and how hunt is installed. */
 const NOTHING = [
   /\.md$/,
   /^docs\//,
-  /^desktop\//,
   /^docker\//,
   /^Dockerfile/,
   /^compose[^/]*\.yml$/,
@@ -60,9 +59,6 @@ const NOTHING = [
   /^knip\.json$/,
   /^eslint\.config\./,
 ];
-/** The database's own code: these are tried on SQLite too. */
-const DATABASE_CODE = /^(prisma\/|src\/lib\/database|src\/test\/|vitest\.config|package\.json$|yarn\.lock$)|\.db\.test\.ts$/;
-
 const isTest = (file) => /\.test\.(ts|tsx|mts)$/.test(file);
 const isCode = (file) => /\.(ts|tsx|mts|mjs|js)$/.test(file);
 const matches = (patterns, file) => patterns.some((pattern) => pattern.test(file));
@@ -193,7 +189,7 @@ export function plan({ root, changed, full = false, exists = (file) => existsSyn
     .filter((name) => name.endsWith(".spec.ts"))
     .map((name) => `e2e/${name}`)
     .sort();
-  const everything = (why) => ({ unit: "all", unitFiles: [], e2e: "all", specs: [], sqlite: true, reasons: [why] });
+  const everything = (why) => ({ unit: "all", unitFiles: [], e2e: "all", specs: [], reasons: [why] });
   if (full) return everything("A full run was asked for.");
   if (!changed.length) return everything("No list of changed files: everything, to be safe.");
 
@@ -276,7 +272,6 @@ export function plan({ root, changed, full = false, exists = (file) => existsSyn
     specs: chosen,
     // The smoke set runs on the spec files that aren't run whole.
     rest: e2e === "some" ? specsThere.filter((spec) => !specs.has(spec)) : [],
-    sqlite: unit === "all" || changed.some((file) => DATABASE_CODE.test(file)),
     reasons,
   };
 }
@@ -369,7 +364,7 @@ function main() {
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(
       process.env.GITHUB_OUTPUT,
-      [`unit=${result.unit}`, `unit_files=${result.unitFiles.join(" ")}`, `e2e=${result.e2e}`, `specs=${result.specs.join(" ")}`, `rest=${(result.rest ?? []).join(" ")}`, `sqlite=${result.sqlite}`].join("\n") + "\n",
+      [`unit=${result.unit}`, `unit_files=${result.unitFiles.join(" ")}`, `e2e=${result.e2e}`, `specs=${result.specs.join(" ")}`, `rest=${(result.rest ?? []).join(" ")}`].join("\n") + "\n",
     );
   }
   if (process.env.GITHUB_STEP_SUMMARY) {

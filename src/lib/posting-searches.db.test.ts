@@ -27,7 +27,7 @@ const prisma = () => db.client!;
 
 const query = { ...EMPTY_QUERY, keywords: "product designer", place: "Hamburg", country: "de" };
 const useJSearch = () =>
-  saveSettings({ portals: { JSEARCH: { on: true, fields: {}, acceptedAt: null } }, portalKeysEnc: { JSEARCH: { key: encryptSecret(JOB_SOURCE_KEY, "ak_test") } } });
+  saveSettings({ portals: { JSEARCH: { on: true, fields: {} } }, portalKeysEnc: { JSEARCH: { key: encryptSecret(JOB_SOURCE_KEY, "ak_test") } } });
 
 beforeEach(async () => {
   await resetDatabase(prisma());
@@ -43,7 +43,7 @@ describe("runSearch (E22-4)", () => {
   const portalsOfSearch = async (id: string) => (await prisma().postingSearch.findUniqueOrThrow({ where: { id } })).portals;
 
   it("needs a portal switched on and a country", async () => {
-    expect(await runSearch(query)).toEqual({ ok: false, problem: "off", message: "Switch on a portal in Settings → Job search first." });
+    expect(await runSearch(query)).toEqual({ ok: false, problem: "off", message: "Switch on a portal in Settings → Job sources first." });
     await useJSearch();
     expect(await runSearch({ ...query, country: "" })).toMatchObject({ ok: false, problem: "no-country" });
     expect(await countSearches()).toBe(0);
@@ -64,7 +64,7 @@ describe("runSearch (E22-4)", () => {
 
   it("asks every portal switched on, skipping one that doesn't cover the country, and one failing never fails the rest", async () => {
     await saveSettings({
-      portals: { JSEARCH: { on: true, fields: {}, acceptedAt: null }, FREEHIRE: { on: true, fields: {}, acceptedAt: null }, ADZUNA: { on: true, fields: { appId: "a" }, acceptedAt: null } },
+      portals: { JSEARCH: { on: true, fields: {} }, FREEHIRE: { on: true, fields: {} }, ADZUNA: { on: true, fields: { appId: "a" } } },
       portalKeysEnc: { JSEARCH: { key: encryptSecret(JOB_SOURCE_KEY, "ak_test") } },
     });
     stubFetch((request) => (request.url.hostname === "freehire.me" ? json({}, { status: 503 }) : json(jsearchV2Page)));
@@ -81,15 +81,15 @@ describe("runSearch (E22-4)", () => {
   });
 
   it("says when no portal switched on covers the country", async () => {
-    await saveSettings({ portals: { ADZUNA: { on: true, fields: {}, acceptedAt: null } } });
+    await saveSettings({ portals: { ADZUNA: { on: true, fields: {} } } });
     expect(await runSearch({ ...query, country: "pe" })).toMatchObject({ ok: false, problem: "country", message: expect.stringContaining("Peru") });
     expect(await countSearches()).toBe(0);
   });
 
   it("says what's missing for a portal without its key, out of searches, or not answering", async () => {
-    await saveSettings({ portals: { JSEARCH: { on: true, fields: {}, acceptedAt: null } } });
+    await saveSettings({ portals: { JSEARCH: { on: true, fields: {} } } });
     let result = await runSearch(query, { wait: true });
-    expect(await portalsOfSearch(result.ok ? result.id : "")).toMatchObject([{ status: "failed", message: "Add your JSearch key in Settings → Job search first." }]);
+    expect(await portalsOfSearch(result.ok ? result.id : "")).toMatchObject([{ status: "failed", message: "Add your JSearch key in Settings → Job sources first." }]);
 
     await useJSearch();
     stubFetch(() => json({}, { status: 429 }));
@@ -214,7 +214,7 @@ describe("showMoreFor", () => {
     const run = await runSearch(query, { wait: true });
     const id = run.ok ? run.id : "";
     // The user switched portals meanwhile: the search goes on with its own.
-    await saveSettings({ portals: { JSEARCH: { on: false, fields: {}, acceptedAt: null }, ARBEITSAGENTUR: { on: true, fields: {}, acceptedAt: "2026-10-01T00:00:00.000Z" } } });
+    await saveSettings({ portals: { JSEARCH: { on: false, fields: {} }, ARBEITSAGENTUR: { on: true, fields: {} } } });
 
     const requests = stubFetch(() => json(jsearchV2LastPage));
     const more = await showMoreFor(id, { wait: true });

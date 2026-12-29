@@ -1,15 +1,13 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { applyHow } from "@/lib/apply-way";
-import { cache } from "react";
 
 import { activityTimeline } from "@/lib/activity";
 import { isAiConfigured } from "@/lib/ai/config";
 import { editsSchema, matchSchema } from "@/lib/application-data";
-import { loadRecord, pendingSuggestion, recordLines } from "@/lib/application-events";
+import { loadRecord, recordLines } from "@/lib/application-events";
 import { loadFilledAnswers } from "@/lib/answers-data";
 import { appliedBefore } from "@/lib/applied-before";
-import { applicationFlag, latestContact } from "@/lib/application-flag";
+import { applicationFlag } from "@/lib/application-flag";
 import { loadApplication, loadDocuments, readJson } from "@/lib/application-documents";
 import { formatShortDate } from "@/lib/dates";
 import { resolveFileName } from "@/lib/file-name";
@@ -19,21 +17,12 @@ import { regenerateUnitJob, unitJobKey } from "@/lib/jobs/regenerate-unit";
 import { findUnfinishedJobs } from "@/lib/jobs/runner";
 import { writeDocumentJobKey } from "@/lib/jobs/write-document";
 import { writeApplicationJob, writeApplicationJobKey } from "@/lib/jobs/write-application";
-import { anyChannelFor } from "@/lib/notifications/notify";
 import { checkRequirementsJobKey } from "@/lib/jobs/check-requirements";
 import { prepareJobKey } from "@/lib/jobs/prepare-interview";
 import { prepSchema } from "@/lib/interview-rounds";
 import { messageJobKey } from "@/lib/jobs/write-message";
 import { messageDraftSchema } from "@/lib/message-draft";
 import { emailJobKey } from "@/lib/jobs/write-email";
-import { googleConnection } from "@/lib/google/account";
-import { loadMailAccount } from "@/lib/mail/account";
-import { trackingFrom } from "@/lib/reply-tracking-data";
-import { sendingRoute } from "@/lib/mail/route";
-import { applicationSender } from "@/lib/mail/sender";
-import { loadAutopilotState } from "@/lib/autopilot/data";
-import { pullInterviewEvents } from "@/lib/google/availability";
-import { applicationChoices, loadConversation } from "@/lib/google/inbox-data";
 import { readFrozenCopy } from "@/lib/frozen-copy";
 import { profileUpdate } from "@/lib/profile-update";
 import { refineSuggestions } from "@/lib/refine-suggestions";
@@ -49,16 +38,8 @@ import { tabFrom } from "./tabs";
 import { listProfiles } from "@/lib/profiles";
 import { loadHistory } from "@/lib/application-history-data";
 
-/**
- * Takes an interview moved or deleted in Google Calendar into the
- * application, once per request and before anything reads it:
- * loadApplication is cached for the request, and the title reads it first.
- */
-const pullCalendar = cache((id: string) => pullInterviewEvents({ applicationId: id, signal: AbortSignal.timeout(3_000) }).catch(() => 0));
-
 export async function generateMetadata({ params }: PageProps<"/applications/[id]">): Promise<Metadata> {
   const { id } = await params;
-  await pullCalendar(id);
   const application = await loadApplication(id);
   return { title: application.title.trim() || "Untitled application" };
 }
@@ -66,8 +47,7 @@ export async function generateMetadata({ params }: PageProps<"/applications/[id]
 /** One application (PRD §6.5): its status, tailored documents, email, posting and notes. */
 export default async function ApplicationPage({ params, searchParams }: PageProps<"/applications/[id]">) {
   const [{ id }, { tab, start }] = await Promise.all([params, searchParams]);
-  await pullCalendar(id);
-  const [{ application, profile, liveProfile, sent, settings, baseThemeId, extracted, resume, letter, email, includeReferences, sections, ownSections, letterDate }, aiReady, unitJobs, refineJobs, emailJobs, timeZone, google, emails, themes, resumeJobs, letterJobs, checkJobs, prepareJobs, messageJobs, profiles, writingJobs, route, mailbox] =
+  const [{ application, profile, liveProfile, sent, settings, baseThemeId, extracted, resume, letter, email, includeReferences, sections, ownSections, letterDate }, aiReady, unitJobs, refineJobs, emailJobs, timeZone, themes, resumeJobs, letterJobs, checkJobs, prepareJobs, messageJobs, profiles, writingJobs] =
     await Promise.all([
       loadDocuments(id),
       isAiConfigured(),
@@ -75,8 +55,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       findUnfinishedJobs(refineJobKey(id)),
       findUnfinishedJobs(emailJobKey(id)),
       userTimeZone(),
-      googleConnection(),
-      loadConversation(id),
       loadThemes(),
       findUnfinishedJobs(writeDocumentJobKey(id, "RESUME")),
       findUnfinishedJobs(writeDocumentJobKey(id, "COVER_LETTER")),
@@ -86,22 +64,15 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       listProfiles(),
       // New application writing its documents on the server (E31-4).
       findUnfinishedJobs(writeApplicationJobKey(id)),
-      sendingRoute(),
-      loadMailAccount(),
     ]);
-  // A set of documents lives on the Documents screen: a link to it (a notification, an old tab) lands there.
-  if (application.documentsOnly) redirect(`/documents/${id}${tab === "letter" ? "?tab=letter" : ""}`);
-  // New application still writing its documents (E31-5): what it writes, and whether a notification will say when it's done.
+  // New application still writing its documents (E31-5): what it writes.
   const last = writingJobs.at(-1);
   const writingInput = last ? writeApplicationJob.input.safeParse(last.input) : null;
   const writing = last && writingInput?.success ? { id: last.id, write: writingInput.data.write } : null;
-  const notifies = writing ? await anyChannelFor("documents.written") : false;
   // Every change across the documents, and the answers (E30-11).
   const history = await loadHistory(id, application.messages);
-  // hunt: what the user approved and sent themselves, and what an app says they sent.
-  const [record, suggestion] = await Promise.all([loadRecord(id), pendingSuggestion(id)]);
-  // Where a mail linked here by mistake can go instead (public #134).
-  const moveTo = emails.some((mail) => mail.direction === "INCOMING") ? await applicationChoices(id) : [];
+  // hunt: what the user approved and sent themselves.
+  const record = await loadRecord(id);
 
   const match = readJson(matchSchema, application.match);
   const messages = application.messages
@@ -128,9 +99,8 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       lastStatusChange: application.events.reduce<Date | null>((latest, event) => (latest && latest > event.at ? latest : event.at), null),
       updatedAt: application.updatedAt,
       nextInterviewAt,
-      lastContactAt: latestContact(emails.at(-1)?.sentAt, application.contactedAt),
+      lastContactAt: application.contactedAt,
       decideBy: application.offer?.decideBy ?? null,
-      waitingReplies: emails.filter((mail) => mail.direction === "INCOMING" && !mail.handled).length,
     },
     { now: new Date(), quietDays: settings.quietDays, timeZone },
   );
@@ -162,7 +132,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         nextInterviewAt,
       }}
       timeZone={timeZone}
-      sentSuggestion={suggestion && !application.awaitingReview ? { status: suggestion.status } : null}
       journey={journey({ status, furthestStage: application.furthestStage, sentAt: application.sentAt, createdAt: application.createdAt, events: application.events })}
       wasSent={application.sentAt !== null}
       flag={flag}
@@ -193,7 +162,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         notes: round.notes,
         prep: readJson(prepSchema, round.prep),
       }))}
-      inCalendar={application.interviewEventId !== null}
       preparing={prepareJobs.at(-1)?.id ?? null}
       offer={
         application.offer && {
@@ -202,20 +170,17 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
           startDate: application.offer.startDate?.toISOString().slice(0, 10) ?? null,
           holidays: application.offer.holidays,
           office: application.offer.office,
-          fromEmail: application.offer.fromEmailId !== null,
         }
       }
       messageDraft={readJson(messageDraftSchema, application.messageDraft)}
       writingMessage={messageJobs.at(-1)?.id ?? null}
-      threadReady={application.emailThreadId !== null && route !== null && (route.kind !== "gmail" || (google.status === "connected" && google.canSend))}
       start={start === "prepare" || start === "follow-up" ? start : null}
       roles={liveProfile.experience.map((entry) => ({ id: entry.id, label: roleLabel(entry) }))}
       activity={activityTimeline({
         notes: application.notes,
         events: application.events,
-        record: recordLines(record, { sent: application.sentAt !== null }),
-        // hunt: the whole journey in one list: its mail, its interviews and its offer too.
-        emails: emails.map((mail) => ({ id: mail.id, incoming: mail.direction === "INCOMING", who: mail.fromName.trim() || mail.fromAddress, subject: mail.subject, sentAt: mail.sentAt })),
+        record: recordLines(record),
+        // hunt: the whole journey in one list: its interviews and its offer too.
         interviews: application.interviews.flatMap((round) => (round.at ? [{ id: round.id, round: round.round, at: round.at }] : [])),
         offer: application.offer && { at: application.offer.createdAt, salary: application.offer.salary },
         createdAt: application.createdAt,
@@ -228,21 +193,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       email={email}
       writingEmail={emailJobs.at(-1)?.id ?? null}
       writingDocuments={{ resume: resumeJobs.at(-1)?.id ?? null, letter: letterJobs.at(-1)?.id ?? null }}
-      writingApplication={writing && { jobId: writing.id, write: writing.write, notifies }}
+      writingApplication={writing && { jobId: writing.id, write: writing.write }}
       versions={Object.fromEntries(application.documents.map((document) => [document.kind, document._count.versions]))}
       checkingRequirements={checkJobs.at(-1)?.id ?? null}
       attachments={{ resume: resume ? fileName("RESUME") : null, letter: letter ? fileName("COVER_LETTER") : null }}
-      gmail={
-        google.status === "not-configured" && emails.length === 0 && !route
-          ? undefined
-          : {
-              sender: applicationSender(liveProfile.basics.name, route, google),
-              sentBefore: application.emailThreadId !== null,
-              emails,
-              moveTo,
-              reading: settings.gmailRead && ((google.status === "connected" && google.canRead) || mailbox !== null),
-            }
-      }
       profile={profile}
       paper={settings.paper}
       dateFormat={settings.dateFormat}
@@ -265,8 +219,6 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       letterDate={letterDate}
       initialTab={tabFrom(tab)}
       aiReady={aiReady}
-      autopilot={await loadAutopilotState(id)}
-      tracking={trackingFrom({ readOn: settings.gmailRead, aiReady, google, mailbox })}
       employerCheck={await loadEmployerCheck(company)}
       applyHelp={
         status === "DRAFT"

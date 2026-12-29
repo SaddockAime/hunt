@@ -10,7 +10,7 @@ import { portalAdapter } from "./engine";
 // hunt's own sources, read from answers recorded from the real services
 // (shortened): what each gives Find jobs, and what each asks of its service.
 
-vi.mock("@/lib/startups/robots", () => ({ robotsAllowed: async () => true, robotsAnswered: async () => true }));
+vi.mock("@/lib/web/robots", () => ({ robotsAllowed: async () => true, robotsAnswered: async () => true }));
 vi.mock("@/lib/posting-fetch", () => ({ fetchPosting: vi.fn(), guardedLookup: vi.fn() }));
 
 const himalayas = portalAdapter(builtInPortal("HIMALAYAS")!);

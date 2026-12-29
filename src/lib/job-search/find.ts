@@ -19,7 +19,7 @@ export async function askSource(
 ): Promise<({ ok: true; source: JobSource } & SearchPage) | SearchProblem> {
   const config = await loadJobSearchConfig();
   const from = source ?? enabledPortals(config)[0];
-  if (!from) return { ok: false, problem: "off", message: "Switch on a portal in Settings → Job search first." };
+  if (!from) return { ok: false, problem: "off", message: "Switch on a portal in Settings → Job sources first." };
   if (!query.country) return { ok: false, problem: "no-country", message: "Choose a country to search in." };
   try {
     const page = await searchPostings(from, credentialsFor(config, from), query, next, requestContext(from));

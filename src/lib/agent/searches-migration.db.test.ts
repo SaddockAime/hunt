@@ -1,22 +1,20 @@
 import { readFile } from "node:fs/promises";
-import { DatabaseSync } from "node:sqlite";
 
 import { Client } from "pg";
 import { describe, expect, it } from "vitest";
 
-import { isSqliteUrl } from "@/lib/database";
 import { testDatabaseUrl } from "@/test/db";
 
 import { legacyAgentQuery } from "./search";
 
 type Upgraded = {
-  searches: { id: string; name: string; enabled: boolean | number; sort: number; query: Record<string, unknown> }[];
+  searches: { id: string; name: string; enabled: boolean; sort: number; query: Record<string, unknown> }[];
   settings: { key: string; value: string }[];
   attributions: unknown[];
 };
 
-/** PostgreSQL: the actual migration against a minimal pre-upgrade schema, in a transaction that rolls back, schema and all. */
-async function upgradePostgres(value: string | null): Promise<Upgraded> {
+/** The actual migration against a minimal pre-upgrade schema, in a transaction that rolls back, schema and all. */
+async function upgrade(value: string | null): Promise<Upgraded> {
   const db = new Client({ connectionString: testDatabaseUrl() });
   await db.connect();
   try {
@@ -39,28 +37,6 @@ async function upgradePostgres(value: string | null): Promise<Upgraded> {
   }
 }
 
-/** SQLite: its own migration, against the same minimal schema in memory. */
-async function upgradeSqlite(value: string | null): Promise<Upgraded> {
-  const db = new DatabaseSync(":memory:");
-  try {
-    db.exec('CREATE TABLE "Setting" ("key" TEXT PRIMARY KEY, "value" TEXT)');
-    db.exec('CREATE TABLE "AgentCandidate" ("id" TEXT PRIMARY KEY)');
-    if (value !== null) db.prepare('INSERT INTO "Setting" VALUES (?, ?)').run("agentQuery", value);
-    db.prepare('INSERT INTO "Setting" VALUES (?, ?)').run("jsearchKeyEnc", "untouched");
-    db.exec(await readFile("prisma/sqlite/migrations/20261108114959_agent_searches/migration.sql", "utf8"));
-    const searches = db.prepare('SELECT * FROM "AgentSearch"').all() as unknown as (Omit<Upgraded["searches"][number], "query"> & { query: string })[];
-    return {
-      searches: searches.map((row) => ({ ...row, query: JSON.parse(row.query) as Record<string, unknown> })),
-      settings: db.prepare('SELECT * FROM "Setting"').all() as unknown as Upgraded["settings"],
-      attributions: db.prepare('SELECT * FROM "AgentCandidateSearch"').all(),
-    };
-  } finally {
-    db.close();
-  }
-}
-
-const upgrade = (value: string | null) => (isSqliteUrl(testDatabaseUrl()) ? upgradeSqlite(value) : upgradePostgres(value));
-
 // The job agent's one search becomes its first recurring search on upgrade (public PR 61),
 // exactly as an import of an older file converts it.
 describe("Agent search SQL upgrade", () => {
@@ -79,7 +55,7 @@ describe("Agent search SQL upgrade", () => {
     expect(searches).toHaveLength(expected ? 1 : 0);
     if (expected) {
       expect(searches[0]).toMatchObject({ id: "agent-search-legacy", name: "My search", sort: 0 });
-      expect(Boolean(searches[0].enabled)).toBe(true);
+      expect(searches[0].enabled).toBe(true);
       expect(searches[0].query.keywords).toBe(JSON.parse(value!).keywords.trim());
       expect(searches[0].query.country).toBe(value?.includes("DE") ? "de" : "");
       expect((searches[0].query.place as string).length).toBeLessThanOrEqual(200);

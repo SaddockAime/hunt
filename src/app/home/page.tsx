@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { passwordIsSet } from "@/lib/auth/password-store";
+import { hasAccounts } from "@/lib/auth/users";
 import { getSession } from "@/lib/auth/session";
 import { COLOR_SCHEME_COOKIE, parseColorScheme } from "@/lib/ui-preferences";
 import { whereHuntRuns } from "@/lib/where-hunt-runs";
@@ -19,5 +19,5 @@ export const metadata: Metadata = { title: "Welcome", robots: { index: false, fo
  */
 export default async function HomePage() {
   if (await getSession()) redirect("/");
-  return <HomeView where={whereHuntRuns((await headers()).get("host"))} passwordSet={passwordIsSet()} colorScheme={parseColorScheme((await cookies()).get(COLOR_SCHEME_COOKIE)?.value)} />;
+  return <HomeView where={whereHuntRuns((await headers()).get("host"))} hasAccounts={await hasAccounts()} colorScheme={parseColorScheme((await cookies()).get(COLOR_SCHEME_COOKIE)?.value)} />;
 }

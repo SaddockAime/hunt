@@ -1,13 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildExport, EXPORT_SCHEMA_VERSION } from "@/lib/data-export";
+import { runAs } from "@/lib/current-user";
+import { buildExport, EXPORT_SCHEMA_VERSION, type DossierExport } from "@/lib/data-export";
 import { ActionError } from "@/lib/action";
 import { importExport, parseExport } from "@/lib/data-import";
 import { EMPTY_QUERY, type FoundPosting } from "@/lib/job-search/search";
 import { loadSettings } from "@/lib/settings-data";
 import { postingStates } from "@/lib/postings";
 import * as postingsService from "@/lib/postings";
-import { createTestClient, resetDatabase, testsUseSqlite } from "@/test/db";
+import { createTestClient, resetDatabase } from "@/test/db";
 
 import { attributeAgentCandidates } from "./attribution";
 import { candidateData } from "./candidates";
@@ -25,6 +26,17 @@ const posting = (externalId: string): FoundPosting => ({
   source: "JSEARCH", externalId, title: externalId, company: "Co", place: "Berlin", remote: null, salary: "",
   postedAt: null, url: `https://example.org/${externalId}`, via: "", description: "Job", complete: true,
 });
+/** An export's searches and their links without the ids, which an import gives anew: a link is said by what it joins. */
+function attributionOf(data: DossierExport) {
+  const searches = new Map(data.agentSearches.map((search) => [search.id, search.name]));
+  const candidates = new Map(data.agentCandidates.map((candidate) => [candidate.id, candidate.externalId]));
+  return {
+    searches: data.agentSearches.map(({ name, query, enabled, sort, createdAt }) => ({ name, query, enabled, sort, createdAt })),
+    links: data.agentCandidateSearches
+      .map(({ searchId, candidateId, searchName, createdAt }) => ({ search: searchId && searches.get(searchId), candidate: candidates.get(candidateId), searchName, createdAt }))
+      .toSorted((a, b) => a.searchName.localeCompare(b.searchName)),
+  };
+}
 beforeEach(() => resetDatabase(client));
 afterAll(() => client.$disconnect());
 
@@ -113,13 +125,26 @@ describe("recurring Agent search storage", () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) throw new Error(parsed.error);
     await importExport(client, parsed.data);
-    expect((await buildExport(client)).agentSearches).toEqual(data.agentSearches);
-    expect((await buildExport(client)).agentCandidateSearches).toEqual(data.agentCandidateSearches);
-    expect(await client.setting.findUnique({ where: { key: "agentQuery" } })).toBeNull();
-    expect(await client.setting.findUnique({ where: { key: "agentRuns" } })).toMatchObject({ value: "[]" });
+    expect(attributionOf(await buildExport(client))).toEqual(attributionOf(data));
+    expect(await client.setting.findFirst({ where: { key: "agentQuery" } })).toBeNull();
+    expect(await client.setting.findFirst({ where: { key: "agentRuns" } })).toMatchObject({ value: "[]" });
     await importExport(client, { ...data, agentSearches: [], agentCandidates: [], agentCandidateSearches: [] });
     expect(await client.agentSearch.count()).toBe(0);
     expect(await client.agentCandidateSearch.count()).toBe(0);
+  });
+
+  it("imports one account's searches and links into another on the same server (hunt)", async () => {
+    const search = await saveAgentSearch(input, undefined, client);
+    await client.agentCandidate.create({ data: candidateData(posting("kept"), score) });
+    await attributeAgentCandidates(search, [posting("kept")]);
+    const data = await buildExport(client);
+    await client.user.create({ data: { id: "other", email: "other@example.org", passwordHash: "" } });
+    await runAs("other", async () => {
+      await importExport(client, data);
+      expect(attributionOf(await buildExport(client))).toEqual(attributionOf(data));
+    });
+    // The first account's rows are as they were.
+    expect(await buildExport(client)).toMatchObject({ agentSearches: data.agentSearches, agentCandidateSearches: data.agentCandidateSearches });
   });
 
   it("reads posting exclusions through the caller's transaction, including uncommitted changes", async () => {
@@ -132,7 +157,7 @@ describe("recurring Agent search storage", () => {
 
   it("restores dangling search references as historical labels and ignores links without candidates", async () => {
     const search = await saveAgentSearch(input, undefined, client);
-    const kept = await client.agentCandidate.create({ data: candidateData(posting("kept"), score) });
+    await client.agentCandidate.create({ data: candidateData(posting("kept"), score) });
     await attributeAgentCandidates(search, [posting("kept")]);
     const data = await buildExport(client);
     const link = data.agentCandidateSearches[0];
@@ -140,7 +165,7 @@ describe("recurring Agent search storage", () => {
       link, { ...link, id: "orphan-link", candidateId: "missing-candidate" },
     ] });
     expect(await client.agentCandidateSearch.findMany()).toEqual([
-      expect.objectContaining({ candidateId: kept.id, searchId: null, searchName: "Design" }),
+      expect.objectContaining({ candidateId: (await client.agentCandidate.findFirstOrThrow({ where: { externalId: "kept" } })).id, searchId: null, searchName: "Design" }),
     ]);
     expect(await client.agentCandidate.count()).toBe(1);
     expect(await client.agentSearch.count()).toBe(0);
@@ -163,11 +188,11 @@ describe("recurring Agent search storage", () => {
 
   it("does not restore historical attribution for dismissed candidates", async () => {
     const search = await saveAgentSearch(input, undefined, client);
-    const kept = await client.agentCandidate.create({ data: candidateData(posting("kept"), score) });
+    await client.agentCandidate.create({ data: candidateData(posting("kept"), score) });
     await attributeAgentCandidates(search, [posting("kept")]);
     const data = await buildExport(client);
     await importExport(client, { ...data, agentCandidates: data.agentCandidates.map((candidate) => ({ ...candidate, status: "DISMISSED" })) });
-    expect(await client.agentCandidate.findUnique({ where: { id: kept.id } })).toMatchObject({ status: "DISMISSED" });
+    expect(await client.agentCandidate.findFirst({ where: { externalId: "kept" } })).toMatchObject({ status: "DISMISSED" });
     expect(await client.agentCandidateSearch.count()).toBe(0);
   });
 
@@ -180,16 +205,17 @@ describe("recurring Agent search storage", () => {
       expect(states).toHaveBeenCalledTimes(2);
       for (const [, tx] of states.mock.calls) {
         expect(tx).toBeDefined();
-        expect(tx).not.toBe(client);
+        // Compared by identity alone: Vitest can't look through the client's proxy.
+        expect(tx === client).toBe(false);
       }
-      expect(states.mock.calls[0][1]).toBe(states.mock.calls[1][1]);
+      expect(states.mock.calls[0][1] === states.mock.calls[1][1]).toBe(true);
     } finally {
       states.mockRestore();
     }
   });
 
-  // PostgreSQL's advisory lock, watched in pg_locks. SQLite runs one transaction at a time anyway.
-  it.skipIf(testsUseSqlite())("waits behind a replacement's shared lock before reading candidates or creating attribution", async () => {
+  // PostgreSQL's advisory lock, watched in pg_locks.
+  it("waits behind a replacement's shared lock before reading candidates or creating attribution", async () => {
     const search = await saveAgentSearch(input, undefined, client);
     await client.agentCandidate.create({ data: candidateData(posting("kept"), score) });
     let release!: () => void;
@@ -230,7 +256,7 @@ describe("recurring Agent search storage", () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) throw new Error(parsed.error);
     await importExport(client, parsed.data);
-    expect(await listAgentSearches(client)).toEqual([expect.objectContaining({ id: "agent-search-legacy", name: "My search", query: { keywords: "Designer", country: "de", place: "Berlin", radiusKm: 25, remoteOnly: false, postedWithin: "any" } })]);
+    expect(await listAgentSearches(client)).toEqual([expect.objectContaining({ name: "My search", query: { keywords: "Designer", country: "de", place: "Berlin", radiusKm: 25, remoteOnly: false, postedWithin: "any" } })]);
     expect(await client.agentCandidateSearch.count()).toBe(0);
     expect(await client.setting.count({ where: { key: "agentQuery" } })).toBe(0);
   });

@@ -40,7 +40,7 @@ test("writes Getting ready for an interview on Prepare, and keeps its ticks (E30
 });
 
 test("keeps the offer, and drafts an acceptance to copy (E30-7)", async ({ page }) => {
-  await sql(`UPDATE "Application" SET status = 'OFFER', "emailThreadId" = NULL WHERE id = $1`, [id]);
+  await sql(`UPDATE "Application" SET status = 'OFFER' WHERE id = $1`, [id]);
   await page.goto(`/applications/${id}`);
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: /^Show how you fit/ }).click();
@@ -57,7 +57,7 @@ test("keeps the offer, and drafts an acceptance to copy (E30-7)", async ({ page 
 });
 
 test("drafts a follow-up for a quiet application, and I sent it starts Quiet for again (E30-8)", async ({ page }) => {
-  await sql(`UPDATE "Application" SET status = 'SENT', "sentAt" = $2, "emailThreadId" = NULL WHERE id = $1`, [id, daysAgo(30)]);
+  await sql(`UPDATE "Application" SET status = 'SENT', "sentAt" = $2 WHERE id = $1`, [id, daysAgo(30)]);
   await sql(`DELETE FROM "StatusEvent" WHERE "applicationId" = $1`, [id]);
   await page.goto(`/applications/${id}`);
   await page.waitForLoadState("networkidle");

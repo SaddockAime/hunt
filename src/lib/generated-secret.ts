@@ -31,7 +31,7 @@ function read(file: string): string | null {
  */
 export function withGeneratedSecret(source: Record<string, string | undefined>, log: (message: string) => void = console.info): Record<string, string | undefined> {
   if (source.DOSSIER_SECRET?.trim()) return source;
-  const dir = path.resolve(source.DOSSIER_DATA_DIR?.trim() || "/data");
+  const dir = path.resolve(/* turbopackIgnore: true */ source.DOSSIER_DATA_DIR?.trim() || "/data");
   const file = path.join(dir, SECRET_FILE);
   const saved = read(file);
   if (saved) return { ...source, DOSSIER_SECRET: saved };

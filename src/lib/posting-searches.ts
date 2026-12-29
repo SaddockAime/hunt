@@ -19,10 +19,9 @@ import {
   type StoredSearch,
 } from "@/lib/job-search/search";
 import { sourceCovers, sourceInfo } from "@/lib/job-search/sources";
-import { findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
+import { checkJobRoom, findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
 import { keepFound, portalsOf, postingsOfSearch, withStates } from "@/lib/library";
 import { logServerError } from "@/lib/log";
-import { loadInstalledPortals } from "@/lib/portals/installed";
 import { prisma } from "@/lib/prisma";
 
 // Searches kept until the user removes them (E14-10): what was asked, each
@@ -61,7 +60,6 @@ export async function runPortals(
   const search = await prisma.postingSearch.findUnique({ where: { id: searchId } });
   if (!search) return 0;
   // The portals the user added, known before their ids are checked (E23-3).
-  await loadInstalledPortals();
   const query = queryOf(search.query);
   let portals = portalsOf(search.portals);
   let added = 0;
@@ -121,12 +119,11 @@ async function startSearching(searchId: string, portals: readonly string[], more
 /**
  * Runs a search on every portal switched on that covers its country, and
  * keeps it: at once it's there, its portals waiting, and they're asked in
- * the background. With `wait`, it returns once they've all answered (for
- * the Claude connector, which wants the results).
+ * the background. With `wait`, it returns once they've all answered.
  */
 export async function runSearch(query: SearchQuery, { wait = false }: { wait?: boolean } = {}): Promise<{ ok: true; id: string } | SearchProblem> {
   const enabled = enabledPortals(await loadJobSearchConfig());
-  if (enabled.length === 0) return { ok: false, problem: "off", message: "Switch on a portal in Settings → Job search first." };
+  if (enabled.length === 0) return { ok: false, problem: "off", message: "Switch on a portal in Settings → Job sources first." };
   if (!query.country) return { ok: false, problem: "no-country", message: "Choose a country to search in." };
   const portals: SearchPortal[] = enabled.map((id) =>
     sourceCovers(id, query.country)
@@ -135,8 +132,9 @@ export async function runSearch(query: SearchQuery, { wait = false }: { wait?: b
   );
   const asked = portals.filter((portal) => portal.status === "waiting").map((portal) => portal.id);
   if (asked.length === 0) {
-    return { ok: false, problem: "country", message: `None of the portals switched on lists jobs in ${countryName(query.country)}. Switch on one that does in Settings → Job search.` };
+    return { ok: false, problem: "country", message: `None of the portals switched on lists jobs in ${countryName(query.country)}. Switch on one that does in Settings → Job sources.` };
   }
+  if (!wait) await checkJobRoom("beside");
   const search = await prisma.postingSearch.create({ data: { query, portals, found: 0 }, select: { id: true } });
   if (wait) await runPortals(search.id, asked);
   else await startSearching(search.id, asked);
@@ -149,7 +147,6 @@ export async function loadSearch(id?: string, { timeZone, now = new Date() }: { 
     ? await prisma.postingSearch.findUnique({ where: { id } })
     : await prisma.postingSearch.findFirst({ where: { agentSearchName: null }, orderBy: { createdAt: "desc" } });
   if (!search) return null;
-  await loadInstalledPortals();
   const portal = firstPortal(search);
   const source = portal?.id ?? search.source ?? "";
   const jobId = (await findUnfinishedJobs(`search:${search.id}`))[0]?.id ?? null;
@@ -169,13 +166,12 @@ export async function loadSearch(id?: string, { timeZone, now = new Date() }: { 
 
 /**
  * "Show more": the next page from each of the search's portals that has
- * more, into the library. In the background, unless `wait` (the connector),
- * which gives what it added.
+ * more, into the library. In the background, unless `wait`, which gives what
+ * it added.
  */
 export async function showMoreFor(id: string, { wait = false }: { wait?: boolean } = {}): Promise<{ ok: true; postings: ShownPosting[]; next: string | null } | SearchProblem> {
   const search = await prisma.postingSearch.findUnique({ where: { id } });
   if (!search) return { ok: false, problem: "changed", message: "That search is no longer kept. Search again." };
-  await loadInstalledPortals();
   const portals = portalsOf(search.portals).filter((portal) => portal.next && isJobSource(portal.id));
   if (portals.length === 0) return { ok: true, postings: [], next: null };
   const ids = portals.map((portal) => portal.id);
@@ -200,10 +196,10 @@ function stopped(portal: SearchPortal): SearchPortal {
 /** "Try again" on one portal that failed, or that a restart left waiting: asked again, in the background. */
 export async function retryPortal(searchId: string, portal: string): Promise<boolean> {
   const search = await prisma.postingSearch.findUnique({ where: { id: searchId }, select: { portals: true } });
-  await loadInstalledPortals();
   const running = (await findUnfinishedJobs(`search:${searchId}`)).length > 0;
   const portals = search ? portalsOf(search.portals).map((entry) => (running ? entry : stopped(entry))) : [];
   if (!portals.some((entry) => entry.id === portal && entry.status === "failed") || !isJobSource(portal)) return false;
+  await checkJobRoom("beside");
   await prisma.postingSearch.update({
     where: { id: searchId },
     data: { portals: portals.map((entry) => (entry.id === portal ? { ...entry, status: "waiting", message: null } : entry)) },

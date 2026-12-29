@@ -54,7 +54,7 @@ export function PasteStep({
   profiles: readonly { id: string; name: string }[];
   profileId: string | undefined;
   onProfile: (id: string) => void;
-  /** *Read the posting*, or *Write it with Claude* without a model of Dossier's own. */
+  /** *Read the posting*. */
   action: ReactNode;
   /** The text links under the box. */
   links: ReactNode;
@@ -143,7 +143,7 @@ export function PasteStep({
               Or start from one you saved
             </h2>
             <Link href="/jobs" className="text-[13px] text-muted hover:text-ink">
-              Positions →
+              Jobs →
             </Link>
           </div>
           <ul className="flex flex-col gap-1.5">

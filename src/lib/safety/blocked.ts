@@ -1,12 +1,13 @@
 import "server-only";
 
+import { currentUserId } from "@/lib/current-user";
 import type { Prisma } from "@/generated/prisma/client";
 import { AgentCandidateStatus } from "@/generated/prisma/enums";
 import { companyKey } from "@/lib/dedupe";
 import { prisma } from "@/lib/prisma";
 
 // hunt: companies the user never wants to see again. Blocking one dismisses
-// its postings in Positions and the job agent's finds, and whatever a later
+// its postings in Jobs and the job agent's finds, and whatever a later
 // search finds from it arrives dismissed (library.ts) and is skipped by the
 // agent (agent/run.ts). Names are matched as companies are everywhere else
 // (companyKey): "Acme Ltd" and "ACME" are one.
@@ -34,7 +35,7 @@ export async function blockCompany(name: string, now = new Date()): Promise<{ di
   const key = companyKey(name);
   if (!key) return null;
   return prisma.$transaction(async (tx) => {
-    await tx.blockedCompany.upsert({ where: { companyKey: key }, create: { companyKey: key, name: name.trim() }, update: {} });
+    await tx.blockedCompany.upsert({ where: { userId_companyKey: { userId: await currentUserId(), companyKey: key } }, create: { companyKey: key, name: name.trim() }, update: {} });
     const { count } = await tx.posting.updateMany({ where: { matchCompany: key, dismissedAt: null, applicationId: null }, data: { dismissedAt: now, savedAt: null, seenAt: now, archivedAt: null } });
     // The agent's finds from it, without a draft: out of its lists, known still, so they don't come back.
     const candidates = await tx.agentCandidate.findMany({ where: { status: AgentCandidateStatus.SCORED, applicationId: null }, select: { id: true, company: true } });
@@ -44,7 +45,7 @@ export async function blockCompany(name: string, now = new Date()): Promise<{ di
   });
 }
 
-/** Stops blocking a company. What was dismissed stays dismissed: it can be restored from Dismissed in Positions. */
+/** Stops blocking a company. What was dismissed stays dismissed: it can be restored from Dismissed in Jobs. */
 export async function unblockCompany(id: string): Promise<void> {
   await prisma.blockedCompany.deleteMany({ where: { id } });
 }

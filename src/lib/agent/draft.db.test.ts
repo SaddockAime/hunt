@@ -26,7 +26,6 @@ vi.mock("@/lib/profile-data", async () => {
   const { demoProfile } = await import("@/lib/demo-profile");
   return { loadProfile: async () => demoProfile() };
 });
-vi.mock("@/lib/notifications/notify", () => ({ emit: vi.fn(async () => 0) }));
 // The AI model scores, as Settings → Scoring has it by default (E25-7).
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
 vi.mock("@/lib/ai/config", () => ({ aiReadiness: async () => ((true) ? { state: "ready" } : { state: "no-provider", message: "Choose an AI provider in Settings → AI provider." }), isAiConfigured: async () => true }));
@@ -152,20 +151,6 @@ describe("preparing a draft (E16-5)", () => {
     await score(backend.id, 60, 3);
     const applicationId = await draftCandidate(id, context());
     expect(await prisma().application.findUniqueOrThrow({ where: { id: applicationId } })).toMatchObject({ profileId: backend.id });
-  });
-
-  it("says a draft is ready only when the agent prepared it on its own (E26-6)", async () => {
-    const { emit } = await import("@/lib/notifications/notify");
-    const { agentDraftJob } = await import("./draft");
-    vi.mocked(emit).mockClear();
-    const own = await candidate();
-    await agentDraftJob.run({ candidateId: own.id, auto: true }, context());
-    // Kept with no requirements, so no coverage to tell (E32-2).
-    expect(emit).toHaveBeenCalledWith("draft.ready", { applicationId: expect.any(String), title: posting.title, company: "Ledgerly", coverage: null });
-    vi.mocked(emit).mockClear();
-    const asked = await candidate({ ...posting, externalId: "ledgerly-3", url: "https://jobs.example/ledgerly-3" });
-    await agentDraftJob.run({ candidateId: asked.id, auto: false }, context());
-    expect(emit).not.toHaveBeenCalled();
   });
 
   it("makes one application, however often it's asked", async () => {

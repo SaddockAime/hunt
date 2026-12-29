@@ -56,7 +56,7 @@ describe("Jump to's search (E27-6)", () => {
     await prisma().posting.create({ data: { ...base, externalId: "3", title: "Designer, seen", seenAt: new Date() } });
     await prisma().posting.create({ data: { ...base, externalId: "4", title: "Designer, dismissed", dismissedAt: new Date() } });
     await prisma().posting.create({ data: { ...base, externalId: "5", title: "Designer, archived", archivedAt: new Date() } });
-    const group = (await searchJump("designer northwind")).find((entry) => entry.label === "Positions")!;
+    const group = (await searchJump("designer northwind")).find((entry) => entry.label === "Jobs")!;
     expect(group.results.map(({ label, detail, href }) => ({ label, detail, href })).sort((a, b) => a.label.localeCompare(b.label))).toEqual([
       { label: "Designer, new", detail: "New · Northwind", href: "/jobs?show=new&focus=JSEARCH%3A2" },
       { label: "Designer, saved", detail: "Saved · Northwind", href: "/jobs?show=saved&focus=JSEARCH%3A1" },
@@ -68,8 +68,8 @@ describe("Jump to's search (E27-6)", () => {
     expect(labels(await searchJump("back"))).toMatchObject({ Profiles: ["Backend"] });
     expect(labels(await searchJump("experience"))).toMatchObject({ Profiles: ["Experience"] });
     expect((await searchJump("experience")).find((group) => group.label === "Profiles")!.results[0].href).toBe("/profile?section=experience");
-    expect(labels(await searchJump("google"))).toMatchObject({ Settings: ["Google"] });
-    expect(labels(await searchJump("inbox"))).toMatchObject({ Screens: ["Inbox"] });
+    expect(labels(await searchJump("sources"))).toMatchObject({ Settings: ["Job sources"] });
+    expect(labels(await searchJump("home"))).toMatchObject({ Screens: ["Home"] });
   });
 
   it("says nothing when nothing matches", async () => {

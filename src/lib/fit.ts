@@ -3,7 +3,7 @@ import { z } from "zod";
 import { addUp, FACTORS, fitLines, type Breakdown, type FactorAnswers } from "@/lib/scoring/factors";
 
 // How well a posting fits a profile (#208, E16-2, E25): a score, with why.
-// Shared by Positions, New application and the Agent screen. A score from the
+// Shared by Jobs, New application and the Agent screen. A score from the
 // engine (E25) has its breakdown, one written in Claude chat too; one from
 // before it has only its reasons and red flags.
 

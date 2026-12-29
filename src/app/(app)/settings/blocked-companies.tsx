@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { neverShowCompany, showCompanyAgain } from "@/lib/safety/actions";
 
 /**
- * hunt: Settings → Job search → the companies never shown (safety/blocked.ts).
+ * hunt: Settings → Job sources → the companies never shown (safety/blocked.ts).
  * One is added here by name, or with "Never show this company" on a posting.
  */
 export function BlockedCompanies({ initial }: { initial: readonly { id: string; name: string }[] }) {
@@ -29,7 +29,7 @@ export function BlockedCompanies({ initial }: { initial: readonly { id: string; 
       <div className="flex flex-col gap-0.5">
         <h3 className="text-field font-medium">Companies you never want to see</h3>
         <p className="text-meta text-muted">
-          Their postings are dismissed as they arrive, in Positions and for the job agent. A name is matched however it&apos;s written: “Acme Ltd” and “ACME”
+          Their postings are dismissed as they arrive, in Jobs and for the daily search. A name is matched however it&apos;s written: “Acme Ltd” and “ACME”
           are one.
         </p>
       </div>

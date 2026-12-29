@@ -95,7 +95,7 @@ describe("the schedule (E16-4)", () => {
     const { startJob } = await import("@/lib/jobs/runner");
     const due = new Date("2026-10-20T06:00:00Z");
     expect(await startDueRun(due)).toBeNull();
-    await saveSettings({ agentEnabled: true, portals: { FREEHIRE: { on: true, fields: {}, acceptedAt: null } } });
+    await saveSettings({ agentEnabled: true, portals: { FREEHIRE: { on: true, fields: {} } } });
     await prisma().agentSearch.create({ data: { name: "Designer", query: { ...EMPTY_QUERY, keywords: "Designer", country: "nl" } } });
     expect(await startDueRun(due)).toBe("agent-job");
     expect(startJob).toHaveBeenCalledWith(expect.objectContaining({ type: "agent-scan" }), { manual: false }, { key: "agent" });

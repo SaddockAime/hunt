@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Coffee, MessagesSquare, Star, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Code, Coffee, MessagesSquare, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { COFFEE_URL, DISCORD_URL, REPOSITORY_URL } from "@/lib/releases";
@@ -29,9 +29,9 @@ function ExternalSidebarLink({ href, label, icon: Icon }: { href: string; label:
   );
 }
 
-/** The sidebar's link to the project's repository, for credits and support. */
+/** The sidebar's link to the source code, which the licence (AGPL-3.0) offers to everyone using this copy. */
 export function RepositoryLink() {
-  return <ExternalSidebarLink href={REPOSITORY_URL} label="Star on GitHub" icon={Star} />;
+  return <ExternalSidebarLink href={REPOSITORY_URL} label="Source code" icon={Code} />;
 }
 
 /** The sidebar's link to the maintainer's Buy Me a Coffee page, for donations. */

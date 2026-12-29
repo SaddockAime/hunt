@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { confirmTwoStep, newRecoveryCodes, startTwoStep, stopTwoStep } from "./sign-in-actions";
+import { changePassword, confirmTwoStep, newRecoveryCodes, startTwoStep, stopTwoStep } from "./sign-in-actions";
 import { SignInSection } from "./sign-in-section";
 
 const refresh = vi.fn();
@@ -13,16 +13,19 @@ vi.mock("./sign-in-actions", () => ({
   confirmTwoStep: vi.fn(),
   newRecoveryCodes: vi.fn(),
   stopTwoStep: vi.fn(async () => ({ ok: true, data: null })),
+  changePassword: vi.fn(),
 }));
 
 const CODES = ["aaaa-bbbb", "cccc-dddd"];
 
 beforeEach(() => vi.clearAllMocks());
 
+const email = "jane@example.org";
+
 describe("SignInSection (hunt)", () => {
   it("sets up two-step sign-in with a QR code, a link and the key, then shows the recovery codes once", async () => {
     vi.mocked(confirmTwoStep).mockResolvedValueOnce({ ok: false, error: "That code didn't work." }).mockResolvedValueOnce({ ok: true, data: { codes: CODES } });
-    render(<SignInSection view={{ desktop: false, on: false }} />);
+    render(<SignInSection email={email} view={{ on: false }} />);
     expect(screen.getByRole("status")).toHaveTextContent("Two-step sign-in is off");
     await userEvent.click(screen.getByRole("button", { name: "Set up two-step sign-in" }));
 
@@ -51,7 +54,7 @@ describe("SignInSection (hunt)", () => {
 
   it("asks for the password before new recovery codes or turning it off", async () => {
     vi.mocked(newRecoveryCodes).mockResolvedValue({ ok: true, data: { codes: CODES } });
-    render(<SignInSection view={{ desktop: false, on: true, since: "2026-12-01T10:00:00.000Z", recoveryLeft: 2 }} />);
+    render(<SignInSection email={email} view={{ on: true, since: "2026-12-01T10:00:00.000Z", recoveryLeft: 2 }} />);
     expect(screen.getByRole("status")).toHaveTextContent("Two-step sign-in is on");
     expect(screen.getByText(/2 recovery codes left\. Make new ones/)).toBeInTheDocument();
 
@@ -67,14 +70,27 @@ describe("SignInSection (hunt)", () => {
     expect(await screen.findByRole("list", { name: "Recovery codes" })).toBeInTheDocument();
   });
 
-  it("has nothing to set up in the desktop app", () => {
-    render(<SignInSection view={{ desktop: true }} />);
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.getByText(/the desktop app signs you in/)).toBeInTheDocument();
+  it("says whose sign-in it is, and changes the password once all three are typed", async () => {
+    vi.mocked(changePassword).mockResolvedValueOnce({ ok: false, error: "The two new passwords don't match." }).mockResolvedValueOnce({ ok: true, data: null });
+    render(<SignInSection email={email} view={{ on: false }} />);
+    expect(screen.getByText(/You sign in as jane@example\.org with your password/)).toBeInTheDocument();
+    const change = screen.getByRole("button", { name: "Change password" });
+    await userEvent.type(screen.getByLabelText("Your password now"), "correct horse");
+    await userEvent.type(screen.getByLabelText("New password"), "battery staple");
+    expect(change).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("The new password again"), "battery stapl");
+    await userEvent.click(change);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The two new passwords don't match.");
+
+    await userEvent.type(screen.getByLabelText("The new password again"), "e");
+    await waitFor(() => expect(change).toBeEnabled());
+    await userEvent.click(change);
+    expect(changePassword).toHaveBeenLastCalledWith({ current: "correct horse", password: "battery staple", confirm: "battery staple" });
+    await waitFor(() => expect(screen.getByLabelText("Your password now")).toHaveValue(""));
   });
 
   it("starts nothing until asked", () => {
-    render(<SignInSection view={{ desktop: false, on: false }} />);
+    render(<SignInSection email={email} view={{ on: false }} />);
     expect(startTwoStep).not.toHaveBeenCalled();
   });
 });

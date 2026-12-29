@@ -1,14 +1,12 @@
 import "server-only";
 
-import { DocumentKind, EmailDirection, type ApplicationStatus, type FunnelStage } from "@/generated/prisma/enums";
+import { DocumentKind, type ApplicationStatus, type FunnelStage } from "@/generated/prisma/enums";
 import { matchSchema, matchScore } from "@/lib/application-data";
 import { applyHow, type ApplyHow } from "@/lib/apply-way";
-import { applicationFlag, CLOSE_AFTER_DAYS, daysQuiet, latestContact, SENT_WAY, type ApplicationFlag } from "@/lib/application-flag";
-import { worthSuggesting } from "@/lib/google/matching";
+import { applicationFlag, CLOSE_AFTER_DAYS, daysQuiet, SENT_WAY, type ApplicationFlag } from "@/lib/application-flag";
 import { sortRows, updatedAgo, type Sort } from "@/lib/applications-list";
 import { formatCalendarDate, formatDateTime, formatShortDay } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
-import { TRACKED } from "@/lib/tracked-only";
 
 /** An application as the board and the list show it (E9-2, E9-3, E29). */
 export type ApplicationRow = {
@@ -38,10 +36,6 @@ export type ApplicationRow = {
   docs: { resume: boolean; letter: boolean };
   /** hunt: how a draft's posting asks for applications (apply-way.ts), so its button opens where that is done; null for what isn't a draft. */
   applyWay?: "EMAIL" | "SITE" | "UNKNOWN" | null;
-  /** The employer's latest mail: when, and from whom. */
-  lastReply: { on: string; from: string } | null;
-  /** Replies waiting for an answer (E15-3). */
-  waiting: number;
   /** The next interview, "Thu 19 Nov, 14:00", while in Interview. */
   nextInterview: string | null;
   /** Which round that is, once rounds are kept (E30-6). */
@@ -50,11 +44,8 @@ export type ApplicationRow = {
   salary: string;
   /** What it needs next (E27-2), as cards and rows show it. */
   flag: ApplicationFlag | null;
-  /**
-   * What hunt offers to do about it with one click: move it where the employer's latest mail points (read by the AI; it's only a suggestion), or close it after
-   * a long silence. Never done without the click.
-   */
-  suggestion?: { kind: "mail"; status: ApplicationStatus; emailId: string } | { kind: "quiet"; days: number } | null;
+  /** What hunt offers to do about it with one click: close it after a long silence. Never done without the click. */
+  suggestion?: { kind: "quiet"; days: number } | null;
   /** "Today", "3 days ago"… */
   updated: string;
   /** For the board, which shows the latest update first among cards without a place. */
@@ -68,15 +59,13 @@ export type RowOptions = {
   timeZone?: string;
   /** Days without news before a follow-up is due (E9-9); 7 unless set. */
   quietDays?: number;
-  /** Replies waiting per application (E15-3). */
-  replies?: ReadonlyMap<string, { count: number }>;
   now?: Date;
 };
 
 /** Every application, archived ones only when asked for, sorted for the list; agent drafts once approved (#195). */
-export async function loadApplicationRows({ archived, sort }: { archived: boolean; sort: Sort }, { timeZone, quietDays = 7, replies, now = new Date() }: RowOptions = {}) {
+export async function loadApplicationRows({ archived, sort }: { archived: boolean; sort: Sort }, { timeZone, quietDays = 7, now = new Date() }: RowOptions = {}) {
   const applications = await prisma.application.findMany({
-    where: { ...TRACKED, awaitingReview: false, ...(archived ? {} : { archivedAt: null }) },
+    where: { awaitingReview: false, ...(archived ? {} : { archivedAt: null }) },
     select: {
       id: true,
       title: true,
@@ -100,7 +89,6 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       documents: { select: { kind: true } },
       events: { select: { at: true }, orderBy: { at: "desc" }, take: 1 },
       record: { where: { kind: "APPROVED" }, select: { at: true }, orderBy: { at: "desc" }, take: 1 },
-      emails: { where: { dismissedAt: null }, select: { id: true, sentAt: true, direction: true, fromName: true, fromAddress: true, suggestedStatus: true }, orderBy: { sentAt: "desc" } },
     },
   });
   // hunt: how each draft's posting asks for applications, from its text, so the button opens where it's done. Drafts only: few, and the only ones with that button.
@@ -115,8 +103,6 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
   );
   const rows = applications.map((application) => {
     const match = matchSchema.safeParse(application.match);
-    const lastIncoming = application.emails.find((email) => email.direction === EmailDirection.INCOMING);
-    const waiting = replies?.get(application.id)?.count ?? 0;
     const flagFields = {
       status: application.status,
       deadline: application.deadline,
@@ -124,15 +110,12 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
       lastStatusChange: application.events[0]?.at ?? null,
       updatedAt: application.updatedAt,
       nextInterviewAt: application.nextInterviewAt,
-      lastContactAt: latestContact(application.emails[0]?.sentAt, application.contactedAt),
-      waitingReplies: waiting,
+      lastContactAt: application.contactedAt,
       decideBy: application.offer?.decideBy ?? null,
     };
     const quiet = application.status === "SENT" || application.status === "SCREENING";
     const quietFor = quiet ? daysQuiet(flagFields, now) : null;
-    const mail = application.emails.find((email) => email.direction === EmailDirection.INCOMING && email.suggestedStatus && worthSuggesting(application.status, email.suggestedStatus));
-    const suggestion: ApplicationRow["suggestion"] =
-      application.archivedAt !== null ? null : mail?.suggestedStatus ? { kind: "mail", status: mail.suggestedStatus, emailId: mail.id } : quietFor !== null && quietFor >= CLOSE_AFTER_DAYS ? { kind: "quiet", days: quietFor } : null;
+    const suggestion: ApplicationRow["suggestion"] = application.archivedAt === null && quietFor !== null && quietFor >= CLOSE_AFTER_DAYS ? { kind: "quiet", days: quietFor } : null;
     return {
       id: application.id,
       company: application.company.trim(),
@@ -154,8 +137,6 @@ export async function loadApplicationRows({ archived, sort }: { archived: boolea
         letter: application.documents.some((document) => document.kind === DocumentKind.COVER_LETTER),
       },
       applyWay: ways.get(application.id) ?? null,
-      lastReply: lastIncoming ? { on: formatShortDay(lastIncoming.sentAt, timeZone, now), from: lastIncoming.fromName.trim() || lastIncoming.fromAddress } : null,
-      waiting,
       nextInterview: application.status === "INTERVIEW" && application.nextInterviewAt ? formatDateTime(application.nextInterviewAt, timeZone, now) : null,
       round: null,
       // The offer's, once there is one (E30-7), else the posted one.

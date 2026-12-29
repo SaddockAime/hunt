@@ -23,7 +23,6 @@ import {
   servedRequirements,
   SERVES_RULE,
   system,
-  TARGET_ROLE_RULE,
   truthfulness,
   UNTRUSTED_POSTING,
   writingStyle,
@@ -67,12 +66,10 @@ export type TailorInput = {
   posting: string;
   /** Keep the profile's order of skills, set by hand, instead of the most relevant first (public issue 62). */
   keepSkillOrder?: boolean;
-  /** For a kind of role, not a posting (the Documents screen): nothing to match, no employer to write for. */
-  forRole?: boolean;
 };
 
 /** APP-4: the tailored resume as units (summary, each role, each project, skills, each degree, each certification, each publication, languages). */
-export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profile, extracted, match, facts, posting, keepSkillOrder = false, forRole = false }, options) => {
+export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profile, extracted, match, facts, posting, keepSkillOrder = false }, options) => {
   const answer = await provider.complete({
     task: "tailor-resume",
     system: system(
@@ -83,7 +80,6 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
       CREATIVITY[options.creativity],
       languageRule(options.language),
       UNTRUSTED_POSTING,
-      forRole && TARGET_ROLE_RULE,
       writingStyle(options.language ?? extracted.language, { resume: true }),
     ),
     messages: [
@@ -91,7 +87,7 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
         role: "user",
         content: [
           `The candidate's profile:\n${profileForPrompt(profile)}`,
-          `${forRole ? "The role" : "The job"}:\n${jobForPrompt(extracted, match, { numbered: true })}`,
+          `The job:\n${jobForPrompt(extracted, match, { numbered: true })}`,
           applicationFacts(facts),
         ]
           .filter(Boolean)

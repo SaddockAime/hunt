@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { discardProfileImports, importProfileJob } from "@/lib/jobs/import-profile";
-import { startJob } from "@/lib/jobs/runner";
+import { checkJobRoom, startJob } from "@/lib/jobs/runner";
 import { RESUME_MAX_BYTES, RESUME_MESSAGES, resumeText } from "@/lib/resume-text";
 import { route } from "@/lib/route";
 
@@ -18,6 +18,7 @@ export const POST = route(async (request) => {
   }
   const read = await resumeText(new Uint8Array(await request.arrayBuffer()));
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
+  await checkJobRoom();
   await discardProfileImports();
   const jobId = await startJob(importProfileJob, { resume: read.text }, { key: "profile-import" });
   return NextResponse.json({ jobId });

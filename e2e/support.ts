@@ -21,10 +21,9 @@ const suffix = SHARD_SUFFIX;
 export const APP_PORT = 3100 + SHARD * 10;
 export const FAKE_AI_PORT = 3999 - SHARD * 10;
 export const FAKE_JOBS_PORT = 3998 - SHARD * 10;
-export const FAKE_GOOGLE_PORT = 3997 - SHARD * 10;
-export const PASSWORD = "e2e-password";
-/** DOSSIER_PASSWORD for the run: `printf 'e2e-password' | yarn hash-password`. */
-const PASSWORD_HASH = "argon2id:m=19456,t=2,p=1:wk-0a22NLDwpNVDMxLY9rw:x4bAXEh9EtlaTIqLiHwF_omyDOpcPtwPrV0_SJx_y2c";
+/** The account the demo data makes (prisma/seed.ts): it runs the copy. */
+export const EMAIL = "jane@example.org";
+export const PASSWORD = "demo-password";
 export const STORAGE_STATE = `e2e/.auth/state${suffix}.json`;
 
 /**
@@ -47,29 +46,12 @@ function e2eDatabaseUrl(): string {
 export function appEnv(): Record<string, string> {
   return {
     DATABASE_URL: e2eDatabaseUrl(),
-    DOSSIER_PASSWORD: PASSWORD_HASH,
     DOSSIER_SECRET: "e2e-secret-e2e-secret-e2e-secret-e2e",
     DOSSIER_DATA_DIR: `/tmp/dossier-e2e${suffix}`,
-    DOSSIER_AI_PROVIDER: "openai",
-    DOSSIER_AI_URL: `http://localhost:${FAKE_AI_PORT}/v1`,
-    DOSSIER_AI_MODEL: "fake-model",
-    DOSSIER_AI_KEY: "e2e-fake-key",
-    // Find jobs searches the fake job sources (E14-9).
-    DOSSIER_JOBS_SOURCE: "jsearch",
-    DOSSIER_JSEARCH_KEY: "e2e-jsearch-key",
+    // The fake AI is on this machine.
+    HUNT_ALLOW_LOCAL_AI: "1",
+    // Every job source's requests go to the fake ones (E14-9).
     DOSSIER_JOBS_TEST_BASE_URL: `http://localhost:${FAKE_JOBS_PORT}`,
-    // Google's sign-in, Gmail and Calendar are the fake Google's (E15). It's
-    // only used once a spec enters an OAuth client in Settings → Google.
-    DOSSIER_GOOGLE_TEST_BASE_URL: `http://localhost:${FAKE_GOOGLE_PORT}`,
-    // A production server, so it would ask GitHub for the latest release daily.
-    DOSSIER_UPDATES_TEST_BASE_URL: `http://localhost:${FAKE_JOBS_PORT}/github`,
-    // A production server asks whether to send the usage ping (#172); resetData
-    // answers no, and a yes sends it to the fake job sources, never the project.
-    DOSSIER_USAGE_PING_TEST_URL: `http://localhost:${FAKE_JOBS_PORT}/ping`,
-    // Jev is the fake job sources' too, once a spec chooses it in Settings → Scoring (#274).
-    DOSSIER_TYPESAFE_TEST_BASE_URL: `http://localhost:${FAKE_JOBS_PORT}/typesafe`,
-    // A production server, so it would ask the project's backend for its notices (E18).
-    DOSSIER_API_URL: `http://localhost:${FAKE_JOBS_PORT}/v1`,
     PORT: String(APP_PORT),
   };
 }
@@ -91,23 +73,12 @@ export async function setProfileSetting(key: string, value: string | null): Prom
   else await sql(`UPDATE "Profile" SET settings = jsonb_set(settings, ARRAY[$1::text], to_jsonb($2::text)) WHERE id = ${FIRST_PROFILE}`, [key, value]);
 }
 
-/** USAGE_PING_TEXT_VERSION in src/lib/usage-ping.ts, which a spec can't import (it's server-only). */
-const USAGE_PING_TEXT_VERSION = "1";
+/** The signed-up demo account's id, as SQL. */
+export const DEMO_USER = `(SELECT id FROM "User" WHERE email = '${EMAIL}')`;
 
-/** Answers the usage ping question (#172) as if in the dialog; null leaves it unanswered, so the dialog shows. */
-export async function answerUsagePing(choice: "on" | "off" | null): Promise<void> {
-  await sql(`DELETE FROM "Setting" WHERE key IN ('usagePingChoice', 'usagePingChoiceAt', 'usagePingChoiceText')`);
-  if (!choice) return;
-  await sql(
-    `INSERT INTO "Setting" (key, value, "updatedAt") VALUES ('usagePingChoice', $1, now()), ('usagePingChoiceAt', $2, now()), ('usagePingChoiceText', $3, now())`,
-    [choice, new Date().toISOString(), USAGE_PING_TEXT_VERSION],
-  );
-}
-
-/** The usage pings the fake receiver got so far. */
-export async function fakePings(): Promise<{ id: string; version: string }[]> {
-  const response = await fetch(`http://localhost:${FAKE_JOBS_PORT}/pings`);
-  return ((await response.json()) as { pings: { id: string; version: string }[] }).pings;
+/** Sets one of the demo account's settings (src/lib/settings.ts), stored as text. */
+async function setSetting(key: string, value: string): Promise<void> {
+  await sql(`INSERT INTO "Setting" ("userId", key, value, "updatedAt") VALUES (${DEMO_USER}, $1, $2, now()) ON CONFLICT ("userId", key) DO UPDATE SET value = excluded.value`, [key, value]);
 }
 
 /** Where the seeded data is kept between resets: a copy of every table, beside the real ones. */
@@ -141,11 +112,7 @@ async function inOneGo(statements: string[]): Promise<void> {
   }
 }
 
-/**
- * Once a run, before the specs (e2e/setup.ts): empties every table, loads the
- * built-in themes and the demo data with the usage ping question answered
- * no, and keeps a copy for resetData to put back.
- */
+/** Empties every table and loads the demo data, with the fake AI chosen for its account. */
 export async function seedData(): Promise<void> {
   const tables = await publicTables();
   await inOneGo([`TRUNCATE TABLE ${tables.join(", ")} RESTART IDENTITY CASCADE`]);
@@ -153,19 +120,26 @@ export async function seedData(): Promise<void> {
     env: { ...process.env, DATABASE_URL: e2eDatabaseUrl() },
     stdio: "pipe",
   });
-  await answerUsagePing("off");
+  await setSetting("provider", "OPENAI");
+  await setSetting("baseUrl", `http://localhost:${FAKE_AI_PORT}/v1`);
+  await setSetting("model", "fake-model");
+}
+
+/** Keeps a copy of every table for resetData to put back; once a run, after e2e/setup.ts. */
+export async function keepData(): Promise<void> {
+  const tables = await publicTables();
   await inOneGo([`DROP SCHEMA IF EXISTS ${SNAPSHOT} CASCADE`, `CREATE SCHEMA ${SNAPSHOT}`, ...tables.map((table) => `CREATE TABLE ${SNAPSHOT}.${table} AS TABLE public.${table}`)]);
 }
 
 /**
- * Back to the demo data as seedData left it. hunt: put back from the copy in
+ * Back to the data as e2e/setup.ts left it. hunt: put back from the copy in
  * one transaction, which takes a fraction of a second; running the seed
  * again each time (yarn, the Prisma CLI and the seed script) took seconds,
  * about 75 times a run.
  */
 export async function resetData(): Promise<void> {
   const [{ exists }] = await sql<{ exists: boolean }>("SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1) AS exists", [SNAPSHOT]);
-  if (!exists) return seedData();
+  if (!exists) throw new Error("No kept copy of the data: e2e/setup.ts makes it.");
   const tables = await publicTables();
   const kept = new Set((await sql<{ tablename: string }>("SELECT tablename FROM pg_tables WHERE schemaname = $1", [SNAPSHOT])).map(({ tablename }) => `"${tablename}"`));
   await inOneGo([
@@ -176,32 +150,10 @@ export async function resetData(): Promise<void> {
   ]);
 }
 
-/** The startups' pages the app asked the fake sites for (#222), with its user agent. */
-export async function fakeStartupRequests(): Promise<{ url: string; userAgent: string }[]> {
-  const response = await fetch(`http://localhost:${FAKE_JOBS_PORT}/startup-requests`);
+/** The website pages the app asked the fake sites for, with its user agent. */
+export async function fakeSiteRequests(): Promise<{ url: string; userAgent: string }[]> {
+  const response = await fetch(`http://localhost:${FAKE_JOBS_PORT}/site-requests`);
   return ((await response.json()) as { requests: { url: string; userAgent: string }[] }).requests;
-}
-
-/** What the fake notification webhook got (E26-2), newest last. */
-export async function fakeWebhookPosts(): Promise<{ signature?: string; event?: string; body: string }[]> {
-  const response = await fetch(`http://localhost:${FAKE_JOBS_PORT}/webhook-posts`);
-  return ((await response.json()) as { posts: { signature?: string; event?: string; body: string }[] }).posts;
-}
-
-/** What the fake backend answers from now on (E18): these notices, 503, or no answer at all. */
-export async function fakeAnnouncements(announcements: unknown[], answer: "ok" | "down" | "silent" = "ok"): Promise<void> {
-  await fetch(`http://localhost:${FAKE_JOBS_PORT}/announcement-answer`, { method: "POST", body: JSON.stringify({ announcements, answer }) });
-}
-
-/** The portal catalog the fake backend serves at /v1/portals (E23). */
-export async function fakeCatalog(catalog: { portals: unknown[]; withdrawn: unknown[] }): Promise<void> {
-  await fetch(`http://localhost:${FAKE_JOBS_PORT}/portals-answer`, { method: "POST", body: JSON.stringify({ commit: "e2e", ...catalog }) });
-}
-
-/** The requests the fake backend got so far, with their headers. */
-export async function fakeAnnouncementRequests(): Promise<{ url: string; headers: Record<string, string> }[]> {
-  const response = await fetch(`http://localhost:${FAKE_JOBS_PORT}/announcement-requests`);
-  return ((await response.json()) as { requests: { url: string; headers: Record<string, string> }[] }).requests;
 }
 
 /** How many searches the fake JSearch has answered so far (E14-10). */
@@ -210,52 +162,11 @@ export async function fakeJobSearches(): Promise<number> {
   return ((await response.json()) as { searches: number }).searches;
 }
 
-export type FakeEvent = {
-  id: string;
-  summary: string;
-  start: { dateTime?: string; date?: string };
-  end: { dateTime?: string; date?: string };
-  extendedProperties?: { private?: Record<string, string> };
-  htmlLink: string;
-};
-export type FakeGoogleState = { sent: { id: string; threadId: string; raw: string; text: string; attachments: string[] }[]; events: FakeEvent[]; revoked: number; granted: string };
-
-/** What the fake Google has been sent so far (E15). */
-export async function fakeGoogle(): Promise<FakeGoogleState> {
-  const response = await fetch(`http://localhost:${FAKE_GOOGLE_PORT}/state`);
-  return (await response.json()) as FakeGoogleState;
-}
-
 /** What the fake AI was last asked, as one text (GET /last), to check what a prompt carried. */
 export async function lastPrompt(): Promise<string> {
   const response = await fetch(`http://localhost:${FAKE_AI_PORT}/last`);
   const { messages } = (await response.json()) as { messages: { content: string }[] };
   return messages.map((message) => message.content).join("\n\n");
-}
-
-/** Changes the fake Google's calendar as if in Google Calendar (E15-6): adds an event, or changes or deletes one by its id. */
-export async function inFakeCalendar(method: "POST" | "PATCH" | "DELETE", id?: string, body?: Partial<FakeEvent>): Promise<FakeEvent> {
-  const response = await fetch(`http://localhost:${FAKE_GOOGLE_PORT}/test/events${id ? `/${id}` : ""}`, { method, body: body && JSON.stringify(body) });
-  return (await response.json()) as FakeEvent;
-}
-
-/** Enters the fake Google's OAuth client in Settings → Google and connects (E15). */
-export async function connectFakeGoogle(page: Page): Promise<void> {
-  await page.goto("/settings?section=google");
-  await page.getByLabel("Client ID").fill("e2e-google-client.apps.googleusercontent.com");
-  await page.getByLabel("Client ID").press("Enter");
-  await page.getByLabel("Client secret").fill("e2e-google-secret");
-  await page.getByLabel("Client secret").press("Enter");
-  await page.getByRole("link", { name: "Connect Google account" }).click();
-  await page.getByRole("status").filter({ hasText: "Connected as" }).waitFor();
-}
-
-/** Disconnects Google and forgets its mail and client, so other specs see it not set up. */
-export async function forgetGoogle(): Promise<void> {
-  await sql(`DELETE FROM "EmailMessage"`);
-  await sql(`DELETE FROM "GoogleAccount"`);
-  await sql(`DELETE FROM "Setting" WHERE key IN ('googleClientId', 'googleClientSecretEnc')`);
-  await sql(`UPDATE "Application" SET "interviewEventId" = NULL, "interviewCalendarId" = NULL`);
 }
 
 /**
@@ -309,6 +220,13 @@ export function drawnColor(locator: Locator, property: string): Promise<string> 
     const drawn = layers.reduceRight((below, [r, g, b, alpha = 1]) => [r, g, b].map((channel, i) => channel * alpha + below[i] * (1 - alpha)), [255, 255, 255]);
     return `#${drawn.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("")}`;
   }, property);
+}
+
+/** Signs in on the sign-in page, which must be showing. */
+export async function signIn(page: Page, password = PASSWORD): Promise<void> {
+  await page.getByLabel("Email").fill(EMAIL);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
 }
 
 /**

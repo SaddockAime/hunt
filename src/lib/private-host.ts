@@ -1,7 +1,7 @@
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/;
 
 /** This computer, or an address on a home or office network: a private IPv4 range, a name without a dot, or .local, .lan, .internal, .home.arpa. */
-export function isPrivateHost(hostname: string): boolean {
+function isPrivateHost(hostname: string): boolean {
   const ip = IPV4.exec(hostname);
   if (ip) {
     const [a, b] = [Number(ip[1]), Number(ip[2])];

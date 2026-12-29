@@ -141,6 +141,6 @@ describe("“Paste the form's questions” (hunt)", () => {
     expect(await answerFormQuestions({ id: "sent", questions: "Terms and conditions" })).toMatchObject({ ok: false, error: expect.stringContaining("No questions were found") });
 
     ai.ready = false;
-    expect(await answerFormQuestions({ id: "sent", questions: "Why?" })).toMatchObject({ ok: false, error: expect.stringContaining("needs an AI provider") });
+    expect(await answerFormQuestions({ id: "sent", questions: "Why?" })).toMatchObject({ ok: false, error: expect.stringContaining("needs your AI key") });
   });
 });

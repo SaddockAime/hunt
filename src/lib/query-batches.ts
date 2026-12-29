@@ -1,7 +1,7 @@
 /**
  * How many items one query asks about. A filter with a part per posting
  * takes two values for each (its source and id), three with the job agent's
- * dedupe key, and SQLite refuses a query with more than 999 (public 174).
+ * dedupe key, and Postgres refuses a query with more than 65,535.
  */
 const BATCH = 250;
 

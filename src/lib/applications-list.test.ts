@@ -90,7 +90,6 @@ describe("statusSummary (E29-1)", () => {
     company: "Acme",
     role: "Designer",
     quietDays: null,
-    waiting: 0,
     nextInterview: null,
     flag: null,
     ...extra,
@@ -101,7 +100,7 @@ describe("statusSummary (E29-1)", () => {
       "2 waiting to hear back. Meridian Bank has been quiet for 14 days.",
     );
     expect(statusSummary("DRAFT", [summaryRow("DRAFT", { flag: { kind: "apply-by", soon: true, due: null } }), summaryRow("DRAFT")])).toBe("2 drafts. 1 due this week.");
-    expect(statusSummary("SCREENING", [summaryRow("SCREENING", { waiting: 2 })])).toBe("1 in screening. 2 replies are waiting for you.");
+    expect(statusSummary("SCREENING", [summaryRow("SCREENING")])).toBe("1 in screening.");
     expect(
       statusSummary("INTERVIEW", [
         summaryRow("INTERVIEW", { company: "Later", nextInterview: "Fri 20 Nov, 10:00", flag: { kind: "interview", soon: true, due: new Date("2026-11-20T09:00:00Z") } }),
@@ -192,8 +191,8 @@ describe("resolveListParams (E9-4, LST-7, E29-1)", () => {
 });
 
 describe("rowAction (E29-2, E29-4)", () => {
-  const base = { waiting: 0, docs: { resume: true, letter: true }, flag: null };
-  it("names the next thing to do, shorter on a card, with a waiting reply first", () => {
+  const base = { docs: { resume: true, letter: true }, flag: null };
+  it("names the next thing to do, shorter on a card", () => {
     expect(rowAction({ ...base, status: "DRAFT", applyWay: "EMAIL" }, "card")).toEqual({ label: "Send", tab: "email" });
     expect(rowAction({ ...base, status: "DRAFT", docs: { resume: false, letter: false } }, "list")).toEqual({ label: "Finish draft", tab: "resume" });
     expect(rowAction({ ...base, status: "SENT" }, "card")).toBeNull();
@@ -206,13 +205,13 @@ describe("rowAction (E29-2, E29-4)", () => {
     expect(rowAction({ ...base, status: "DRAFT", applyWay: "SITE", docs: { resume: false, letter: false } }, "list")).toEqual({ label: "Finish draft", tab: "resume" });
     expect(rowAction({ ...base, status: "SENT", flag: { kind: "quiet" }, applyWay: "SITE" }, "card")).toEqual({ label: "Follow up", tab: "email", start: "follow-up" });
     expect(rowAction({ ...base, status: "SENT", flag: { kind: "quiet" } }, "card")).toEqual({ label: "Follow up", tab: "email", start: "follow-up" });
-    expect(rowAction({ ...base, status: "SCREENING", waiting: 1 }, "card")).toEqual({ label: "Answer", tab: "conversation" });
+    expect(rowAction({ ...base, status: "SCREENING" }, "card")).toBeNull();
     expect(rowAction({ ...base, status: "INTERVIEW" }, "card")).toEqual({ label: "Prepare", tab: "resume", start: "prepare" });
     expect(rowAction({ ...base, status: "OFFER" }, "list")).toEqual({ label: "Review offer", tab: "resume" });
-    expect(rowAction({ ...base, status: "REJECTED", waiting: 1 }, "card")).toBeNull();
+    expect(rowAction({ ...base, status: "REJECTED" }, "card")).toBeNull();
     // The application's header says it in full (E30-2).
     expect(rowAction({ ...base, status: "DRAFT", applyWay: "EMAIL" }, "header")).toEqual({ label: "Review and send", tab: "email" });
-    expect(rowAction({ ...base, status: "SCREENING", waiting: 2 }, "header")).toEqual({ label: "Answer reply", tab: "conversation" });
+    expect(rowAction({ ...base, status: "SCREENING", flag: { kind: "quiet" } }, "header")).toEqual({ label: "Draft a follow-up", tab: "email", start: "follow-up" });
   });
 });
 
@@ -223,7 +222,6 @@ describe("laneNotes (E29-3)", () => {
     company: "Acme",
     role: "Designer",
     quietDays: null,
-    waiting: 0,
     nextInterview: null,
     flag: null,
     ...extra,
@@ -234,7 +232,7 @@ describe("laneNotes (E29-3)", () => {
       lane("DRAFT", null, { flag: { kind: "apply-by", soon: true, due: null } }),
       lane("SENT", "SENT", { flag: { kind: "quiet", soon: true, due: null } }),
       lane("SENT", "SENT"),
-      lane("SCREENING", "SCREENING", { waiting: 1 }),
+      lane("SCREENING", "SCREENING"),
       lane("REJECTED", "SCREENING"),
       lane("INTERVIEW", "INTERVIEW", { nextInterview: "Thu 19 Nov, 14:00", flag: { kind: "interview", soon: true, due: new Date("2026-11-19T13:00:00Z") } }),
       lane("OFFER", "OFFER"),
@@ -243,7 +241,7 @@ describe("laneNotes (E29-3)", () => {
       DRAFT: "1 due this week",
       SENT: "1 quiet for a while",
       // 4 of 6 sent heard back; 2 of 4 reached interview; 1 of 2 an offer.
-      SCREENING: "67% heard back · 1 reply waiting",
+      SCREENING: "67% heard back",
       INTERVIEW: "50% of screening · Next: Thu 19 Nov, 14:00",
       OFFER: "50% of interview",
     });
@@ -253,7 +251,7 @@ describe("laneNotes (E29-3)", () => {
 describe("actionHref (E30-6)", () => {
   it("opens the tab, and says what the click starts", () => {
     expect(actionHref("a1", { label: "Prepare", tab: "resume", start: "prepare" })).toBe("/applications/a1?start=prepare");
-    expect(actionHref("a1", { label: "Answer", tab: "conversation" })).toBe("/applications/a1?tab=conversation");
+    expect(actionHref("a1", { label: "Follow up", tab: "email" })).toBe("/applications/a1?tab=email");
     expect(actionHref("a1", { label: "Finish draft", tab: "resume" })).toBe("/applications/a1");
   });
 });

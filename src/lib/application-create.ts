@@ -60,13 +60,11 @@ type ApplicationReading = {
 /**
  * Who's creating it, and the claim that stops a second click, a retry or a
  * second run from making two applications: the write-documents job for New
- * application, the candidate (DRAFTING → DRAFTED) for the agent. Claude chat
- * saves through the connector (#221), where one call makes one application.
+ * application, the candidate (DRAFTING → DRAFTED) for the agent.
  */
 type ApplicationClaim =
-  | { kind: "manual"; writeJobId: string; readJobId: string; postingId: string | null; startupId?: string | null }
-  | { kind: "agent"; candidateId: string; score: number }
-  | { kind: "connector"; postingId: string | null };
+  | { kind: "manual"; writeJobId: string; readJobId: string; postingId: string | null }
+  | { kind: "agent"; candidateId: string; score: number };
 
 export type CreateApplicationInput = {
   reading: ApplicationReading;
@@ -214,14 +212,8 @@ export async function createApplicationFromDocuments({ reading, documents, match
       if (claim.postingId) {
         await tx.posting.updateMany({ where: { id: claim.postingId, applicationId: null }, data: { applicationId: application.id, archivedAt: null } });
       }
-      // The startup it was written to (#222): it counts as contacted once the application is sent.
-      if (claim.startupId) {
-        await tx.startup.updateMany({ where: { id: claim.startupId, applicationId: null }, data: { applicationId: application.id } });
-      }
-    } else if (claim.kind === "agent") {
+    } else {
       await tx.agentCandidate.update({ where: { id: claim.candidateId }, data: { applicationId: application.id } });
-    } else if (claim.postingId) {
-      await tx.posting.updateMany({ where: { id: claim.postingId, applicationId: null }, data: { applicationId: application.id, archivedAt: null } });
     }
     return { id: application.id, isNew: true };
   });
@@ -245,7 +237,6 @@ export type DraftApplicationInput = {
   /** Requirements marked "I don't have this" before writing (E30-5). */
   knownGaps: readonly string[];
   postingId: string | null;
-  startupId: string | null;
   profileId?: string | null;
   /** hunt: the employer's own page to apply on, when the posting's page named one apart from itself; else it's looked up by the posting's link. */
   applyUrl?: string;
@@ -298,8 +289,6 @@ export async function createDraftApplication(input: DraftApplicationInput): Prom
     await tx.job.update({ where: { id: input.readJobId }, data: { key: `${CLAIMED}${application.id}`, applicationId: application.id } });
     // The posting it came from shows it as applied for (E14-8); one already linked keeps its application.
     if (input.postingId) await tx.posting.updateMany({ where: { id: input.postingId, applicationId: null }, data: { applicationId: application.id, archivedAt: null } });
-    // The startup it was written to (#222).
-    if (input.startupId) await tx.startup.updateMany({ where: { id: input.startupId, applicationId: null }, data: { applicationId: application.id } });
     return { id: application.id, isNew: true };
   });
 }
@@ -316,9 +305,8 @@ export type SentApplicationInput = {
   /** Where it stands now: Sent or later. */
   status: Exclude<ApplicationStatus, "DRAFT">;
   profileId?: string | null;
-  /** The Positions posting or startup it was started from, as in New application. */
+  /** The Jobs posting it was started from, as in New application. */
   postingId?: string | null;
-  startupId?: string | null;
 };
 
 /**
@@ -343,7 +331,6 @@ export async function createSentApplication(input: SentApplicationInput, now = n
       select: { id: true },
     });
     if (input.postingId) await tx.posting.updateMany({ where: { id: input.postingId, applicationId: null }, data: { applicationId: created.id, archivedAt: null } });
-    if (input.startupId) await tx.startup.updateMany({ where: { id: input.startupId, applicationId: null }, data: { applicationId: created.id } });
     return created;
   });
   // Midday UTC is that day in nearly every time zone.
@@ -363,11 +350,8 @@ export type ManualApplicationInput = {
   template: string;
   profileId?: string | null;
   postingId?: string | null;
-  startupId?: string | null;
   /** The employer's page a job source gave, when the caller has it (the agent's candidate); else it's looked up by the posting's link. */
   applyUrl?: string;
-  /** A set of documents for the Documents screen, not an application. */
-  documentsOnly?: boolean;
 };
 
 /** What the opening chat message says about a letter and resume made without AI. */
@@ -417,7 +401,6 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
         title: [input.role, input.company].filter(Boolean).join(" · ") || "Untitled application",
         company: input.company,
         role: input.role,
-        documentsOnly: input.documentsOnly ?? false,
         deadline: deadlineOf("", input.posting),
         postingUrl: input.postingUrl,
         applyUrl: await applyUrlFor(tx, input.postingUrl, input.applyUrl),
@@ -435,7 +418,6 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
       select: { id: true },
     });
     if (input.postingId) await tx.posting.updateMany({ where: { id: input.postingId, applicationId: null }, data: { applicationId: created.id, archivedAt: null } });
-    if (input.startupId) await tx.startup.updateMany({ where: { id: input.startupId, applicationId: null }, data: { applicationId: created.id } });
     return created;
   });
   if (!isDefaultLetterTemplate(template)) await saveSettings({ letterTemplate: template });

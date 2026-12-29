@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 /**
  * Score's button (E25-5): with several profiles it opens a menu that asks
  * which to score against, one or all of them; with one it's the button
- * itself. Positions and Startups (#524) share it.
+ * itself.
  */
 export function ScoreMenu({ profiles, disabled, onScore, children }: { profiles: readonly { id: string; name: string }[]; disabled: boolean; onScore: (profiles?: string) => void; children: ReactNode }) {
   if (profiles.length <= 1) return children;

@@ -34,10 +34,9 @@ const employerWarns = (candidate: AgentCandidateView) => Boolean(candidate.emplo
 const TAB_LABELS: Record<AgentTab, string> = { drafts: "Drafts to review", finds: "Best finds", skipped: "Skipped" };
 
 const SETTINGS: Record<NonNullable<AgentView["setupSection"]>, { href: string; label: string }> = {
-  agent: { href: "/settings?section=agent", label: "Settings → Job agent" },
-  ai: { href: "/settings?section=ai", label: "Settings → AI provider" },
-  jobs: { href: "/settings?section=jobs", label: "Settings → Job search" },
-  scoring: { href: "/settings?section=scoring", label: "Settings → Scoring" },
+  agent: { href: "/settings?section=agent", label: "Settings → Daily search" },
+  ai: { href: "/settings?section=ai", label: "Settings → AI key" },
+  jobs: { href: "/settings?section=jobs", label: "Settings → Job sources" },
 };
 
 /**
@@ -146,18 +145,19 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
   return (
     <div className={listingScreen}>
       <PageHeader
-        title="Job agent"
+        breadcrumb={[{ label: "Jobs", href: "/jobs" }, { label: "Daily search" }]}
+        title="Daily search"
         description="Once a day it searches with your saved searches, scores what's new against your profile and keeps the best. Drafts wait here for your review. Nothing is ever sent."
         actions={
           <Link href="/settings?section=agent" className="text-[13px] text-muted hover:text-ink">
-            Agent settings
+            Search settings
           </Link>
         }
       />
       <div className="flex flex-col gap-3 px-4 md:px-10 pb-4">
         <Notices view={view} />
         <SourceBar
-          label="Agent"
+          label="Daily search"
           icon={<Bot size={16} />}
           chips={[...enabled.map((entry) => entry.name), view.nextRun ? `Next run ${view.nextRun}` : "Off"]}
           note={
@@ -219,7 +219,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
                 </li>)}</ul>
               </div>}
               <p className="text-meta text-muted">Two searches can find the same posting, so the numbers don&apos;t add up to a total. “New” means the agent hadn&apos;t seen it before; duplicates are removed before scoring. A posting keeps the name of the search that found it, even if you rename or delete that search later.</p>
-              <p className="text-meta text-muted">Each search that&apos;s on asks the job sites you switched on for its country, one page each; the Bundesagentur für Arbeit is never asked. To be polite to them, hunt asks each site at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} times a day, failed tries included, and waits until a whole run fits; a run you start yourself also waits an hour after the last one. One run scores at most {view.maxScores} postings with your AI{view.autoDraft ? ` and writes at most ${view.maxDrafts} drafts` : "; it doesn't write drafts on its own"}. Anything left unscored waits in Positions.</p>
+              <p className="text-meta text-muted">Each search that&apos;s on asks the job sites you switched on for its country, one page each; the Bundesagentur für Arbeit is never asked. To be polite to them, hunt asks each site at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} times a day, failed tries included, and waits until a whole run fits; a run you start yourself also waits an hour after the last one. One run scores at most {view.maxScores} postings with your AI{view.autoDraft ? ` and writes at most ${view.maxDrafts} drafts` : "; it doesn't write drafts on its own"}. Anything left unscored waits in Jobs.</p>
             </section>
           </div>
         </details>
@@ -252,7 +252,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
               {tab === "drafts"
                 ? view.autoDraft
                   ? "No drafts yet. After a run, the best new postings get a draft here."
-                  : "No drafts yet. Prepare one from Best finds, or let the agent prepare them in Settings → Job agent."
+                  : "No drafts yet. Prepare one from Best finds, or let the agent prepare them in Settings → Daily search."
                 : tab === "finds"
                   ? "Nothing waiting. After a run, what covers enough of its requirements shows here, best fit first."
                   : "Nothing skipped yet."}
@@ -335,7 +335,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
         open={blocking !== null}
         onOpenChange={(open) => !open && setBlocking(null)}
         title={`Never show ${blocking?.company ?? "this company"}?`}
-        description="Its postings are dismissed, and what later searches and the job agent find from it stays out. Drafts and applications you've made aren't touched. You can unblock it in Settings → Job search."
+        description="Its postings are dismissed, and what later searches and the daily search finds from it stays out. Drafts and applications you've made aren't touched. You can unblock it in Settings → Job sources."
         confirmLabel="Never show it"
         onConfirm={() => {
           if (blocking) block(blocking);
@@ -476,11 +476,11 @@ function Notices({ view }: { view: AgentView }) {
   if (!view.enabled) {
     return note(
       <>
-        The job agent is off.{" "}
+        The daily search is off.{" "}
         <Link href={SETTINGS.agent.href} className="font-medium text-warning underline underline-offset-2">
-          Turn it on in Settings → Job agent
+          Turn it on in Settings → Daily search
         </Link>
-        {view.drafts.length + view.waiting > 0 && ". What it found before is still here, and in Positions."}
+        {view.drafts.length + view.waiting > 0 && ". What it found before is still here, and in Jobs."}
       </>,
     );
   }

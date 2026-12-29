@@ -34,7 +34,7 @@ const readPostingResult = z.object({
  * Reads a pasted posting and compares it with one profile (E7-2, NEW-2,
  * NEW-3, E25-7): the AI model picks out its details, and the scoring engine
  * scores it against the profile, whose requirements answers are How you
- * match. A posting from Positions already scored against that profile reuses
+ * match. A posting from Jobs already scored against that profile reuses
  * its answers, with no call; one scored now keeps its score there too.
  * Before the profile's levels are chosen, the posting is still read and only
  * the comparison waits (#518): `scoreWaits` says why. Saves nothing else:
@@ -46,7 +46,7 @@ export const readPostingJob = defineJob({
     posting: z.string().trim().min(1).max(100_000),
     /** The profile it's compared with (E24-6); the first when it's missing, as in readings from before. */
     profileId: z.string().min(1).optional(),
-    /** The posting in Positions it is, for its kept score (E25-7). */
+    /** The posting in Jobs it is, for its kept score (E25-7). */
     scored: z.object({ source: z.string(), externalId: z.string() }).optional(),
   }),
   result: readPostingResult,
@@ -55,14 +55,11 @@ export const readPostingJob = defineJob({
 
 export type ReadPostingResult = z.infer<typeof readPostingResult>;
 
-/** What reading a posting needs: its text, the profile to compare with, and the posting in Positions it is, if any. */
+/** What reading a posting needs: its text, the profile to compare with, and the posting in Jobs it is, if any. */
 type ReadPostingInput = { posting: string; profileId?: string; scored?: { source: string; externalId: string } };
 
-/**
- * The reading itself, which the Documents screen's sets use too when they're
- * made from a description (src/lib/jobs/write-application.ts).
- */
-export async function readPosting({ posting, profileId: asked, scored }: ReadPostingInput, { step, signal }: { step: (name: string) => Promise<void>; signal: AbortSignal }): Promise<ReadPostingResult> {
+/** The reading itself. */
+async function readPosting({ posting, profileId: asked, scored }: ReadPostingInput, { step, signal }: { step: (name: string) => Promise<void>; signal: AbortSignal }): Promise<ReadPostingResult> {
   await step(READ_POSTING_STEPS[0]);
   const profileId = await profileIdOr(asked);
   const [provider, options] = await Promise.all([getAiProvider(), loadTaskOptions()]);

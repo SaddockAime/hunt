@@ -34,7 +34,8 @@ export function Toggle({ label, description, id, className, ...props }: TogglePr
       <Switch.Root
         id={switchId}
         aria-describedby={descriptionId}
-        className="flex h-6 w-10 shrink-0 items-center rounded-full bg-toggle-off p-[3px] disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary motion-safe:transition-colors"
+        // hunt: drawn small, but the unseen ::after gives a finger 44px to hit.
+        className="relative flex h-6 w-10 shrink-0 items-center rounded-full bg-toggle-off p-[3px] after:absolute after:-inset-x-0.5 after:-inset-y-2.5 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary motion-safe:transition-colors"
         {...props}
       >
         <Switch.Thumb className="block size-[18px] rounded-full bg-white shadow-knob data-[state=checked]:translate-x-4 data-[state=checked]:bg-on-primary motion-safe:transition-[transform,background-color]" />

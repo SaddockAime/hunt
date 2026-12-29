@@ -2,11 +2,8 @@ import "server-only";
 
 import { ApplicationOrigin } from "@/generated/prisma/enums";
 import { dashboardFigures, HAND_SOURCE, type DashboardApplication, type DashboardFigures, type DashboardOptions } from "@/lib/dashboard";
-import { pendingSuggestions } from "@/lib/application-events";
-import { latestContact } from "@/lib/application-flag";
 import { sourceInfo } from "@/lib/job-search/sources";
 import { prisma } from "@/lib/prisma";
-import { TRACKED } from "@/lib/tracked-only";
 
 /**
  * Every dashboard figure, from all applications, archived ones included
@@ -18,11 +15,9 @@ export async function loadDashboard(options: DashboardOptions = {}, now = new Da
 }
 
 /** Every application as the dashboard reads it; agent drafts count once they're approved (#195). */
-export async function loadDashboardApplications(): Promise<DashboardApplication[]> {
-  // hunt: what an app said was sent, waiting for the user's answer.
-  const suggested = new Set((await pendingSuggestions()).map((suggestion) => suggestion.applicationId));
+async function loadDashboardApplications(): Promise<DashboardApplication[]> {
   const applications = await prisma.application.findMany({
-    where: { ...TRACKED, awaitingReview: false },
+    where: { awaitingReview: false },
     select: {
       id: true,
       title: true,
@@ -40,13 +35,10 @@ export async function loadDashboardApplications(): Promise<DashboardApplication[
       sentVia: true,
       posting: { select: { source: true } },
       agentCandidate: { select: { source: true } },
-      startup: { select: { id: true } },
       offer: { select: { decideBy: true } },
       createdAt: true,
       updatedAt: true,
       events: { select: { at: true }, orderBy: { at: "desc" }, take: 1 },
-      // A reply in or a follow-up out restarts "Quiet for" (E29-7).
-      emails: { where: { dismissedAt: null }, select: { sentAt: true }, orderBy: { sentAt: "desc" }, take: 1 },
     },
   });
   return applications.map((application) => ({
@@ -60,9 +52,8 @@ export async function loadDashboardApplications(): Promise<DashboardApplication[
       lastStatusChange: application.events[0]?.at ?? null,
       sentAt: application.sentAt,
       nextInterviewAt: application.nextInterviewAt,
-      lastContactAt: latestContact(application.emails[0]?.sentAt, application.contactedAt),
+      lastContactAt: application.contactedAt,
       decideBy: application.offer?.decideBy ?? null,
-      sentSuggested: suggested.has(application.id),
       source: sourceOf(application),
       byAgent: application.origin === ApplicationOrigin.AGENT,
       sentVia: application.sentVia,
@@ -71,9 +62,8 @@ export async function loadDashboardApplications(): Promise<DashboardApplication[
     }));
 }
 
-/** Where an application's job was found: the portal of its posting, or of the agent's find; Startups; or the user's own hand. */
-function sourceOf(application: { posting: { source: string } | null; agentCandidate: { source: string } | null; startup: { id: string } | null }): string {
+/** Where an application's job was found: the portal of its posting, or of the agent's find; or the user's own hand. */
+function sourceOf(application: { posting: { source: string } | null; agentCandidate: { source: string } | null }): string {
   const portal = application.posting?.source ?? application.agentCandidate?.source;
-  if (portal) return sourceInfo(portal).name;
-  return application.startup ? "Startups" : HAND_SOURCE;
+  return portal ? sourceInfo(portal).name : HAND_SOURCE;
 }

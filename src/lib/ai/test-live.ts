@@ -6,7 +6,7 @@ import type { AiConfig } from "./config";
 // given on the command line.
 
 /**
- * What's saved in Settings → AI provider, key included, read the way the app
+ * What's saved in Settings → AI key, key included, read the way the app
  * reads it: `.env` (DOSSIER_SECRET decrypts the key), then the database.
  */
 async function savedAiConfig(): Promise<AiConfig> {
@@ -30,12 +30,4 @@ export async function liveMistral(): Promise<{ key: string; model: string } | nu
   if (process.env.DOSSIER_AI_KEY) return { key: process.env.DOSSIER_AI_KEY, model: process.env.DOSSIER_AI_MODEL ?? fallbackModel };
   const saved = await savedAiConfig();
   return saved.provider === AiProvider.MISTRAL && saved.apiKey ? { key: saved.apiKey, model: saved.model ?? fallbackModel } : null;
-}
-
-/** LM Studio's address, token and model: DOSSIER_AI_MODEL (and DOSSIER_AI_URL, DOSSIER_AI_KEY), or what's saved in Settings with LM Studio chosen. */
-export async function liveLmStudio(): Promise<{ url: string; key: string | null; model: string } | null> {
-  const { DOSSIER_AI_URL, DOSSIER_AI_KEY, DOSSIER_AI_MODEL } = process.env;
-  if (DOSSIER_AI_MODEL) return { url: DOSSIER_AI_URL ?? "http://host.docker.internal:1234", key: DOSSIER_AI_KEY ?? null, model: DOSSIER_AI_MODEL };
-  const saved = await savedAiConfig();
-  return saved.provider === AiProvider.LMSTUDIO && saved.model ? { url: saved.baseUrl, key: saved.apiKey, model: saved.model } : null;
 }

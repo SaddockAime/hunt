@@ -1,21 +1,15 @@
 import { z } from "zod";
 
-// The setup guide (E21): a few steps at /welcome that get a fresh install
-// ready, for people who have never seen an API key.
+// The setup guide at /welcome: a CV, then what work and where, then the jobs.
+// None of it needs an AI key.
 
-// hunt: the profile comes early, right after the AI that can read a resume into it, since
-// everything hunt writes is built from it; email ("google", its id kept for saved guides
-// and Google's return address) comes last, and offers ways that need no setup.
-export const SETUP_STEPS = ["start", "ai", "profile", "jobs", "scoring", "google", "done"] as const;
+export const SETUP_STEPS = ["start", "profile", "jobs"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
-/** The steps in the guide's rail; Start and Done are the ends around them. */
-export const SETUP_RAIL: readonly { step: Exclude<SetupStep, "start" | "done">; name: string }[] = [
-  { step: "ai", name: "AI" },
-  { step: "profile", name: "Profile" },
-  { step: "jobs", name: "Job search" },
-  { step: "scoring", name: "Scoring" },
-  { step: "google", name: "Email" },
+/** The steps in the guide's rail; Start is the way in. */
+export const SETUP_RAIL: readonly { step: Exclude<SetupStep, "start">; name: string }[] = [
+  { step: "profile", name: "Your CV" },
+  { step: "jobs", name: "The work you want" },
 ];
 
 /** Where the guide was left, and whether it's finished or was left for good. Saved in Settings as `setupGuide`. */
@@ -31,24 +25,16 @@ export function setupStepFromParam(value: string | string[] | undefined, saved: 
   return saved && !saved.finished ? saved.step : "start";
 }
 
-export function nextSetupStep(step: SetupStep): SetupStep {
-  return SETUP_STEPS[Math.min(SETUP_STEPS.indexOf(step) + 1, SETUP_STEPS.length - 1)];
-}
-
-export function previousSetupStep(step: SetupStep): SetupStep {
-  return SETUP_STEPS[Math.max(SETUP_STEPS.indexOf(step) - 1, 0)];
-}
-
 /**
- * Whether the guide opens by itself: only on a fresh install, never opened
+ * Whether the guide opens by itself: only on a fresh account, never opened
  * before, with no name in the profile and no applications. After that it's
- * opened from Settings → About or the dashboard.
+ * opened from the dashboard.
  */
 export function opensSetupGuide({ guide, name, applications }: { guide: SetupGuideState | null; name: string; applications: number }): boolean {
   return guide === null && !name.trim() && applications === 0;
 }
 
-/** Opened and neither finished nor left: other questions, such as the usage ping, wait. */
+/** Opened and neither finished nor left. */
 export function setupInProgress(guide: SetupGuideState | null): boolean {
   return guide !== null && !guide.finished;
 }

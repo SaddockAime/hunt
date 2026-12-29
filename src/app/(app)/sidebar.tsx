@@ -3,7 +3,6 @@ import Link from "next/link";
 
 import { BrandMark } from "@/components/brand-mark";
 import { signOut } from "@/lib/auth/actions";
-import type { Release } from "@/lib/releases";
 import type { ColorScheme } from "@/lib/ui-preferences";
 
 import { JumpTo } from "./jump/jump-to";
@@ -12,7 +11,6 @@ import type { ProfilesNav } from "./sidebar-profiles";
 import { CoffeeLink, DiscordLink, RepositoryLink } from "./repository-link";
 import { SidebarFrame } from "./sidebar-frame";
 import { ThemeToggle } from "./theme-toggle";
-import { UpdateNotice } from "./update-notice";
 
 /** Up to two initials for the avatar, e.g. "Jane Doe" → "JD". */
 function initials(name: string): string {
@@ -21,15 +19,13 @@ function initials(name: string): string {
 }
 
 /**
- * The signed-in sidebar: brand header, "+ New application", navigation, a
- * notice while a newer release is out, the theme switch, links to the
- * repository and to Buy Me a Coffee, and the account footer.
+ * The signed-in sidebar: brand header, "+ New application", navigation, the
+ * theme switch, links to the repository and to Buy Me a Coffee, and the
+ * account footer.
  */
 export function Sidebar({
   userName,
-  update,
   currentVersion,
-  desktop,
   collapsed,
   applicationCollapsed,
   colorScheme,
@@ -38,17 +34,14 @@ export function Sidebar({
   profiles,
 }: {
   userName: string;
-  update: Release | null;
   currentVersion: string;
-  /** Running inside the desktop app, on this computer: there's no password, so nothing to sign out of. */
-  desktop: boolean;
   /** Collapsed to its icons, as last left. */
   collapsed: boolean;
   /** The same on an application's screen, where it starts collapsed (E27-8). */
   applicationCollapsed?: boolean;
   /** The scheme the switch chose last, if any. */
   colorScheme?: ColorScheme;
-  /** Badges by nav item, e.g. replies waiting in the inbox. */
+  /** Badges by nav item, e.g. drafts waiting to be sent. */
   counts?: Record<string, number>;
   /** The applications' count and statuses, under Applications (E27-4). */
   applications?: ApplicationsNav;
@@ -86,12 +79,6 @@ export function Sidebar({
         <NavLinks counts={counts} applications={applications} profiles={profiles} />
       </div>
 
-      {update && (
-        <div className="px-2 pb-2 group-data-collapsed/sidebar:px-1">
-          <UpdateNotice release={update} currentVersion={currentVersion} desktop={desktop} />
-        </div>
-      )}
-
       <div className="flex flex-col gap-0.5 border-t border-line p-2 group-data-collapsed/sidebar:px-1">
         <ThemeToggle serverScheme={colorScheme} />
         <DiscordLink />
@@ -109,10 +96,9 @@ export function Sidebar({
         </span>
         <span className="flex min-w-0 flex-1 flex-col group-data-collapsed/sidebar:hidden">
           <span className="truncate text-xs font-medium">{userName}</span>
-          <span className="truncate text-[11px] text-muted">{desktop ? "On this computer" : "Self-hosted"} · v{currentVersion}</span>
+          <span className="truncate text-[11px] text-muted">v{currentVersion}</span>
         </span>
-        {!desktop && (
-          <form action={signOut}>
+        <form action={signOut}>
             <button
               type="submit"
               aria-label="Sign out"
@@ -121,8 +107,7 @@ export function Sidebar({
             >
               <LogOut size={15} aria-hidden="true" />
             </button>
-          </form>
-        )}
+        </form>
       </div>
     </SidebarFrame>
   );

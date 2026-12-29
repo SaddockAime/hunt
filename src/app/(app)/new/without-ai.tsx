@@ -27,7 +27,7 @@ export function WithoutAi({
   onCancel,
 }: {
   /** What the paste step has: the posting, its link, the profile, and where it was started from. */
-  from: { posting: string; postingUrl: string; profileId?: string; postingId: string | null; startupId: string | null };
+  from: { posting: string; postingUrl: string; profileId?: string; postingId: string | null };
   initial: { company: string; role: string };
   onMade: (applicationId: string) => void;
   onCancel: () => void;

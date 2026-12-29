@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,17 +10,17 @@ const mine: ThemeData = { ...BUILT_IN_THEMES[0], id: "c1", name: "My theme", bui
 
 function renderPicker(activeId = "editorial") {
   const onSelect = vi.fn();
-  const onCustomize = vi.fn();
+  const onRemove = vi.fn();
   render(
     <ThemePicker
       themes={[...BUILT_IN_THEMES, mine]}
       activeId={activeId}
       userName="Jane Doe"
       onSelect={onSelect}
-      onCustomize={onCustomize}
+      onRemove={onRemove}
     />,
   );
-  return { onSelect, onCustomize };
+  return { onSelect, onRemove };
 }
 
 describe("ThemePicker", () => {
@@ -53,9 +53,12 @@ describe("ThemePicker", () => {
     expect(onSelect).toHaveBeenCalledWith("technical");
   });
 
-  it("offers to make your own theme", async () => {
-    const { onCustomize } = renderPicker();
-    await userEvent.click(screen.getByRole("button", { name: /Make your own theme/ }));
-    expect(onCustomize).toHaveBeenCalled();
+  it("offers to delete the theme in use only when it's one of your own", async () => {
+    renderPicker();
+    expect(screen.queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument();
+    cleanup();
+    const { onRemove } = renderPicker("c1");
+    await userEvent.click(screen.getByRole("button", { name: "Delete My theme…" }));
+    expect(onRemove).toHaveBeenCalled();
   });
 });

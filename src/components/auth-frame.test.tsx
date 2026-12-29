@@ -4,13 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthFrame } from "./auth-frame";
 
-const state = vi.hoisted(() => ({ desktop: false, scheme: undefined as string | undefined }));
+const state = vi.hoisted(() => ({ scheme: undefined as string | undefined }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === "dossier_theme" && state.scheme ? { value: state.scheme } : undefined) }) }));
-vi.mock("@/lib/desktop", () => ({ isDesktopApp: () => state.desktop }));
 vi.mock("next/link", () => ({ default: ({ href, ...props }: React.ComponentProps<"a">) => <a href={href} {...props} /> }));
 
 beforeEach(() => {
-  state.desktop = false;
   state.scheme = undefined;
   delete document.documentElement.dataset.theme;
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
@@ -37,13 +35,6 @@ describe("the frame of the sign-in pages (hunt)", () => {
     document.documentElement.dataset.theme = "dark";
     render(await AuthFrame({ children: <p>The form</p> }));
     expect(screen.getByRole("button", { name: "Light mode" })).toBeInTheDocument();
-  });
-
-  it("has no front door to go back to in the desktop app, but keeps the switch", async () => {
-    state.desktop = true;
-    render(await AuthFrame({ children: <p>The form</p> }));
-    expect(screen.queryByRole("link", { name: /back to the start|About hunt/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /mode$/ })).toBeInTheDocument();
   });
 
   it("is laid out like the front door: the name at the left, the switch and About hunt at the right", async () => {

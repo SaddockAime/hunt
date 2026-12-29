@@ -2,17 +2,18 @@ import "server-only";
 
 import { z } from "zod";
 
+import { currentUserId } from "@/lib/current-user";
 import { AiError, getAiProvider } from "@/lib/ai";
 import { isAiUsable } from "@/lib/ai/config";
 import { employerBrief } from "@/lib/ai/tasks";
 import { loadTaskOptions } from "@/lib/ai/task-options";
 import { companyKey } from "@/lib/dedupe";
-import { baseDomain } from "@/lib/google/matching";
+import { baseDomain } from "@/lib/web/text";
 import { logServerError, logServerWarning } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
-import { getSitePage } from "@/lib/startups/http";
-import { robotsAllowed, robotsAnswered } from "@/lib/startups/robots";
-import { decodeEntities, domainOf, emailOnDomain, findEmails, htmlToText } from "@/lib/startups/text";
+import { getSitePage } from "@/lib/web/http";
+import { robotsAllowed, robotsAnswered } from "@/lib/web/robots";
+import { decodeEntities, domainOf, emailOnDomain, findEmails, htmlToText } from "@/lib/web/text";
 
 import { employerSite, resembles } from "./employer-site";
 import { domainRegisteredAt } from "./rdap";
@@ -196,7 +197,7 @@ export async function checkEmployer({ company, url, description }: EmployerInput
   const key = companyKey(company);
   if (key) {
     const data = { findings, checkedWith: EMPLOYER_CHECK_VERSION, checkedAt: now };
-    await prisma.employerCheck.upsert({ where: { companyKey: key }, create: { companyKey: key, ...data }, update: data });
+    await prisma.employerCheck.upsert({ where: { userId_companyKey: { userId: await currentUserId(), companyKey: key } }, create: { companyKey: key, ...data }, update: data });
   }
   return findings;
 }
@@ -210,7 +211,7 @@ const fresh = (row: { findings: unknown; checkedWith: string; checkedAt: Date },
 export async function loadEmployerCheck(company: string, now = new Date()): Promise<EmployerFindings | null> {
   const key = companyKey(company);
   if (!key) return null;
-  const row = await prisma.employerCheck.findUnique({ where: { companyKey: key } });
+  const row = await prisma.employerCheck.findFirst({ where: { companyKey: key } });
   return row ? fresh(row, now) : null;
 }
 

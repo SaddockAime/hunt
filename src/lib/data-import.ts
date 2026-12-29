@@ -1,23 +1,19 @@
 import "server-only";
 
+import { withNewIds } from "@/lib/import-ids";
+import { currentUserId } from "@/lib/current-user";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { encryptApiKey } from "@/lib/ai/api-key";
 import { agentSearchInputSchema, countInWords, legacyAgentQuery, MAX_AGENT_SEARCHES } from "@/lib/agent/search";
 import { lockAgentSearches } from "@/lib/agent/searches";
 import { ActionError } from "@/lib/action";
-import { TRACKED } from "@/lib/tracked-only";
 import { EXPORT_FORMAT, EXPORT_SCHEMA_VERSION, EXPORT_SCHEMA_VERSIONS, exportSchema, INSTALL_SETTINGS, SECRET_SETTINGS, type DossierExport } from "@/lib/data-export";
-import { moveJobSettings } from "@/lib/job-search/config";
 import { moveAgentFinds } from "@/lib/agent/move-in";
-import { builtInPortal } from "@/lib/portals/built-in";
-import { parsePortalConfig } from "@/lib/portals/format";
-import { loadInstalledPortals } from "@/lib/portals/installed";
 import { fillMatchKeys, movePastSearches } from "@/lib/library";
 import { isOwnBasic } from "@/lib/profile";
 import { PROFILE_SETTING_KEYS } from "@/lib/profile-settings";
 import { DEFAULT_PROFILE_NAME } from "@/lib/profiles";
-import { encryptSecret, JOB_SOURCE_KEY, NOTIFICATION_SECRET } from "@/lib/secrets";
-import { newWebhookSecret } from "@/lib/notifications/store";
+import { settingKeys } from "@/lib/settings";
 
 // Restoring from an export file (E10-6, SET-10): everything is replaced in
 // one transaction, so a failure changes nothing. The caller backs up the
@@ -55,8 +51,7 @@ export function parseExport(text: string): { ok: true; data: DossierExport } | {
 /** What a file holds, for "replace this with that". */
 export function summarizeExport(data: DossierExport): ImportSummary {
   return {
-    // Sets of documents aren't applications, here or in what the database holds.
-    applications: data.applications.filter((application) => !application.documentsOnly).length,
+    applications: data.applications.length,
     roles: data.profile.experience.length,
     skills: data.profile.skills.length,
     themes: data.themes.length,
@@ -67,7 +62,7 @@ export function summarizeExport(data: DossierExport): ImportSummary {
 /** What the database holds now, the same way. */
 export async function currentSummary(db: PrismaClient): Promise<ImportSummary> {
   const [applications, roles, skills, themes, notes] = await Promise.all([
-    db.application.count({ where: TRACKED }),
+    db.application.count(),
     db.experience.count(),
     db.skill.count(),
     db.theme.count({ where: { builtIn: false } }),
@@ -82,35 +77,22 @@ function omit<T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit
 }
 
 const json = (value: unknown) => (value === null || value === undefined ? Prisma.DbNull : (value as Prisma.InputJsonValue));
-/** A JSON list for a column that can't be null (#222): anything else reads as empty. */
-const jsonList = (value: unknown) => (Array.isArray(value) ? value : []) as Prisma.InputJsonValue;
-
 /**
- * Replaces all user data with the export's, in one transaction. Each saved
- * key (the AI provider's, the job sources') stays as it is unless the file
- * carries one, which is then encrypted with this server's secret; the
- * TypeSafe key, which exports never carry, always stays. The install's own
- * settings (the usage ping's) stay as they are.
+ * Replaces the current user's data with the export's, in one transaction. The
+ * saved AI key stays as it is unless the file carries one, which is then
+ * encrypted with this server's secret.
  */
-export async function importExport(db: PrismaClient, data: DossierExport): Promise<void> {
-  const { profile, themes, settings, applications, postings, searches, agentCandidates, startups, startupBlocks, apiKey, jobSourceKeys, portalKeys } = data;
-  const portalKeysEnc = Object.fromEntries(
-    Object.entries(portalKeys ?? {}).map(([portal, fields]) => [portal, Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, encryptSecret(JOB_SOURCE_KEY, value)]))]),
-  );
-  const fromFile: Record<string, string | null> = {
-    apiKeyEnc: apiKey ? encryptApiKey(apiKey) : null,
-    // Before version 12, one key per source: moved into the portals' shape below (moveJobSettings).
-    jsearchKeyEnc: jobSourceKeys?.jsearch ? encryptSecret(JOB_SOURCE_KEY, jobSourceKeys.jsearch) : null,
-    adzunaKeyEnc: jobSourceKeys?.adzuna ? encryptSecret(JOB_SOURCE_KEY, jobSourceKeys.adzuna) : null,
-    portalKeysEnc: Object.keys(portalKeysEnc).length > 0 ? JSON.stringify(portalKeysEnc) : null,
-  };
+export async function importExport(db: PrismaClient, file: DossierExport): Promise<void> {
+  const { settings: fileSettings, apiKey } = file;
+  // Job source keys an older file carries are left out: they're set for the whole copy.
+  const fromFile: Record<string, string | null> = { apiKeyEnc: apiKey ? encryptApiKey(await currentUserId(), apiKey) : null };
   const keptKeys = [...SECRET_SETTINGS.filter((key) => !fromFile[key]), ...INSTALL_SETTINGS];
   // Also validate direct callers, before deleting anything. Files before
   // version 11 (public PR 61) had one agentQuery; from 11 it's never brought back.
-  let agentSearches = data.agentSearches ?? [];
-  if (data.schemaVersion <= 10 && agentSearches.length === 0) {
-    const query = legacyAgentQuery(settings.find((setting) => setting.key === "agentQuery")?.value ?? "null");
-    if (query) agentSearches = [{ id: "agent-search-legacy", name: "My search", query, enabled: true, sort: 0, profileId: null, allProfiles: false, createdAt: data.exportedAt, updatedAt: data.exportedAt }];
+  let agentSearches = file.agentSearches ?? [];
+  if (file.schemaVersion <= 10 && agentSearches.length === 0) {
+    const query = legacyAgentQuery(fileSettings.find((setting) => setting.key === "agentQuery")?.value ?? "null");
+    if (query) agentSearches = [{ id: "agent-search-legacy", name: "My search", query, enabled: true, sort: 0, profileId: null, allProfiles: false, createdAt: file.exportedAt, updatedAt: file.exportedAt }];
   }
   if (agentSearches.length > MAX_AGENT_SEARCHES) throw new ActionError(`Keep at most ${countInWords(MAX_AGENT_SEARCHES)} Agent searches.`);
   agentSearches = agentSearches.map((search) => {
@@ -118,6 +100,10 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
     if (!parsed.success) throw new ActionError(`That export has an invalid Agent search: ${parsed.error.issues[0].message}`);
     return { ...search, ...parsed.data };
   });
+  // A file before version 13 has one profile, made from its headline, summary and Base resume settings (E24-1).
+  const data = withNewIds({ ...file, profiles: file.profiles?.length ? file.profiles : [legacyProfile(file)], agentSearches });
+  const { profile, themes, settings, applications, postings, searches, agentCandidates } = data;
+  agentSearches = data.agentSearches!;
   await db.$transaction(
     async (tx) => {
       await lockAgentSearches(tx);
@@ -129,19 +115,11 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       await tx.postingSearch.deleteMany();
       await tx.agentCandidate.deleteMany();
       await tx.agentSearch.deleteMany();
-      await tx.installedPortal.deleteMany();
-      // Notification channels: a secret stays with the channel it belongs to, by its id; it's never in a file (E26-2).
-      const secrets = new Map((await tx.notificationChannel.findMany({ select: { id: true, type: true, secretEnc: true } })).map((channel) => [channel.id, channel]));
-      await tx.notificationChannel.deleteMany();
-      await tx.startup.deleteMany();
-      await tx.startupBlock.deleteMany();
       // hunt: the companies never shown come from the file; what was found about employers is looked up again.
       await tx.blockedCompany.deleteMany();
       await tx.employerCheck.deleteMany();
       // Scores of postings (#208) belong to the profile being replaced; they're left out of exports, since they can be made again.
       await tx.postingScore.deleteMany();
-      // Mail from Gmail belongs to the applications being replaced; the next check fetches what's still relevant.
-      await tx.emailMessage.deleteMany();
       await tx.application.deleteMany();
       // Every profile, and with it its own rows (E24-1).
       await tx.profile.deleteMany();
@@ -162,11 +140,10 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
         tx.setting.deleteMany({ where: { key: { notIn: keptKeys } } }),
       ]);
 
-      // In with the new. The profiles first (E24-1): a file before version 13
-      // has one, made from its headline, summary and Base resume settings,
-      // and its rows say nothing of profiles, so they go to the first.
-      const profiles = data.profiles?.length ? data.profiles : [legacyProfile(data)];
-      await tx.profile.createMany({ data: profiles });
+      // In with the new. The profiles first: rows from before version 13 say
+      // nothing of profiles, so they go to the first.
+      const profiles = data.profiles!;
+      await tx.profile.createMany({ data: profiles as Prisma.ProfileCreateManyInput[] });
       const known = new Set(profiles.map((entry) => entry.id));
       const first = [...profiles].sort((a, b) => a.sort - b.sort || a.createdAt.getTime() - b.createdAt.getTime())[0].id;
       const own = <T extends { profileId?: string }>(row: T) => ({ ...row, profileId: row.profileId && known.has(row.profileId) ? row.profileId : first });
@@ -193,12 +170,10 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
       await tx.theme.createMany({ data: themes.map((theme) => ({ ...theme, builtIn: false })) });
       await tx.setting.createMany({
         data: settings.filter(
-          (setting) => setting.key !== "agentQuery" && !SECRET_SETTINGS.includes(setting.key) && !INSTALL_SETTINGS.includes(setting.key) && !isProfileSetting(setting.key),
+          (setting) => settingKeys.includes(setting.key) && !SECRET_SETTINGS.includes(setting.key) && !INSTALL_SETTINGS.includes(setting.key) && !isProfileSetting(setting.key),
         ),
       });
       for (const [key, value] of Object.entries(fromFile)) if (value) await tx.setting.create({ data: { key, value } });
-      // A file from before version 12 has one job source and a key per source: into the portals' shape, once.
-      await moveJobSettings(tx);
 
       const themeIds = new Set((await tx.theme.findMany({ select: { id: true } })).map((theme) => theme.id));
       await tx.application.createMany({
@@ -318,45 +293,13 @@ export async function importExport(db: PrismaClient, data: DossierExport): Promi
           ...link, searchId: link.searchId && searchIds.has(link.searchId) ? link.searchId : null,
         })),
       });
-      // A file from before E22-8 kept what the agent found apart from Positions: into the library, once.
+      // A file from before E22-8 kept what the agent found apart from Jobs: into the library, once.
       await moveAgentFinds(tx);
-      // Startups (#222) with what the user did with them; an application that isn't in the file leaves one unlinked.
-      await tx.startup.createMany({
-        data: startups.map((startup) => ({
-          ...startup,
-          roles: jsonList(startup.roles),
-          emails: jsonList(startup.emails),
-          links: jsonList(startup.links),
-          reasons: jsonList(startup.reasons),
-          applicationId: startup.applicationId && applicationIds.has(startup.applicationId) ? startup.applicationId : null,
-          // Scored again on the next refresh when its profile isn't in the file (E24-6).
-          profileId: startup.profileId && known.has(startup.profileId) ? startup.profileId : null,
-        })),
-      });
-      await tx.startupBlock.createMany({ data: [...new Map(startupBlocks.map((block) => [block.hash, block])).values()] });
       await tx.blockedCompany.createMany({ data: [...new Map(data.blockedCompanies.map((company) => [company.companyKey, company])).values()] });
-      // The channels, each keeping the secret it had here; a new webhook gets one of its own.
-      await tx.notificationChannel.createMany({
-        data: data.notificationChannels.map((channel) => {
-          const own = secrets.get(channel.id);
-          const secretEnc = own && own.type === channel.type ? own.secretEnc : channel.type === "WEBHOOK" ? encryptSecret(NOTIFICATION_SECRET, newWebhookSecret()) : null;
-          return { ...channel, config: channel.config as Prisma.InputJsonValue, events: channel.events, secretEnc };
-        }),
-      });
-      // The portals the user added (E23-3), as installed; one that no longer reads, or takes a built-in's id, stays out.
-      await tx.installedPortal.createMany({
-        data: data.installedPortals.flatMap((portal) => {
-          const parsed = parsePortalConfig(portal.config);
-          if (!parsed.ok || parsed.config.id !== portal.id || builtInPortal(portal.id)) return [];
-          return [{ ...portal, config: portal.config as Prisma.InputJsonValue }];
-        }),
-      });
     },
     // A big export takes longer than the default five seconds.
     { timeout: 120_000, maxWait: 10_000 },
   );
-  // The portals the file brings, known from now on.
-  await loadInstalledPortals(db);
 }
 
 const isProfileSetting = (key: string) => (PROFILE_SETTING_KEYS as readonly string[]).includes(key);
@@ -366,7 +309,7 @@ const isProfileSetting = (key: string) => (PROFILE_SETTING_KEYS as readonly stri
  * it: named after the headline, with the headline, the summary and the Base
  * resume's settings, which were global then.
  */
-function legacyProfile(data: DossierExport) {
+function legacyProfile(data: DossierExport): NonNullable<DossierExport["profiles"]>[number] {
   const field = (key: string) => data.profile.fields.find((entry) => entry.key === key)?.value ?? "";
   const headline = field("headline");
   return {
@@ -376,7 +319,9 @@ function legacyProfile(data: DossierExport) {
     headline,
     summary: field("summary"),
     settings: Object.fromEntries(data.settings.filter((setting) => isProfileSetting(setting.key)).map((setting) => [setting.key, setting.value])),
-    createdAt: data.exportedAt,
-    updatedAt: data.exportedAt,
+    createdAt: new Date(data.exportedAt),
+    levelFrom: null,
+    levelTo: null,
+    updatedAt: new Date(data.exportedAt),
   };
 }

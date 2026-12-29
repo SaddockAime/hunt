@@ -2,28 +2,23 @@
 
 import { useId, useState } from "react";
 
-import { ArbeitsagenturNote } from "@/components/arbeitsagentur-note";
 import { KeyField } from "@/components/key-field";
 import { useTrackSave } from "@/components/save-tracker";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
 import { Toggle } from "@/components/ui/toggle";
 import type { JobSource, JSearchHost } from "@/lib/job-search/search";
-import { FREEHIRE_URL, JSEARCH_KEY_URLS, type JobSearchSettingsView, type PortalFieldView, type PortalView } from "@/lib/job-search/sources";
+import { JSEARCH_KEY_URLS, type JobSearchSettingsView, type PortalFieldView, type PortalView } from "@/lib/job-search/sources";
 import { cn } from "@/lib/cn";
 import { ARCHIVE_DAYS, DEFAULT_ARCHIVE_DAYS } from "@/lib/settings";
 
-import { keepWithdrawnPortal, removePortal, savePortalField, savePortalKey, setPortalOn, testPortal, updatePortal, updateSettings } from "./actions";
-import { AddPortal } from "./add-portal";
+import { savePortalField, savePortalKey, setPortalOn, testPortal, updateSettings } from "./actions";
 import { BlockedCompanies } from "./blocked-companies";
-import { BrowsePortals } from "./browse-portals";
 import { SettingsSectionIntro } from "./settings-screen";
 
 type Connection =
@@ -35,98 +30,20 @@ type Connection =
 type Apply = (result: { ok: true; data: JobSearchSettingsView } | { ok: false; error: string }) => boolean;
 
 /**
- * Settings → Job search (E14-4, E22-3): the portals Find jobs searches. Any
+ * Settings → Job sources (E14-4, E22-3): the portals Find jobs searches. Any
  * number can be on, and each keeps its own fields. A field saves when you
- * leave it, and a key is never shown again. The Bundesagentur für Arbeit goes
- * on only once its note is accepted, and isn't offered when the server turns
- * it off (#223). Below them, when untouched postings move to the Archive
- * (E22-7).
+ * leave it, and a key is never shown again. Below them, when untouched
+ * postings move to the Archive (E22-7).
  */
-/** A portal the catalog withdrew (E23-5): paused, saying why, until the user keeps it or removes it. */
-function Withdrawn({ portal, apply, track }: { portal: PortalView; apply: Apply; track: ReturnType<typeof useTrackSave> }) {
-  return (
-    <div role="note" className="flex flex-col gap-2 rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
-      <p>
-        <span className="font-medium">Withdrawn from the catalog, so it&apos;s paused:</span> no search goes to it. {portal.withdrawal!.reason}
-      </p>
-      <p>Remove it, switch it off, or keep searching it if you trust it anyway.</p>
-      <Button variant="secondary" size="sm" className="self-start" onClick={() => void track(keepWithdrawnPortal({ portal: portal.id })).then((result) => apply(toastResult(result)))}>
-        Keep searching {portal.name}
-      </Button>
-    </div>
-  );
-}
-
-/** A newer version in the catalog (E23-5): what changed, and the new hosts to approve before it's installed. */
-function UpdateAvailable({ portal, update, apply, track }: { portal: PortalView; update: NonNullable<PortalView["update"]>; apply: Apply; track: ReturnType<typeof useTrackSave> }) {
-  const [approved, setApproved] = useState<string[]>([]);
-  const [updating, setUpdating] = useState(false);
-  const ready = update.newHosts.every((host) => approved.includes(host));
-  const install = async () => {
-    setUpdating(true);
-    apply(toastResult(await track(updatePortal({ portal: portal.id, approvedHosts: approved }))));
-    setUpdating(false);
-  };
-  return (
-    <div className="flex flex-col gap-2.5 rounded-card border border-line-card px-4 py-3 text-meta">
-      <p className="font-medium">
-        Update available: version {update.from} → {update.to}
-      </p>
-      <ul className="list-disc pl-5 text-muted">
-        {update.changes.map((change) => (
-          <li key={change}>{change}</li>
-        ))}
-      </ul>
-      {update.newHosts.map((host) => (
-        <Checkbox
-          key={host}
-          label={
-            <span>
-              Let it reach <span className="font-mono">{host}</span>, a host it doesn&apos;t reach now
-            </span>
-          }
-          checked={approved.includes(host)}
-          onChange={(event) => setApproved((current) => (event.target.checked ? [...current, host] : current.filter((entry) => entry !== host)))}
-        />
-      ))}
-      <Button size="sm" className="self-start" aria-disabled={!ready || updating || undefined} onClick={() => ready && !updating && void install()}>
-        {updating ? "Updating…" : `Update ${portal.name}`}
-      </Button>
-    </div>
-  );
-}
-
-/** A portal the user added (E23-3): its terms, and Remove, which asks first. */
-function InstalledActions({ portal, apply, track }: { portal: PortalView; apply: Apply; track: ReturnType<typeof useTrackSave> }) {
-  const [confirming, setConfirming] = useState(false);
-  return (
-    <div className="-mt-2 flex flex-wrap items-center gap-3 text-meta">
-      {portal.installed?.termsUrl && (
-        <a href={portal.installed.termsUrl} target="_blank" rel="noopener noreferrer" className="text-muted underline underline-offset-2 hover:text-ink">
-          Its terms <span className="sr-only">(opens in a new tab)</span>
-        </a>
-      )}
-      <button type="button" onClick={() => setConfirming(true)} className="text-muted underline underline-offset-2 hover:text-ink">
-        Remove portal <span className="sr-only">{portal.name}</span>
-      </button>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={`Remove ${portal.name}?`}
-        description="It's no longer searched, and its key is deleted. What it found stays in Positions. You can add it again later."
-        confirmLabel="Remove portal"
-        onConfirm={() => void track(removePortal({ portal: portal.id })).then((result) => apply(toastResult(result)))}
-      />
-    </div>
-  );
-}
-
 export function JobSearchSection({
   initial,
   archiveDays = DEFAULT_ARCHIVE_DAYS,
   blocked = [],
+  admin,
 }: {
   initial: JobSearchSettingsView;
+  /** Whether this person sets the job sources, for everyone on this copy. */
+  admin: boolean;
   archiveDays?: number;
   /** hunt: the companies never shown. */
   blocked?: readonly { id: string; name: string }[];
@@ -153,21 +70,19 @@ export function JobSearchSection({
 
   return (
     <>
-      <SettingsSectionIntro title="Job search">
-        Where Positions looks for postings. Switch on as many portals as you like: a search asks all of them, and each keeps its own key.
+      <SettingsSectionIntro title="Job sources">
+        {admin
+          ? "Where Jobs looks for postings, for everyone on this copy. Switch on as many portals as you like: a search asks all of them, and each keeps its own key."
+          : `A search asks ${view.portals.filter((portal) => portal.on).map((portal) => portal.name).join(", ") || "no job source yet: whoever runs this copy of hunt switches them on"}.`}
       </SettingsSectionIntro>
       <div className="flex flex-col gap-3">
-        {view.portals.map((portal) => (
-          <PortalCard key={portal.id} portal={portal} freehireHost={view.freehire.host} apply={apply} track={track} />
+        {admin && view.portals.map((portal) => (
+          <PortalCard key={portal.id} portal={portal} apply={apply} track={track} />
         ))}
-        <div className="flex flex-wrap items-start gap-3">
-          <BrowsePortals onInstalled={(next) => setView(next)} />
-          <AddPortal onInstalled={(next) => setView(next)} />
-        </div>
         <Card className="flex flex-col gap-3">
           <Select
             label="Move untouched postings to the archive after"
-            hint="A posting you don't save, apply for or dismiss moves to Positions → Archive this long after a search last found it. Nothing is removed unless you remove it."
+            hint="A posting you don't save, apply for or dismiss moves to Jobs → Archive this long after a search last found it. Nothing is removed unless you remove it."
             value={days}
             onChange={(event) => changeDays(Number(event.target.value))}
           >
@@ -184,27 +99,13 @@ export function JobSearchSection({
   );
 }
 
-function PortalCard({ portal, freehireHost, apply, track }: { portal: PortalView; freehireHost: string; apply: Apply; track: ReturnType<typeof useTrackSave> }) {
+function PortalCard({ portal, apply, track }: { portal: PortalView; apply: Apply; track: ReturnType<typeof useTrackSave> }) {
   const [connection, setConnection] = useState<Connection>({ status: "untested" });
-  // Switching on a portal with a note shows the note first; it goes on once accepted.
-  const [asking, setAsking] = useState(false);
   const changed = () => setConnection({ status: "untested" });
-  const open = portal.on || asking;
 
   const switchTo = async (on: boolean) => {
     changed();
-    if (on && portal.consent && !portal.acceptedAt) {
-      setAsking(true);
-      return;
-    }
-    setAsking(false);
     apply(toastResult(await track(setPortalOn({ portal: portal.id, on }))));
-  };
-
-  const accept = async () => {
-    const ok = apply(toastResult(await track(setPortalOn({ portal: portal.id, on: true, accepted: true }))));
-    if (ok) setAsking(false);
-    return ok;
   };
 
   const saveField = async (field: string, value: string) => {
@@ -234,24 +135,13 @@ function PortalCard({ portal, freehireHost, apply, track }: { portal: PortalView
           <span className="flex flex-col gap-1">
             <span>{portal.description}</span>
             <span className="text-xs">{portal.tag}</span>
-            {portal.installed && (
-              <span className="text-xs">
-                {portal.installed.origin === "file" ? "Added from a file" : portal.installed.origin === "link" ? "Added from a link" : "Added from the catalog"} ·{" "}
-                {portal.installed.reviewed ? "Reviewed" : "Not reviewed"}
-              </span>
-            )}
           </span>
         }
-        checked={portal.on || asking}
+        checked={portal.on}
         onCheckedChange={(on) => void switchTo(on)}
       />
-      {portal.installed && <InstalledActions portal={portal} apply={apply} track={track} />}
-      {portal.withdrawal?.paused && <Withdrawn portal={portal} apply={apply} track={track} />}
-      {portal.update && <UpdateAvailable portal={portal} update={portal.update} apply={apply} track={track} />}
-
-      {open && (
+      {portal.on && (
         <>
-          {portal.consent && <ArbeitsagenturNote accepted={Boolean(portal.acceptedAt)} onAccept={accept} />}
           <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
             Your searches (keywords, place and filters) go to {portal.name}. Nothing from your profile does.
           </p>
@@ -262,23 +152,14 @@ function PortalCard({ portal, freehireHost, apply, track }: { portal: PortalView
               ))}
             </div>
           )}
-          {portal.id === "FREEHIRE" && (
-            <p className="text-sm text-muted">
-              {freehireHost === new URL(FREEHIRE_URL).host
-                ? `No key needed. hunt searches FreeHire's public catalogue at ${freehireHost}.`
-                : `No key needed. hunt searches your own FreeHire at ${freehireHost}.`}
-            </p>
-          )}
-          {portal.id === "ARBEITSAGENTUR" && <p className="text-sm text-muted">No key needed. The job agent doesn&apos;t search this portal.</p>}
-          {portal.on && (
-            <div className="flex flex-wrap items-center gap-3.5 pt-1">
+          {portal.id === "FREEHIRE" && <p className="text-sm text-muted">No key needed.</p>}
+          <div className="flex flex-wrap items-center gap-3.5 pt-1">
               <Button variant="secondary" onClick={() => void test()} disabled={connection.status === "testing"}>
                 {connection.status === "testing" ? "Testing…" : "Test connection "}
                 {connection.status !== "testing" && <span className="sr-only">to {portal.name}</span>}
               </Button>
               <ConnectionStatus connection={connection} portal={portal} />
             </div>
-          )}
         </>
       )}
     </Card>
@@ -306,7 +187,6 @@ function PortalField({
       <KeyField
         label={field.label}
         keyState={field.keyState}
-        envName={field.envName ?? ""}
         getKey={{ href: href ?? "", text: keyLinkText(portal, host?.type === "choice" ? host.value : null) }}
         onSave={(change) => onSaveKey(field.name, change)}
       />

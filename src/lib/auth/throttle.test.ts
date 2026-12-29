@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   afterFailure,
-  GLOBAL,
+  PER_ACCOUNT,
   PER_IP,
-  pausedForNewBrowsersMessage,
   tooManyAttemptsMessage,
   waitMs,
   type ThrottleState,
@@ -66,12 +65,12 @@ describe("per-IP backoff", () => {
   });
 });
 
-describe("global backstop", () => {
+describe("per-account backoff", () => {
   it("allows 29 failures in 10 minutes, then blocks", () => {
     let state: ThrottleState | null = null;
-    for (let i = 0; i < 29; i++) state = afterFailure(state, at(i * 20 * S), GLOBAL);
+    for (let i = 0; i < 29; i++) state = afterFailure(state, at(i * 20 * S), PER_ACCOUNT);
     expect(waitMs(state, at(29 * 20 * S))).toBe(0);
-    state = afterFailure(state, at(29 * 20 * S), GLOBAL);
+    state = afterFailure(state, at(29 * 20 * S), PER_ACCOUNT);
     expect(waitMs(state, at(29 * 20 * S))).toBe(30 * S);
   });
 });
@@ -82,11 +81,5 @@ describe("message", () => {
     expect(tooManyAttemptsMessage(400)).toBe("Too many attempts. Try again in 1 second.");
     expect(tooManyAttemptsMessage(119.5 * S)).toBe("Too many attempts. Try again in 2 minutes.");
     expect(tooManyAttemptsMessage(15 * 60 * S)).toBe("Too many attempts. Try again in 15 minutes.");
-  });
-
-  it("tells a new browser stopped by the limit on everyone how to get in anyway (#334)", () => {
-    expect(pausedForNewBrowsersMessage(90 * S)).toBe(
-      "Too many wrong passwords were tried lately, so new browsers have to wait 90 seconds. A browser you've signed in with before can sign in now, and restarting hunt ends the wait.",
-    );
   });
 });

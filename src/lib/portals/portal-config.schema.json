@@ -377,41 +377,6 @@
         }
       ]
     },
-    "consent": {
-      "default": null,
-      "anyOf": [
-        {
-          "type": "object",
-          "properties": {
-            "note": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 1000
-            }
-          },
-          "required": [
-            "note"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "postingPage": {
-      "default": null,
-      "anyOf": [
-        {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 2000
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "timeoutSeconds": {
       "default": 120,
       "type": "integer",

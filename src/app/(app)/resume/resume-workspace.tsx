@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { DocumentPreview } from "@/components/documents/document-preview";
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
 import { ResumeDocument } from "@/components/documents/resume-document";
 import { PageHeader } from "@/components/page-header";
-import { toast, toastResult } from "@/components/toast";
+import { toastResult } from "@/components/toast";
 import { buttonClassName } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -16,16 +16,13 @@ import { Toggle } from "@/components/ui/toggle";
 import { DOCUMENT_LANGUAGES } from "@/lib/document-language";
 import type { PaperSize } from "@/generated/prisma/enums";
 import type { ProfileData } from "@/lib/profile";
-import { saveFile } from "@/lib/save-file";
 import type { SectionLayout } from "@/lib/resume-sections";
-import { parseThemeFile, themeFile, themeFileName } from "@/lib/theme-file";
 import { FIT_LEVELS, hasSidebar, PAPER_SIZES, type ThemeData } from "@/lib/themes";
 
 import { ProfileIdProvider } from "../profile/profile-id";
 import { ProfileSwitcher, type ProfileChoice } from "../profile/profile-switcher";
-import { deleteTheme, duplicateTheme, importTheme, saveResumeSections, saveTheme, setBaseResumeLanguage, setBaseTheme, setFitBaseResume } from "./actions";
+import { deleteTheme, saveResumeSections, setBaseResumeLanguage, setBaseTheme, setFitBaseResume } from "./actions";
 import { SectionsPanel } from "./sections-panel";
-import { draftFrom, ThemeBuilder, type ThemeDraft } from "./theme-builder";
 import { ThemePicker } from "./theme-picker";
 
 export type ResumeWorkspaceProps = {
@@ -49,13 +46,12 @@ export type ResumeWorkspaceProps = {
   initialPanel?: Panel;
 };
 
-export type Panel = "themes" | "customize" | "sections";
+export type Panel = "themes" | "sections";
 
 /**
  * The Base resume screen: the preview on the left and the theme panel on the
  * right, which moves below the preview on narrow windows. Picking a theme
- * shows it right away and saves it in the background; while you customise
- * one, the preview shows the draft.
+ * shows it right away and saves it in the background.
  */
 export function ResumeWorkspace({
   profileId,
@@ -81,8 +77,6 @@ export function ResumeWorkspace({
   const [baseId, setBaseId] = useState(baseThemeId);
   const [panel, setPanel] = useState<Panel>(initialPanel);
   const [sections, setSections] = useState(initialSections);
-  const [draft, setDraft] = useState<ThemeDraft | null>(null);
-  const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<ThemeData | null>(null);
   // The last base theme the server confirmed, to go back to if a save fails,
   // and the last one picked, so an older failure doesn't undo a newer pick.
@@ -93,9 +87,8 @@ export function ResumeWorkspace({
   const latestSections = useRef(initialSections);
 
   const base = themes.find((entry) => entry.id === baseId) ?? themes[0];
-  const theme: ThemeData = draft ? { ...draft, id: draft.id ?? "draft", builtIn: false } : base;
   // The squeeze starts over from the theme as it is whenever what's on the page changes.
-  const shown = [draft, base, profile, paper, includeReferences, language, sections, fitToPage] as const;
+  const shown = [base, profile, paper, includeReferences, language, sections, fitToPage] as const;
   const [squeezed, setSqueezed] = useState(shown);
   if (shown.some((input, index) => input !== squeezed[index])) {
     setSqueezed(shown);
@@ -122,28 +115,6 @@ export function ResumeWorkspace({
     profile.education.length === 0 &&
     profile.skills.length === 0;
 
-  // E11-3: opening or leaving the builder replaces the panel's controls, so
-  // focus follows: to the theme's name, or back to the theme in use.
-  const panelArea = useRef<HTMLElement>(null);
-  const movedPanel = useRef(false);
-  useEffect(() => {
-    if (!movedPanel.current) return;
-    movedPanel.current = false;
-    // A frame later: the tab's content mounts after this render.
-    const frame = requestAnimationFrame(() =>
-      panelArea.current?.querySelector<HTMLElement>(panel === "customize" ? "input" : "[data-in-use]")?.focus(),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [panel]);
-
-  /** Switches panels; `moveFocus` when the control used goes away with the old panel. */
-  const openPanel = (next: Panel, moveFocus = false) => {
-    movedPanel.current = moveFocus;
-    // Customize starts from the theme in use; leaving it discards the draft.
-    setDraft(next === "customize" ? (draft ?? draftFrom(base)) : null);
-    setPanel(next);
-  };
-
   const selectTheme = async (id: string) => {
     if (id === baseId) return;
     setBaseId(id);
@@ -161,37 +132,7 @@ export function ResumeWorkspace({
     else if (latestSections.current === next) setSections(savedSections.current);
   };
 
-  /** A new custom theme, now the base theme: from a copy or an imported file. */
-  const addTheme = (added: ThemeData) => {
-    setThemes((current) => [...current, added]);
-    setBaseId(added.id);
-    savedId.current = pickedId.current = added.id;
-  };
-
-  // E5-7: what can be done with the theme in use.
-  const duplicate = async () => {
-    const result = toastResult(await duplicateTheme({ profileId, id: base.id }));
-    if (result.ok) addTheme(result.data);
-  };
-
-  const exportFile = () =>
-    saveFile(new Blob([JSON.stringify(themeFile(base), null, 2)], { type: "application/json" }), themeFileName(base));
-
-  const importFile = async (file: File) => {
-    if (file.size > 100_000) return toast("That file is too big to be a hunt theme.");
-    let json: unknown;
-    try {
-      json = JSON.parse(await file.text());
-    } catch {
-      return toast("That file isn't a hunt theme.");
-    }
-    // Checked here for a quick answer, and again on the server.
-    const read = parseThemeFile(json);
-    if (!read.ok) return toast(read.error);
-    const result = toastResult(await importTheme({ profileId, file: json }));
-    if (result.ok) addTheme(result.data);
-  };
-
+  const panelArea = useRef<HTMLElement>(null);
   const remove = async (theme: ThemeData) => {
     const result = toastResult(await deleteTheme({ profileId, id: theme.id }));
     if (!result.ok) return;
@@ -200,23 +141,6 @@ export function ResumeWorkspace({
     savedId.current = pickedId.current = result.data.baseThemeId;
     // Its Delete button is gone with it: focus goes to the theme in use now.
     requestAnimationFrame(() => panelArea.current?.querySelector<HTMLElement>("[data-in-use]")?.focus());
-  };
-
-  const saveDraft = async () => {
-    if (!draft) return;
-    setSaving(true);
-    const result = toastResult(await saveTheme({ ...draft, profileId }));
-    setSaving(false);
-    if (!result.ok) return;
-    const saved = result.data;
-    setThemes((current) =>
-      current.some((entry) => entry.id === saved.id)
-        ? current.map((entry) => (entry.id === saved.id ? saved : entry))
-        : [...current, saved],
-    );
-    setBaseId(saved.id);
-    savedId.current = pickedId.current = saved.id;
-    openPanel("themes", true);
   };
 
   return (
@@ -237,7 +161,7 @@ export function ResumeWorkspace({
       />
       <div className="@container flex flex-1 flex-wrap border-t border-line">
         <DocumentPreview
-          label={theme.name}
+          label={base.name}
           meta={(pages) => `${PAPER_SIZES[paper].label} · ${pages} ${pages === 1 ? "page" : "pages"}${fit > 0 ? " · squeezed to fit" : ""}`}
           onPages={onPages}
           notice={() =>
@@ -252,7 +176,7 @@ export function ResumeWorkspace({
             ) : null
           }
         >
-          <ResumeDocument theme={theme} profile={profile} paper={paper} includeReferences={includeReferences} language={language} sections={sections} fit={fitToPage ? fit : 0} />
+          <ResumeDocument theme={base} profile={profile} paper={paper} includeReferences={includeReferences} language={language} sections={sections} fit={fitToPage ? fit : 0} />
         </DocumentPreview>
         <aside
           ref={panelArea}
@@ -285,44 +209,26 @@ export function ResumeWorkspace({
               </option>
             ))}
           </Select>
-          <Tabs value={panel} onValueChange={(value) => openPanel(value as Panel)} className="flex flex-col gap-6">
+          <Tabs value={panel} onValueChange={(value) => setPanel(value as Panel)} className="flex flex-col gap-6">
             <TabsList variant="segmented">
               <TabsTrigger value="themes">Themes</TabsTrigger>
-              <TabsTrigger value="customize">Customize</TabsTrigger>
               <TabsTrigger value="sections">Sections</TabsTrigger>
             </TabsList>
             <TabsContent value="themes">
               <ThemePicker
                 themes={themes}
-                activeId={theme.id}
+                activeId={base.id}
                 userName={profile.basics.name.trim() || "Your name"}
                 onSelect={selectTheme}
-                onCustomize={() => openPanel("customize", true)}
-                actions={{
-                  duplicate: () => void duplicate(),
-                  exportFile,
-                  remove: () => setDeleting(base),
-                  importFile: (file) => void importFile(file),
-                }}
+                onRemove={() => setDeleting(base)}
               />
-            </TabsContent>
-            <TabsContent value="customize">
-              {draft && (
-                <ThemeBuilder
-                  draft={draft}
-                  onChange={setDraft}
-                  onSave={saveDraft}
-                  onCancel={() => openPanel("themes", true)}
-                  saving={saving}
-                />
-              )}
             </TabsContent>
             <TabsContent value="sections">
               <SectionsPanel
                 profile={profile}
                 includeReferences={includeReferences}
                 sections={sections}
-                sidebar={hasSidebar(theme.layout)}
+                sidebar={hasSidebar(base.layout)}
                 onChange={(next) => void changeSections(next)}
               />
             </TabsContent>
@@ -347,6 +253,6 @@ function deleteDescription(applications: number): string {
     applications === 0
       ? "No application uses it."
       : `${applications === 1 ? "One application uses" : `${applications} applications use`} it; their documents will use your base theme instead.`;
-  return `${used} Editorial becomes your base theme. This can't be undone, but you can export the theme first.`;
+  return `${used} Editorial becomes your base theme. This can't be undone.`;
 }
 

@@ -223,42 +223,6 @@ describe("Needs you (E28-4)", () => {
     const moved = app("offer", { status: "OFFER", furthestStage: "OFFER", nextInterviewAt: new Date("2026-09-29T07:30:00Z") });
     expect(rows(dashboardFigures([moved], monday).needsYou)).toEqual([["offer", "An offer is waiting on your decision.", null, false, "Review offer"]]);
   });
-
-  it("puts replies waiting for an answer at the top, in place of the application's other item (E15-3)", () => {
-    const replies = new Map([
-      ["quiet", { count: 1, summary: "Invites you to a call." }],
-      ["offer", { count: 2, summary: "Asks about your start date." }],
-    ]);
-    const { needsYou } = dashboardFigures(
-      [app("quiet", { lastStatusChange: daysAgo(10), sentAt: daysAgo(10) }), app("offer", { status: "OFFER", furthestStage: "OFFER" }), app("other", { status: "OFFER", furthestStage: "OFFER" })],
-      now,
-      { replies },
-    );
-    expect(needsYou.map((item) => [item.id, item.action, item.tab ?? null, item.reason, item.soon])).toEqual([
-      ["quiet", "Answer", "conversation", "A reply is waiting: Invites you to a call.", true],
-      ["offer", "Answer", "conversation", "2 replies are waiting. Asks about your start date.", true],
-      ["other", "Review offer", null, "An offer is waiting on your decision.", false],
-    ]);
-  });
-});
-
-describe("an app says it was sent (hunt)", () => {
-  it("asks the user first, above everything else, until they answer", () => {
-    const figures = dashboardFigures(
-      [
-        app("draft", { status: "DRAFT", furthestStage: null, sentAt: null, sentSuggested: true }),
-        app("quiet", { sentAt: daysAgo(20), lastStatusChange: daysAgo(20), updatedAt: daysAgo(20) }),
-        // Already sent: there's nothing left to confirm.
-        app("sent", { sentSuggested: true }),
-      ],
-      now,
-    );
-    expect(figures.needsYou.map((item) => [item.id, item.action])).toEqual([
-      ["draft", "Confirm"],
-      ["quiet", "Follow up"],
-    ]);
-    expect(figures.needsYou[0]).toMatchObject({ reason: "An app connected to hunt says you sent this. Did you?", due: null, soon: true });
-  });
 });
 
 describe("What's working (hunt)", () => {
@@ -280,7 +244,7 @@ describe("What's working (hunt)", () => {
     ]);
     expect(working.byOrigin).toEqual([
       { label: "Started by you", sent: 3, heardBack: 2, interviews: 2 },
-      { label: "Prepared by the job agent", sent: 1, heardBack: 1, interviews: 0 },
+      { label: "Prepared by the daily search", sent: 1, heardBack: 1, interviews: 0 },
     ]);
     expect(working.byWay).toEqual([
       { label: "On their site or a job portal", sent: 2, heardBack: 1, interviews: 1 },

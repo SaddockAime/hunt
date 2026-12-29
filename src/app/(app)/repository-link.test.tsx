@@ -16,7 +16,7 @@ function renderLinks(initialCollapsed = false) {
       <CoffeeLink />
     </SidebarFrame>,
   );
-  return { repository: screen.getByRole("link", { name: "Star on GitHub (opens in a new tab)" }) };
+  return { repository: screen.getByRole("link", { name: "Source code (opens in a new tab)" }) };
 }
 
 describe("DiscordLink, RepositoryLink and CoffeeLink", () => {
@@ -32,6 +32,6 @@ describe("DiscordLink, RepositoryLink and CoffeeLink", () => {
 
   it("keeps its name and gets a tooltip while the sidebar is collapsed", () => {
     const { repository } = renderLinks(true);
-    expect(repository).toHaveAttribute("title", "Star on GitHub");
+    expect(repository).toHaveAttribute("title", "Source code");
   });
 });

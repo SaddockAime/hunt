@@ -59,7 +59,7 @@ test("an application's screen starts with the sidebar collapsed, and keeps its o
 
 test("Jump to opens what's typed even when Enter comes before the results (E27-6)", async ({ page }) => {
   const [ledgerly] = await sql<{ id: string }>(`SELECT id FROM "Application" WHERE company = 'Ledgerly' LIMIT 1`);
-  await page.goto("/usage");
+  await page.goto("/help");
   await (await openJumpTo(page)).fill("ledgerly");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/applications/${ledgerly.id}$`));

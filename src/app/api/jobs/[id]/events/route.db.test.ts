@@ -16,6 +16,8 @@ vi.mock("@/lib/prisma", async () => {
   return { prisma: db.client };
 });
 vi.mock("@/lib/auth/session", () => ({ getSession: vi.fn() }));
+// The job here is the test's own: loading every real job type would only slow the first run past its time limit.
+vi.mock("@/lib/jobs/definitions", () => ({}));
 vi.mock("@/lib/ai/config", () => ({ loadAiConfig: async () => ({ provider: "LOCAL" }) }));
 
 /** Holds the job after its step until the test opens it; made before each job starts, so opening can't come too early. */
@@ -63,7 +65,7 @@ async function readEvents(response: Response): Promise<{ status: string; step: s
 beforeEach(async () => {
   newGate();
   await resetDatabase(db.client!);
-  vi.mocked(getSession).mockResolvedValue({ persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) });
+  vi.mocked(getSession).mockResolvedValue({ userId: "owner", email: "owner@example.org", admin: true, persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) });
 });
 afterAll(() => db.client!.$disconnect());
 

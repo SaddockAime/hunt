@@ -54,7 +54,6 @@ export function Board({
   onReorder,
   notes = {},
   openClosed = false,
-  calendar = false,
   highlight = null,
 }: {
   rows: ApplicationRow[];
@@ -66,8 +65,6 @@ export function Board({
   notes?: Partial<Record<ApplicationStatus, string>>;
   /** Closed is on show: Accepted, Rejected and Declined open as normal lanes (LB2). */
   openClosed?: boolean;
-  /** Google's calendar is in use: the interview popover offers "Add to Google Calendar" (LB3). */
-  calendar?: boolean;
   /** The status the board was opened on, whose lane is picked out (E29-6). */
   highlight?: StatusParam | null;
 }) {
@@ -169,7 +166,6 @@ export function Board({
                     key={row.id}
                     row={row}
                     asking={asking === row.id}
-                    calendar={calendar}
                     onAsked={() => setAsking(null)}
                     dimmed={dragging?.id === row.id}
                     onOpen={(event) => Date.now() - draggedAt.current < 300 && event.preventDefault()}
@@ -294,7 +290,6 @@ function Column({
 function Card({
   row,
   asking,
-  calendar,
   onAsked,
   dimmed,
   onOpen,
@@ -306,7 +301,6 @@ function Card({
   row: ApplicationRow;
   /** Just moved to Interview: the popover under it asks when the interview is (E29-5). */
   asking: boolean;
-  calendar: boolean;
   onAsked: () => void;
   dimmed: boolean;
   onOpen: (event: React.MouseEvent) => void;
@@ -316,9 +310,9 @@ function Card({
   canMoveDown: boolean;
 }) {
   const { setNodeRef, listeners, transform, transition } = useSortable({ id: row.id });
-  const save = (at: Date | null, { calendar: inCalendar }: { calendar: boolean }) => {
+  const save = (at: Date | null) => {
     onAsked();
-    if (at) void setInterviewDate({ id: row.id, at: at.toISOString(), calendar: inCalendar }).then(toastResult);
+    if (at) void setInterviewDate({ id: row.id, at: at.toISOString() }).then(toastResult);
   };
   return (
     <Popover.Root open={asking} onOpenChange={(open) => !open && onAsked()}>
@@ -344,7 +338,7 @@ function Card({
           collisionPadding={16}
           className="z-30 w-[min(320px,calc(100vw-32px))] rounded-card border border-line-popover bg-card p-5 shadow-menu motion-safe:animate-toast-in"
         >
-          <InterviewForm initial={null} asking calendar={calendar} skipLabel="Not yet known" onSave={save} onCancel={onAsked} />
+          <InterviewForm initial={null} asking skipLabel="Not yet known" onSave={save} onCancel={onAsked} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

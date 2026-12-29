@@ -6,8 +6,6 @@ import { z } from "zod";
 import { ApplicationStatus, SentVia } from "@/generated/prisma/enums";
 import { action, ActionError } from "@/lib/action";
 import { approveCandidate } from "@/lib/agent/draft";
-import { dismissSuggestions, pendingSuggestion } from "@/lib/application-events";
-import { takeOverFromAutopilot } from "@/lib/autopilot/queue";
 import { prisma } from "@/lib/prisma";
 
 import { statusInfo } from "./status";
@@ -37,8 +35,6 @@ export const setStatus = action(
   async ({ id, to, sentVia, acknowledgedScam }, { toast }) => {
     // An agent draft still waiting for review is approved by moving it on: it's being pursued (#195).
     if (to !== ApplicationStatus.DRAFT) {
-      // hunt: the user moved it on themselves, so autopilot doesn't send it too.
-      await takeOverFromAutopilot(id);
       const pending = await prisma.agentCandidate.findFirst({ where: { applicationId: id, application: { awaitingReview: true } }, select: { id: true } });
       if (pending) await approveCandidate(pending.id);
     }
@@ -48,30 +44,6 @@ export const setStatus = action(
 
     refreshEverything();
     toast(statusInfo(to).toast);
-    return { eventId: result.event.id };
-  },
-);
-
-/**
- * hunt: the user's answer to "an app says you sent this" (application-events.ts).
- * Yes moves the application to what was suggested, as their own word, with how
- * it went out when they say; no drops the suggestion and changes nothing.
- */
-export const answerSentSuggestion = action(
-  z.object({ id: z.string().min(1), accept: z.boolean(), sentVia: z.enum(SentVia).optional() }),
-  async ({ id, accept, sentVia }, { toast }) => {
-    const suggestion = await pendingSuggestion(id);
-    if (!suggestion || !accept) {
-      await dismissSuggestions(id);
-      refreshEverything();
-      if (suggestion) toast("Left as it was.");
-      return { eventId: null };
-    }
-    const result = await applyStatusChange(prisma, id, suggestion.status, new Date(), { sentVia });
-    if (result.outcome === "not-found") throw new ActionError(NOT_FOUND);
-    refreshEverything();
-    if (result.outcome === "unchanged") return { eventId: null };
-    toast(statusInfo(suggestion.status).toast);
     return { eventId: result.event.id };
   },
 );

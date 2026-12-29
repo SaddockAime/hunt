@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FoundPosting } from "@/lib/job-search/search";
 import { keepFound } from "@/lib/library";
-import { createTestClient, resetDatabase } from "@/test/db";
+import { createTestClient, resetDatabase, TEST_USER_ID } from "@/test/db";
 
 import { blockCompany, blockedCompanyKeys, listBlockedCompanies, unblockCompany } from "./blocked";
 
@@ -41,7 +41,7 @@ describe("blocking a company (hunt)", () => {
   it("dismisses its open postings and the agent's finds, whatever way its name is written, and leaves applications alone", async () => {
     await keepFound("s1", "JSEARCH", [posting("a", "Shady Deals Ltd"), posting("b", "SHADY DEALS"), posting("c", "Acme Relief"), posting("d", "Shady Deals")], { now });
     const application = await prisma().application.create({ data: { title: "Role d", company: "Shady Deals" } });
-    await prisma().posting.update({ where: { source_externalId: { source: "JSEARCH", externalId: "d" } }, data: { applicationId: application.id } });
+    await prisma().posting.update({ where: { userId_source_externalId: { userId: TEST_USER_ID, source: "JSEARCH", externalId: "d" } }, data: { applicationId: application.id } });
     await prisma().agentCandidate.create({ data: { source: "JSEARCH", externalId: "a", dedupeKey: "a", title: "Role a", company: "Shady Deals Ltd", score: 80, description: "x" } });
     await prisma().agentCandidate.create({ data: { source: "JSEARCH", externalId: "c", dedupeKey: "c", title: "Role c", company: "Acme Relief", score: 80, description: "x" } });
 
@@ -64,8 +64,8 @@ describe("blocking a company (hunt)", () => {
     const [blocked] = await listBlockedCompanies();
     await unblockCompany(blocked.id);
     await keepFound("s1", "JSEARCH", [posting("g", "Shady Deals")], { now });
-    expect((await prisma().posting.findUniqueOrThrow({ where: { source_externalId: { source: "JSEARCH", externalId: "g" } } })).dismissedAt).toBeNull();
+    expect((await prisma().posting.findUniqueOrThrow({ where: { userId_source_externalId: { userId: TEST_USER_ID, source: "JSEARCH", externalId: "g" } } })).dismissedAt).toBeNull();
     // What was dismissed stays so.
-    expect((await prisma().posting.findUniqueOrThrow({ where: { source_externalId: { source: "JSEARCH", externalId: "e" } } })).dismissedAt).not.toBeNull();
+    expect((await prisma().posting.findUniqueOrThrow({ where: { userId_source_externalId: { userId: TEST_USER_ID, source: "JSEARCH", externalId: "e" } } })).dismissedAt).not.toBeNull();
   });
 });

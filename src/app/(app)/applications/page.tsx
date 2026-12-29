@@ -2,15 +2,12 @@ import type { Metadata } from "next";
 
 import { laneNotes, listSummary, resolveListParams, sidebarStatuses, statusesShown, statusSummary } from "@/lib/applications-list";
 import { loadApplicationRows } from "@/lib/applications-data";
-import { calendarInUse } from "@/lib/google/availability";
-import { waitingByApplication } from "@/lib/google/inbox-data";
+import { countApplyQueue } from "@/lib/apply-queue";
 import { prisma } from "@/lib/prisma";
-import { loadReplyTracking } from "@/lib/reply-tracking-data";
 import { loadSettings } from "@/lib/settings-data";
 import { userTimeZone } from "@/lib/time-zone";
 
 import { ApplicationsScreen } from "./applications-screen";
-import { TRACKED } from "@/lib/tracked-only";
 
 export const metadata: Metadata = { title: "Applications" };
 
@@ -19,18 +16,13 @@ export const metadata: Metadata = { title: "Applications" };
  * (E29-1): its title, a line on what stands out, and the status tabs.
  */
 export default async function ApplicationsPage({ searchParams }: PageProps<"/applications">) {
-  const [settings, timeZone, replies, calendar] = await Promise.all([
-    loadSettings(),
-    userTimeZone(),
-    waitingByApplication().catch(() => undefined),
-    calendarInUse().catch(() => null),
-  ]);
+  const [settings, timeZone] = await Promise.all([loadSettings(), userTimeZone()]);
   // The URL wins; without it, the view and sort last used (LST-7), per status for the view (LB1).
   const params = resolveListParams(await searchParams, settings);
 
   const [all, archived, sent] = await Promise.all([
-    loadApplicationRows({ archived: params.archived, sort: params.sort }, { timeZone, quietDays: settings.quietDays, replies }),
-    prisma.application.count({ where: { ...TRACKED, archivedAt: { not: null }, awaitingReview: false } }),
+    loadApplicationRows({ archived: params.archived, sort: params.sort }, { timeZone, quietDays: settings.quietDays }),
+    prisma.application.count({ where: { archivedAt: { not: null }, awaitingReview: false } }),
     prisma.application.count({ where: { sentAt: { not: null } } }),
   ]);
   const q = params.q.toLocaleLowerCase();
@@ -38,9 +30,6 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   // hunt: "Where I applied" keeps what was sent, whatever its status now.
   const found = params.sent ? searched.filter((row) => row.sent !== null) : searched;
   const current = all.filter((row) => !row.archived);
-  // Only when something is waiting on a reply, and nothing is reading them.
-  const waitingOnReplies = current.some((row) => row.status === "SENT" || row.status === "SCREENING" || row.status === "INTERVIEW" || row.status === "OFFER");
-  const tracking = waitingOnReplies ? await loadReplyTracking().catch(() => null) : null;
   const counts = new Map<(typeof current)[number]["status"], number>();
   for (const row of current) counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
 
@@ -54,9 +43,8 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
       empty={current.length === 0 && all.length === 0 && archived === 0}
       archivedCount={archived}
       sentCount={sent}
+      readyCount={await countApplyQueue()}
       laneNotes={laneNotes(current)}
-      calendar={calendar !== null}
-      tracking={tracking && tracking.state !== "reading" ? tracking : undefined}
     />
   );
 }

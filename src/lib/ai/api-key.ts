@@ -1,6 +1,6 @@
 import "server-only";
 
-import { AI_API_KEY, applySecretChange, decryptSecret, encryptSecret, SecretUnreadable, secretState, type SecretChange, type SecretState } from "@/lib/secrets";
+import { aiApiKey, applySecretChange, decryptSecret, encryptSecret, SecretUnreadable, secretState, SINGLE_USER_API_KEY, type SecretChange, type SecretState } from "@/lib/secrets";
 
 import { API_KEY_UNREADABLE } from "./provider-options";
 
@@ -17,13 +17,19 @@ export class ApiKeyUnreadable extends Error {
   }
 }
 
-export function encryptApiKey(apiKey: string, secret?: string): string {
-  return encryptSecret(AI_API_KEY, apiKey, secret);
+export function encryptApiKey(userId: string, apiKey: string, secret?: string): string {
+  return encryptSecret(aiApiKey(userId), apiKey, secret);
 }
 
-export function decryptApiKey(stored: string, secret?: string): string {
+/** The kind `stored` was encrypted as: the user's own, or, for the owner of a copy from before accounts, the old one. */
+function kindOf(userId: string, stored: string, secret?: string) {
+  const own = aiApiKey(userId);
+  return userId === "owner" && secretState(own, stored, secret) === "unreadable" ? SINGLE_USER_API_KEY : own;
+}
+
+export function decryptApiKey(userId: string, stored: string, secret?: string): string {
   try {
-    return decryptSecret(AI_API_KEY, stored, secret);
+    return decryptSecret(kindOf(userId, stored, secret), stored, secret);
   } catch (error) {
     if (error instanceof SecretUnreadable) throw new ApiKeyUnreadable();
     throw error;
@@ -33,14 +39,14 @@ export function decryptApiKey(stored: string, secret?: string): string {
 /** What the settings screen may know about the saved key: never the key itself. */
 export type ApiKeyState = SecretState;
 
-export function apiKeyState(stored: string | null, secret?: string): ApiKeyState {
-  return secretState(AI_API_KEY, stored, secret);
+export function apiKeyState(userId: string, stored: string | null, secret?: string): ApiKeyState {
+  return stored ? secretState(kindOf(userId, stored, secret), stored, secret) : "none";
 }
 
 /** How a settings save changes the key (see SecretChange). */
 export type ApiKeyChange = SecretChange;
 
 /** The new value of `Settings.apiKeyEnc` after `change`. */
-export function applyApiKeyChange(stored: string | null, change: ApiKeyChange, secret?: string): string | null {
-  return applySecretChange(AI_API_KEY, stored, change, secret);
+export function applyApiKeyChange(userId: string, stored: string | null, change: ApiKeyChange, secret?: string): string | null {
+  return applySecretChange(aiApiKey(userId), stored, change, secret);
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "./test";
 
-import { fakeStartupRequests, fillPosting, resetData, sql } from "./support";
+import { fakeSiteRequests, fillPosting, resetData, sql } from "./support";
 
 // hunt's safety check: a posting that asks for money is called a likely scam
 // from New application to Mark as sent, and a company can be kept out for
@@ -71,7 +71,7 @@ test("never shows a company again, until it's unblocked in Settings", async ({ p
   await page.getByRole("button", { name: "Never show this company" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Never show Harbour Freight?" });
   await dialog.getByRole("button", { name: "Never show it" }).click();
-  await expect(page.getByText("You won't see Harbour Freight again. Unblock it in Settings → Job search.")).toBeVisible();
+  await expect(page.getByText("You won't see Harbour Freight again. Unblock it in Settings → Job sources.")).toBeVisible();
   await expect(list.getByRole("button", { name: /^Product Designer, Logistics/ })).toHaveCount(0);
   await expect(list.getByRole("listitem")).toHaveCount(2);
 
@@ -108,7 +108,7 @@ test("looks the employer up on its own site when asked, politely", async ({ page
   await page.getByRole("button", { name: "Read the posting" }).click();
   await expect(page.getByRole("heading", { name: "What I read from the posting" })).toBeVisible();
 
-  const before = (await fakeStartupRequests()).length;
+  const before = (await fakeSiteRequests()).length;
   const panel = page.getByRole("region", { name: "Employer check" });
   await panel.getByRole("button", { name: "Check this employer" }).click();
   // The site the address to write to is on, in its own words, and how long it has existed.
@@ -122,7 +122,7 @@ test("looks the employer up on its own site when asked, politely", async ({ page
   await expect(panel).toContainText("It can't prove an employer is real.");
 
   // robots.txt first, then one page at a time, as hunt; /careers is off limits there, so it isn't read.
-  const asked = (await fakeStartupRequests()).slice(before);
+  const asked = (await fakeSiteRequests()).slice(before);
   expect(asked.map((request) => request.url)).toEqual(["https://portside.example/robots.txt", "https://portside.example/", "https://portside.example/about"]);
   expect(asked.every((request) => /hunt\/[\w.-]+; \+https:\/\/github\.com\/SaddockAime\/hunt\//.test(request.userAgent))).toBe(true);
 
@@ -131,5 +131,5 @@ test("looks the employer up on its own site when asked, politely", async ({ page
   await expect(page.getByRole("heading", { name: "What I read from the posting" })).toBeVisible();
   await page.getByRole("region", { name: "Employer check" }).getByRole("button", { name: "Check this employer" }).click();
   await expect(page.getByRole("region", { name: "Employer check" })).toContainText("Portside: software for harbours");
-  expect((await fakeStartupRequests()).length).toBe(before + asked.length);
+  expect((await fakeSiteRequests()).length).toBe(before + asked.length);
 });

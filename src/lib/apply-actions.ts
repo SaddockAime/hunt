@@ -108,7 +108,7 @@ export const answerFormQuestions = action(z.object({ id, questions: z.string().t
     select: { id: true, frozen: true, profileId: true, postingText: true, extracted: true, title: true, company: true, role: true, location: true, mode: true, salary: true, language: true },
   });
   if (!application) throw new ActionError(GONE);
-  if (!(await isAiConfigured())) throw new ActionError("That needs an AI provider. Copy your saved answers instead, or set one up in Settings → AI provider.");
+  if (!(await isAiConfigured())) throw new ActionError("That needs your AI key. Copy your saved answers instead, or add it in Settings → AI key.");
   const [provider, options, profile, facts, answers] = await Promise.all([
     getAiProvider(),
     loadTaskOptions(),

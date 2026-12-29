@@ -19,10 +19,9 @@ vi.mock("@/lib/prisma", async () => {
   db.client = createTestClient();
   return { prisma: db.client };
 });
-// Settings → Scoring reads DOSSIER_SCORER (#274).
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
 vi.mock("@/lib/auth/session", () => ({
-  getSession: vi.fn(async () => ({ persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) })),
+  getSession: vi.fn(async () => ({ userId: "owner", email: "owner@example.org", admin: true, persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) })),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/time-zone", () => ({ lastKnownTimeZone: async () => "Europe/Berlin" }));
@@ -31,11 +30,10 @@ vi.mock("@/lib/jobs/runner", async (importOriginal) => ({
   startJob: vi.fn(async () => "new-run"),
 }));
 const setup = vi.hoisted(() => ({ ai: true, source: "JSEARCH" as "JSEARCH" | null }));
-vi.mock("@/lib/ai/config", () => ({ aiReadiness: async () => ((setup.ai) ? { state: "ready" } : { state: "no-provider", message: "Choose an AI provider in Settings → AI provider." }), isAiConfigured: async () => setup.ai }));
+vi.mock("@/lib/ai/config", () => ({ aiReadiness: async () => ((setup.ai) ? { state: "ready" } : { state: "no-provider", message: "Add your AI key in Settings → AI key." }), isAiConfigured: async () => setup.ai }));
 vi.mock("@/lib/job-search/config", () => ({
-  loadJobSearchConfig: async () => ({ saved: true, freehire: { url: "https://freehire.me" }, portals: setup.source ? [{ id: setup.source, on: true, offered: true, fields: {}, keys: {}, acceptedAt: null }] : [] }),
+  loadJobSearchConfig: async () => ({ portals: setup.source ? [{ id: setup.source, on: true, fields: {}, keys: {} }] : [] }),
   enabledPortals: (config: { portals: { id: string; on: boolean }[] }) => config.portals.filter((portal) => portal.on).map((portal) => portal.id),
-  agentPortal: (config: { portals: { id: string; on: boolean }[] }) => config.portals.find((portal) => portal.on && portal.id !== "ARBEITSAGENTUR")?.id ?? null,
   credentialsFor: () => ({ key: "k", host: "openwebninja" }),
   requestContext: () => ({}),
 }));
@@ -69,19 +67,13 @@ describe("Run now (E16-4)", () => {
 
   it("says what's missing before it starts", async () => {
     await saveSettings({ agentEnabled: false });
-    expect(await runAgentNow({})).toEqual({ ok: false, error: "Turn the job agent on in Settings → Job agent first." });
+    expect(await runAgentNow({})).toEqual({ ok: false, error: "Turn the daily search on in Settings → Daily search first." });
     await saveSettings({ agentEnabled: true });
     await prisma().agentSearch.deleteMany();
-    expect(await runAgentNow({})).toMatchObject({ ok: false, error: "Add what to look for in Settings → Job agent first." });
+    expect(await runAgentNow({})).toMatchObject({ ok: false, error: "Add what to look for in Settings → Daily search first." });
     await prisma().agentSearch.create({ data: { name: "My search", query } });
-    setup.ai = false;
-    // With nothing chosen, the basic match scores without AI (hunt, B5); chosen, the AI model needs a provider.
-    await saveSettings({ scorer: "AI" });
-    expect(await runAgentNow({})).toMatchObject({ ok: false, error: "Choose an AI provider in Settings → AI provider first." });
-    await saveSettings({ scorer: null });
-    setup.ai = true;
     setup.source = null;
-    expect(await runAgentNow({})).toMatchObject({ ok: false, error: "Switch on a portal in Settings → Job search first." });
+    expect(await runAgentNow({})).toMatchObject({ ok: false, error: "No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job sources." });
   });
 
   it("waits an hour after the previous run, and keeps to 3 a day", async () => {
@@ -106,7 +98,7 @@ describe("the drafts' actions (E16-5)", () => {
     const { startJob } = await import("@/lib/jobs/runner");
     const scored = await candidate();
     expect(await prepareAgentDraft({ candidateId: scored.id })).toEqual({ ok: true, data: { jobId: "new-run", applicationId: null } });
-    expect(startJob).toHaveBeenLastCalledWith(expect.objectContaining({ type: "agent-draft" }), { candidateId: scored.id, auto: false }, { key: `agent-candidate:${scored.id}` });
+    expect(startJob).toHaveBeenLastCalledWith(expect.objectContaining({ type: "agent-draft" }), { candidateId: scored.id }, { key: `agent-candidate:${scored.id}` });
 
     const queued = await prisma().job.create({ data: { type: "agent-draft", key: `agent-candidate:${scored.id}`, input: { candidateId: scored.id } } });
     expect(await prepareAgentDraft({ candidateId: scored.id })).toEqual({ ok: true, data: { jobId: queued.id, applicationId: null } });
@@ -189,9 +181,9 @@ describe("saving the agent's settings (E16-7)", () => {
   it("saves each change, and turns on only with keywords and a country", async () => {
     await saveSettings({ agentEnabled: false });
     await prisma().agentSearch.deleteMany();
-    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Add what to look for in Settings → Job agent first." });
+    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Add what to look for in Settings → Daily search first." });
     const search = await prisma().agentSearch.create({ data: { name: "My search", query: { ...query, country: "" } } });
-    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Choose a country for “My search” in Settings → Job agent first." });
+    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Choose a country for “My search” in Settings → Daily search first." });
     await prisma().agentSearch.update({ where: { id: search.id }, data: { query } });
     expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: true, data: null });
     expect(await saveAgentSettings({ hour: 9, covers: "two-thirds", autoDraft: true, maxDrafts: 5 })).toEqual({ ok: true, data: null });
@@ -201,9 +193,9 @@ describe("saving the agent's settings (E16-7)", () => {
 
   it("distinguishes disabled searches from missing searches and names an incomplete enabled search", async () => {
     await prisma().agentSearch.updateMany({ data: { enabled: false } });
-    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Enable an Agent search in Settings → Job agent first." });
+    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Enable an Agent search in Settings → Daily search first." });
     await prisma().agentSearch.create({ data: { name: "Missing country", query: { ...query, country: "" } } });
-    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Choose a country for “Missing country” in Settings → Job agent first." });
+    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Choose a country for “Missing country” in Settings → Daily search first." });
   });
 });
 

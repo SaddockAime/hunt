@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "./test";
 
-import { resetData, sql } from "./support";
+import { DEMO_USER, resetData, sql } from "./support";
 
 // Moving applications through the pipeline (E9): dragging on the board, the
 // keyboard alternative, and the table's status select; and the board keeping
@@ -174,8 +174,8 @@ test("changes a status in the table", async ({ page }) => {
 
 test("keeps the board to the window, each column scrolling on its own", async ({ page }) => {
   await sql(
-    `INSERT INTO "Application" (id, title, company, role, status, "updatedAt")
-     SELECT 'filler-' || n, 'Designer · Filler ' || n, 'Filler ' || n, 'Designer', 'SENT', now() - n * interval '1 hour'
+    `INSERT INTO "Application" ("userId", id, title, company, role, status, "updatedAt")
+     SELECT ${DEMO_USER}, 'filler-' || n, 'Designer · Filler ' || n, 'Filler ' || n, 'Designer', 'SENT', now() - n * interval '1 hour'
      FROM generate_series(1, 14) AS n`,
   );
   await page.goto("/applications");

@@ -53,16 +53,11 @@ const SCREENS = [
   "/jobs?show=new",
   "/jobs?show=saved",
   "/jobs?show=dismissed",
-  "/startups",
   "/agent",
   // hunt: the drafts waiting to go out.
   "/apply",
-  // hunt: a resume and cover letter for a kind of role.
-  "/documents",
   // hunt: "Where I applied".
   "/applications?view=list&sent=1",
-  "/inbox",
-  "/usage",
   // hunt: Help, and Settings → Sign-in.
   "/help",
   "/settings?section=signin",
@@ -71,13 +66,11 @@ const SCREENS = [
   "/settings",
   "/settings?section=ai",
   "/settings?section=jobs",
-  "/settings?section=scoring",
   "/settings?section=agent",
   "/settings?section=documents",
-  "/settings?section=google",
-  "/settings?section=mailbox",
+  "/settings?section=emails",
+  "/settings?section=people",
   "/settings?section=data",
-  "/settings?section=about",
   "/applications/nope",
   "/nowhere",
 ];
@@ -153,6 +146,8 @@ test.describe("signed out", () => {
 });
 
 test("axe: an application, on every tab and with a part being edited", async ({ page }) => {
+  // Seven scans of a long screen: more than a minute on a slower computer.
+  test.slow();
   await page.goto(application);
   await expectAccessible(page);
   for (const tab of ["Cover letter", "Email", /^Job posting/]) {
@@ -245,7 +240,7 @@ test("axe: a resume's sections (#297, #298)", async ({ page }) => {
   await expectAccessible(page);
 });
 
-test("axe: Positions with a search's results, and filtered (E14, E22-5)", async ({ page }) => {
+test("axe: Jobs with a search's results, and filtered (E14, E22-5)", async ({ page }) => {
   await page.goto("/jobs");
   await page.getByRole("search", { name: "Search postings" }).getByRole("button", { name: "Search" }).click();
   await expect(page.getByRole("list", { name: "Postings" })).toBeVisible();
@@ -262,11 +257,7 @@ test("axe: Positions with a search's results, and filtered (E14, E22-5)", async 
   await page.keyboard.press("Escape");
 });
 
-test("axe: the theme builder and the review step of a new application", async ({ page }) => {
-  await page.goto("/resume");
-  await page.getByRole("button", { name: /Make your own theme/ }).click();
-  await expectAccessible(page);
-
+test("axe: the review step of a new application", async ({ page }) => {
   await page.goto("/new?fresh=1");
   await fillPosting(page, "Ledgerly: Senior Product Designer, Payments\n- Strong prototyping skills in Figma");
   await page.getByRole("button", { name: "Read the posting" }).click();
@@ -302,16 +293,6 @@ test("keyboard: each step of a new application takes focus", async ({ page }) =>
   await page.getByRole("link", { name: "New", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Job posting")).toBeFocused();
-});
-
-test("keyboard: the theme builder hands focus on", async ({ page }) => {
-  await page.goto("/resume");
-  await page.getByRole("button", { name: /Make your own theme/ }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Theme name")).toBeFocused();
-  await page.getByRole("button", { name: "Cancel" }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: /theme, in use$/ })).toBeFocused();
 });
 
 test("keyboard: a dialog starts on Cancel and gives focus back", async ({ page }) => {

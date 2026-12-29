@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { checkStillOpen, clearStillOpenCache, closedCue } from "./still-open";
 
 const site = vi.hoisted(() => ({ getSitePage: vi.fn(), robotsAllowed: vi.fn() }));
-vi.mock("@/lib/startups/http", () => ({ getSitePage: site.getSitePage }));
-vi.mock("@/lib/startups/robots", () => ({ robotsAllowed: site.robotsAllowed }));
+vi.mock("@/lib/web/http", () => ({ getSitePage: site.getSitePage }));
+vi.mock("@/lib/web/robots", () => ({ robotsAllowed: site.robotsAllowed }));
 
 const URL_ = "https://jobs.example.org/roles/42";
 const page = (html: string) => ({ ok: true as const, html, url: URL_ });

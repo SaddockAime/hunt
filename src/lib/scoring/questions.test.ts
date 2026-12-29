@@ -4,8 +4,7 @@ import { demoProfile } from "@/lib/demo-profile";
 import type { ProfileData } from "@/lib/profile";
 import { DEFAULT_WORKPLACE } from "@/lib/profile-workplace";
 
-import { answersFromTyped, engineQuestions, scoringState, type ScoringProfile } from "./questions";
-import type { Answer } from "./typesafe";
+import { EDUCATION_LEVELS, levelAnswer, scoringState, WORK_LEVELS, type ScoringProfile } from "./questions";
 
 const base = demoProfile();
 const data: ProfileData = {
@@ -53,52 +52,16 @@ describe("scoringState (E25-1)", () => {
   });
 });
 
-const score = (value: number): Answer => ({ type: "score", score: value, confidence: 0.8, probabilities: {} });
-const noul = (value: number): Answer => ({ type: "noul", noul: value });
-const choice = (value: string): Answer => ({ type: "choice", choice: value, confidence: 0.8, probabilities: {} });
-const fail = (detail: string) => new Error(detail);
-
-describe("engineQuestions and answersFromTyped", () => {
-  const lines = ["5+ years of product design", "Dutch is a plus", "We have a great office"];
-  const typed: Record<string, Answer> = {
-    line0Kind: choice("must"),
-    line0Covered: noul(0.9),
-    line1Kind: choice("nice"),
-    line1Covered: noul(0.2),
-    line2Kind: choice("other"),
-    line2Covered: noul(0.1),
-    work: score(3),
-    extra: score(1.4),
-    education: score(2),
-    seniority: choice("above"),
-    location: choice("fits"),
-    thin: noul(0.1),
-  };
-
-  it("asks two questions per line, then the five factors and whether the posting is thin", () => {
-    expect(Object.keys(engineQuestions(lines))).toEqual(["line0Kind", "line0Covered", "line1Kind", "line1Covered", "line2Kind", "line2Covered", "work", "extra", "education", "seniority", "location", "thin"]);
-    expect(engineQuestions(lines).work).toMatchObject({ type: "score", criteria: expect.arrayContaining([expect.stringMatching(/^Closely matching/)]) });
+describe("levelAnswer", () => {
+  it("keeps the model's reason, and words the nearest level when it gave none", () => {
+    expect(levelAnswer(1, WORK_LEVELS, " Same work. ")).toEqual({ value: 1, reason: "Same work." });
+    expect(levelAnswer(1, WORK_LEVELS, "")).toEqual({ value: 1, reason: "You've done this kind of work before, in a comparable role." });
+    expect(levelAnswer(0.4, EDUCATION_LEVELS)).toEqual({ value: 0.4, reason: "Your education partly meets what the posting asks for." });
   });
 
-  it("reads a decision model's answers, with each level's own words for a reason", () => {
-    expect(answersFromTyped(typed, lines, fail)).toEqual({
-      requirements: [
-        { text: "5+ years of product design", mustHave: true, covered: true, evidence: null },
-        { text: "Dutch is a plus", mustHave: false, covered: false, evidence: null },
-      ],
-      work: { value: 1, reason: "You've done this kind of work before, in a comparable role." },
-      extra: { value: 1.4 / 3, reason: "Some of your extra activities are loosely related to this job." },
-      education: { value: 1, reason: "Your education meets what the posting asks for, or it asks for none in particular." },
-      seniority: { fit: "above", reason: "The role is a step above the levels this profile is for." },
-      location: { fit: "fits", reason: "You can work where and how this job is." },
-      thin: false,
-    });
-  });
-
-  it("refuses an answer missing, of the wrong kind, or an unknown choice", () => {
-    const missing = Object.fromEntries(Object.entries(typed).filter(([id]) => id !== "work"));
-    expect(() => answersFromTyped(missing, lines, fail)).toThrow("no score answer for work");
-    expect(() => answersFromTyped({ ...typed, thin: score(1) }, lines, fail)).toThrow("no noul answer for thin");
-    expect(() => answersFromTyped({ ...typed, seniority: choice("senior") }, lines, fail)).toThrow("unknown choice for seniority");
+  it("holds a value to 0 to 1", () => {
+    expect(levelAnswer(7, WORK_LEVELS).value).toBe(1);
+    expect(levelAnswer(-1, WORK_LEVELS).value).toBe(0);
+    expect(levelAnswer(Number.NaN, WORK_LEVELS).value).toBe(0);
   });
 });

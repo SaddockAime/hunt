@@ -2,11 +2,10 @@ import { expect, test } from "./test";
 
 import { resetData, sql } from "./support";
 
-// hunt's apply queue and its record. "To apply" lists the approved drafts
+// hunt's apply queue and its record. "Ready to send" lists the approved drafts
 // that have their documents; its session goes through them one at a time,
 // and "I applied" records the user's own send, with how. hunt sends nothing
-// anywhere in it. An app connected to hunt can only say an application was
-// sent: the user answers on the dashboard and on the application.
+// anywhere in it.
 test.beforeAll(resetData);
 
 const application = async (company: string) => (await sql<{ id: string; status: string; sentVia: string | null }>(`SELECT id, status, "sentVia" FROM "Application" WHERE company = $1`, [company]))[0];
@@ -16,10 +15,11 @@ test("goes through the drafts ready to send, and records “I applied” as the 
   const ledgerly = await application("Ledgerly");
   await page.goto("/");
   // The sidebar says how many wait: Ledgerly has its documents, Brightline Transit has none yet.
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^To apply/ })).toContainText("1");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^To apply/ }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "To apply" })).toBeVisible();
-  await expect(page.getByText(/Nothing goes out without your click/)).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Applications/ })).toContainText("1");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Applications/ }).click();
+  await page.getByRole("link", { name: "Ready to send (1)" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Ready to send" })).toBeVisible();
+  await expect(page.getByText(/hunt sends nothing/)).toBeVisible();
 
   const ready = page.getByRole("region", { name: "Ready to apply" });
   await expect(ready.getByRole("listitem")).toHaveCount(1);
@@ -71,35 +71,3 @@ test("goes through the drafts ready to send, and records “I applied” as the 
   expect(text).not.toContain("Brightline Transit");
 });
 
-test("an app's “sent” waits for the user's answer, on the dashboard and on the application", async ({ page }) => {
-  const brightline = await application("Brightline Transit");
-  const suggest = () => sql(`INSERT INTO "ApplicationEvent" (id, "applicationId", kind, detail) VALUES ($1, $2, 'SENT_SUGGESTED', '{"status":"SENT","by":""}')`, [`e2e-${Date.now()}`, brightline.id]);
-  await suggest();
-
-  await page.goto("/");
-  const needs = page.getByRole("region", { name: "Needs you" });
-  const row = needs.getByRole("listitem").first();
-  await expect(row).toContainText("Brightline Transit");
-  await expect(row).toContainText("An app connected to hunt says you sent this. Did you?");
-  await row.getByRole("link", { name: /^Confirm/ }).click();
-
-  const notice = page.getByRole("region", { name: "Did you send this application?" });
-  await expect(notice).toContainText("Nothing has changed yet: only you can say it was sent.");
-  expect((await application("Brightline Transit")).status).toBe("DRAFT");
-
-  // No: it's gone, and nothing changed.
-  await notice.getByRole("button", { name: "No, I didn’t" }).click();
-  await expect(notice).toHaveCount(0);
-  expect((await application("Brightline Transit")).status).toBe("DRAFT");
-  expect(await record(brightline.id)).toEqual([]);
-
-  // Yes: it's the user's own send, with how.
-  await suggest();
-  await page.reload();
-  await notice.getByRole("button", { name: "Yes, I sent it" }).click();
-  await page.getByRole("menuitem", { name: "By email" }).click();
-  await expect(notice).toHaveCount(0);
-  await expect.poll(async () => (await application("Brightline Transit")).status).toBe("SENT");
-  expect((await application("Brightline Transit")).sentVia).toBe("EMAIL");
-  expect(await record(brightline.id)).toEqual(["APPROVED", "SENT_CONFIRMED"]);
-});

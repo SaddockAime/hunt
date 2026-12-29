@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import ApplicationNotFound from "@/app/(app)/applications/[id]/not-found";
 import AppError from "@/app/(app)/error";
-import InboxLoading from "@/app/(app)/inbox/loading";
+import JobsLoading from "@/app/(app)/jobs/loading";
 import NewApplicationError from "@/app/(app)/new/error";
-import UsageLoading from "@/app/(app)/usage/loading";
+import ProfileLoading from "@/app/(app)/profile/loading";
 import NotFound from "@/app/not-found";
 
 import { ScreenSkeleton } from "./screen-skeleton";
@@ -55,10 +55,10 @@ describe("ScreenSkeleton", () => {
   });
 
   it("names the screen that's loading, not the dashboard", () => {
-    const { unmount } = render(<InboxLoading />);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading your inbox…");
+    const { unmount } = render(<JobsLoading />);
+    expect(screen.getByRole("status")).toHaveTextContent("Looking for postings…");
     unmount();
-    render(<UsageLoading />);
-    expect(screen.getByRole("status")).toHaveTextContent("Loading usage…");
+    render(<ProfileLoading />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading your profile…");
   });
 });

@@ -28,7 +28,6 @@ concurrency:
 #   lint       lint, types, unused code and known-vulnerable packages: always
 #   test       the unit and database tests the change reaches, or all of them
 #              with the coverage thresholds
-#   sqlite     the database tests again on SQLite, when database code changed
 #   build      the production build, once, for the browser tests
 #   e2e        every browser test, in three runs side by side
 #   e2e-some   or only the spec files the change reaches, and the smoke set of the rest
@@ -57,7 +56,6 @@ jobs:
       e2e: ${{ steps.plan.outputs.e2e }}
       specs: ${{ steps.plan.outputs.specs }}
       rest: ${{ steps.plan.outputs.rest }}
-      sqlite: ${{ steps.plan.outputs.sqlite }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -152,23 +150,6 @@ jobs:
         run: |
           set -f
           yarn vitest related --run $UNIT_FILES
-
-  sqlite:
-    name: Database tests on SQLite
-    needs: plan
-    # SQLite is the desktop app's database. Its run is for changes that could
-    # tell the two databases apart, and for full runs.
-    if: needs.plan.outputs.sqlite == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: yarn vitest run --project db
-        env:
-          DATABASE_URL: file:${{ runner.temp }}/dossier.db
 
   build:
     name: Build for the browser tests
@@ -300,7 +281,7 @@ jobs:
   # that had nothing to do are skipped, which is fine; none may fail.
   done:
     name: All checks
-    needs: [plan, lint, test, sqlite, build, e2e, e2e-some]
+    needs: [plan, lint, test, build, e2e, e2e-some]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

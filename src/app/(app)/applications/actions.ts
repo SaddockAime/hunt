@@ -9,7 +9,6 @@ import { parseStatusParam, SORT_KEYS, statusParamValue, VIEWS } from "@/lib/appl
 import { boardOrder, withShownOrder } from "@/lib/board-order";
 import { prisma } from "@/lib/prisma";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
-import { TRACKED } from "@/lib/tracked-only";
 
 /**
  * Remembers how the Applications screen was left (LST-7), for the next
@@ -49,7 +48,7 @@ export const reorderBoard = action(
   }),
   async ({ status, ids }) => {
     const column = await prisma.application.findMany({
-      where: { ...TRACKED, status, awaitingReview: false },
+      where: { status, awaitingReview: false },
       select: { id: true, boardSort: true, updatedAt: true },
     });
     await prisma.$transaction(

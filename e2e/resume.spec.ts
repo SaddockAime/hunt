@@ -4,25 +4,20 @@ import { expect, test } from "./test";
 
 import { FIRST_PROFILE, resetData, setProfileSetting, sql } from "./support";
 
-// The theme builder (E5) and the PDF download (E5-5).
+// The resume's theme (E5) and the PDF download (E5-5).
 test.beforeAll(resetData);
 
-test("builds a theme, makes it the base theme and downloads the resume as a PDF", { tag: "@smoke" }, async ({ page }) => {
+test("picks a theme and downloads the resume as a PDF", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/resume");
-  // A click before the page is live does nothing, so it's clicked until the builder opens.
-  const accent = page.getByRole("radiogroup", { name: "Accent" });
+  // A click before the page is live does nothing, so it's clicked until the choice shows.
+  const chosen = page.getByRole("button", { name: "Classic theme, in use" });
   await expect(async () => {
-    if (!(await accent.isVisible())) await page.getByRole("button", { name: /Make your own theme/ }).click();
-    await expect(accent).toBeVisible({ timeout: 1_000 });
+    if (!(await chosen.isVisible())) await page.getByRole("button", { name: "Classic theme" }).click();
+    await expect(chosen).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
-  await accent.getByRole("radio", { name: "Green" }).click();
-  await page.getByRole("radiogroup", { name: "Spacing" }).getByRole("radio", { name: "Compact" }).click();
-  await page.getByLabel("Theme name").fill("Quiet green");
-  await page.getByRole("button", { name: "Save theme" }).click();
-  await expect(page.getByRole("button", { name: "Quiet green theme, in use" })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole("button", { name: "Quiet green theme, in use" })).toBeVisible();
+  await expect(chosen).toBeVisible();
 
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download PDF" }).click()]);
   const pdf = await readFile((await download.path())!);

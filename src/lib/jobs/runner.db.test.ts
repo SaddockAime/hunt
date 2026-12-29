@@ -1,12 +1,13 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { ActionError } from "@/lib/action";
 import { AiError } from "@/lib/ai/errors";
+import { runAs } from "@/lib/current-user";
 import { JobSearchError } from "@/lib/job-search/errors";
 import { createTestClient, resetDatabase } from "@/test/db";
 
-import { cancelApplicationJobs, cancelJob, defineJob, getJob, recoverInterruptedJobs, retryJob, startJob, subscribeJob } from "./runner";
+import { cancelApplicationJobs, cancelJob, checkJobRoom, defineJob, getJob, recoverInterruptedJobs, retryJob, startJob, subscribeJob } from "./runner";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -14,8 +15,6 @@ vi.mock("@/lib/prisma", async () => {
   db.client = createTestClient();
   return { prisma: db.client };
 });
-const ai = vi.hoisted(() => ({ provider: "LOCAL" }));
-vi.mock("@/lib/ai/config", () => ({ loadAiConfig: async () => ({ provider: ai.provider }) }));
 vi.spyOn(console, "error").mockImplementation(() => {});
 vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -64,9 +63,11 @@ const release = (name: string) => eventually(async () => {
   open!();
 });
 
+// The runner loads every job type before its first job: on a busy machine that alone outlasts the waits below.
+beforeAll(() => import("./definitions"), 60_000);
 beforeEach(async () => {
   await resetDatabase(prisma());
-  ai.provider = "LOCAL";
+  await prisma().user.create({ data: { id: "other", email: "other@example.org", passwordHash: "" } });
 });
 afterAll(() => prisma().$disconnect());
 
@@ -78,10 +79,11 @@ describe("the job runner", () => {
     await eventually(async () => (await status(id)).toBe("RUNNING"));
     await release("Jane");
     await eventually(async () => (await status(id)).toBe("DONE"));
+    // The page hears of it just after it's saved.
+    await eventually(async () => expect(seen.at(-1)).toBe("DONE · Greeting"));
     stop();
     expect(await getJob(id)).toMatchObject({ step: "Greeting", error: null, result: { greeting: "Hello, Jane" } });
     expect(seen).toContain("RUNNING · Waiting");
-    expect(seen.at(-1)).toBe("DONE · Greeting");
     const row = await prisma().job.findUniqueOrThrow({ where: { id } });
     expect(row).toMatchObject({ type: "test-gated", key: "application:1", input: { name: "Jane", fail: "no" } });
     expect(row.startedAt).not.toBeNull();
@@ -149,27 +151,55 @@ describe("the job runner", () => {
     expect(await prisma().job.count()).toBe(1);
   });
 
-  it("runs one job at a time for a local model, more for hosted ones", async () => {
+  it("runs one job at a time for each person, so no one waits behind another's (hunt)", async () => {
     const first = await startJob(gated, { name: "First", fail: "no" });
     const second = await startJob(gated, { name: "Second", fail: "no" });
-    await eventually(async () => (await status(first)).toBe("RUNNING"));
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const theirs = await runAs("other", () => startJob(gated, { name: "Theirs", fail: "no" }));
+    const theirStatus = () => runAs("other", async () => (await getJob(theirs))?.status);
+    await eventually(async () => {
+      (await status(first)).toBe("RUNNING");
+      expect(await theirStatus()).toBe("RUNNING");
+    });
     (await status(second)).toBe("QUEUED");
     await release("First");
     await eventually(async () => (await status(second)).toBe("RUNNING"));
     await release("Second");
-    await eventually(async () => (await status(second)).toBe("DONE"));
-
-    ai.provider = "ANTHROPIC";
-    const a = await startJob(gated, { name: "A", fail: "no" });
-    const b = await startJob(gated, { name: "B", fail: "no" });
+    await release("Theirs");
     await eventually(async () => {
-      (await status(a)).toBe("RUNNING");
-      (await status(b)).toBe("RUNNING");
+      (await status(second)).toBe("DONE");
+      expect(await theirStatus()).toBe("DONE");
     });
-    await release("A");
-    await release("B");
-    await eventually(async () => (await status(b)).toBe("DONE"));
+  });
+
+  it("doesn't let a person see, retry or stop another's job (hunt)", async () => {
+    const id = await startJob(gated, { name: "Private", fail: "no" });
+    await eventually(async () => (await status(id)).toBe("RUNNING"));
+    await runAs("other", async () => {
+      expect(await getJob(id)).toBeNull();
+      expect(await retryJob(id)).toBe(false);
+      await cancelJob(id);
+    });
+    await release("Private");
+    await eventually(async () => (await status(id)).toBe("DONE"));
+  });
+
+  it("lets a person start 60 jobs an hour, and no more (hunt)", async () => {
+    const quick = defineJob({ type: "test-quick", input: z.object({}), result: z.object({}), run: async () => ({}) });
+    await prisma().user.create({ data: { id: "busy", email: "busy@example.org", passwordHash: "" } });
+    await runAs("busy", async () => {
+      for (let started = 0; started < 60; started++) await startJob(quick, {});
+      const refused = "You've started a lot in the last hour. Try again in 60 minutes.";
+      await expect(startJob(quick, {})).rejects.toThrow(refused);
+      await expect(checkJobRoom()).rejects.toThrow(refused);
+      expect(await prisma().job.count()).toBe(60);
+      await eventually(async () => expect(await prisma().job.count({ where: { status: "DONE" } })).toBe(60));
+      // A Retry is another start.
+      const failed = await prisma().job.create({ data: { type: "test-quick", input: {}, status: "FAILED" } });
+      await expect(retryJob(failed.id)).rejects.toThrow(refused);
+      expect((await getJob(failed.id))?.status).toBe("FAILED");
+    });
+    // Someone else's count is their own.
+    await expect(checkJobRoom()).resolves.toBeUndefined();
   });
 
   it("cancels an application's unfinished jobs, and only those", async () => {

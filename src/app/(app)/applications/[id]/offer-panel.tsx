@@ -21,8 +21,6 @@ export type OfferView = {
   startDate: string | null;
   holidays: string;
   office: string;
-  /** Read from their offer email. */
-  fromEmail: boolean;
 };
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -69,7 +67,7 @@ export function OfferPanel({
       <section aria-labelledby="the-offer" className="flex flex-col gap-3 rounded-card border border-line-card bg-card px-4 py-4">
         <p id="the-offer" className="flex items-center gap-2 text-[12.5px] text-muted">
           <span aria-hidden="true" className="size-1.5 rounded-full bg-status-offer" />
-          The offer{offer?.fromEmail && " · read from their email"}
+          The offer
         </p>
         {editing ? (
           <OfferForm applicationId={applicationId} offer={offer} onDone={() => setEditing(false)} />

@@ -8,18 +8,25 @@
       "/applications",
       "/applications/[id]",
       "/apply",
-      "/documents",
       "/help",
-      "/inbox",
       "/jobs",
       "/login",
       "/new",
       "/profile",
       "/profile/import",
       "/resume",
+      "/settings"
+    ],
+    "e2e/accounts.spec.ts": [
+      "/",
+      "/applications",
+      "/applications/[id]",
+      "/login",
+      "/privacy",
       "/settings",
-      "/startups",
-      "/usage"
+      "/sign-up",
+      "/terms",
+      "/welcome"
     ],
     "e2e/agent-searches.spec.ts": [
       "/agent",
@@ -35,10 +42,6 @@
       "/applications/[id]",
       "/jobs",
       "/settings"
-    ],
-    "e2e/announcements.spec.ts": [
-      "/",
-      "/applications"
     ],
     "e2e/application-work.spec.ts": [
       "/api/jobs/[id]/events",
@@ -59,27 +62,12 @@
     "e2e/asked-for.spec.ts": [
       "/profile"
     ],
-    "e2e/calendar.spec.ts": [
-      "/",
-      "/api/google/callback",
-      "/api/google/connect",
-      "/applications",
-      "/applications/[id]",
-      "/settings"
-    ],
     "e2e/certifications.spec.ts": [
       "/api/pdf",
       "/applications",
       "/applications/[id]",
       "/profile",
       "/resume"
-    ],
-    "e2e/connector.spec.ts": [
-      "/api/mcp",
-      "/api/oauth/register",
-      "/api/oauth/token",
-      "/oauth/authorize",
-      "/settings"
     ],
     "e2e/custom-sections.spec.ts": [
       "/",
@@ -102,13 +90,6 @@
       "/settings",
       "/welcome"
     ],
-    "e2e/documents.spec.ts": [
-      "/api/jobs/[id]/events",
-      "/applications",
-      "/applications/[id]",
-      "/documents",
-      "/documents/[id]"
-    ],
     "e2e/email.spec.ts": [
       "/api/jobs/[id]/events",
       "/applications",
@@ -127,15 +108,6 @@
       "/applications/[id]",
       "/jobs",
       "/new",
-      "/settings"
-    ],
-    "e2e/google.spec.ts": [
-      "/api/google/callback",
-      "/api/google/connect",
-      "/api/jobs/[id]/events",
-      "/applications",
-      "/applications/[id]",
-      "/inbox",
       "/settings"
     ],
     "e2e/help.spec.ts": [
@@ -167,11 +139,7 @@
     "e2e/new-application.spec.ts": [
       "/api/jobs/[id]/events",
       "/applications/[id]",
-      "/new",
-      "/usage"
-    ],
-    "e2e/notifications.spec.ts": [
-      "/settings"
+      "/new"
     ],
     "e2e/phone.spec.ts": [
       "/",
@@ -180,15 +148,12 @@
       "/applications/[id]",
       "/apply",
       "/help",
-      "/inbox",
       "/jobs",
       "/login",
       "/new",
       "/profile",
       "/resume",
-      "/settings",
-      "/startups",
-      "/usage"
+      "/settings"
     ],
     "e2e/photo.spec.ts": [
       "/api/pdf",
@@ -196,11 +161,6 @@
       "/applications/[id]",
       "/profile",
       "/resume"
-    ],
-    "e2e/portals.spec.ts": [
-      "/api/jobs/[id]/events",
-      "/jobs",
-      "/settings"
     ],
     "e2e/profile-import.spec.ts": [
       "/api/jobs/[id]",
@@ -256,43 +216,27 @@
     "e2e/screenshots.spec.ts": [],
     "e2e/setup-guide.spec.ts": [
       "/",
-      "/settings",
+      "/api/jobs/[id]/events",
+      "/jobs",
       "/welcome"
     ],
     "e2e/shell.spec.ts": [
       "/",
       "/applications",
       "/applications/[id]",
+      "/help",
       "/resume",
-      "/settings",
-      "/usage"
-    ],
-    "e2e/startups.spec.ts": [
-      "/api/jobs/[id]/events",
-      "/applications/[id]",
-      "/new",
-      "/startups"
+      "/settings"
     ],
     "e2e/themes.spec.ts": [
       "/api/pdf",
       "/applications",
-      "/applications/[id]",
-      "/resume"
+      "/applications/[id]"
     ],
     "e2e/two-step.spec.ts": [
       "/",
       "/applications",
       "/login",
-      "/settings"
-    ],
-    "e2e/updates.spec.ts": [
-      "/",
-      "/applications",
-      "/settings"
-    ],
-    "e2e/usage-ping.spec.ts": [
-      "/",
-      "/applications",
       "/settings"
     ],
     "e2e/versions.spec.ts": [

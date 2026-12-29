@@ -17,7 +17,7 @@ vi.mock("@/lib/applied-list", async (importOriginal) => ({
 const get = () => GET(new NextRequest("http://localhost:3000/api/applied"), undefined);
 
 beforeEach(() => {
-  vi.mocked(getSession).mockResolvedValue({ persistent: false, issuedAt: new Date(), expiresAt: new Date() });
+  vi.mocked(getSession).mockResolvedValue({ userId: "owner", email: "owner@example.org", admin: false, persistent: false, issuedAt: new Date(), expiresAt: new Date() });
 });
 
 describe("GET /api/applied (hunt)", () => {

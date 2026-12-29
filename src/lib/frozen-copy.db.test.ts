@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DocumentKind } from "@/generated/prisma/enums";
 import { demoProfile } from "@/lib/demo-profile";
-import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
+import { createTestClient, resetDatabase, TEST_PROFILE_ID, TEST_USER_ID } from "@/test/db";
 
 import { seedBuiltIns } from "../../prisma/seed/built-ins";
 
@@ -66,7 +66,7 @@ describe("the first send (#299)", () => {
     await applyStatusChange(prisma(), id, "SENT");
 
     await prisma().experience.update({ where: { id: "e1" }, data: { role: "Changed", company: "Elsewhere" } });
-    await prisma().profileField.update({ where: { key: "name" }, data: { value: "Changed" } });
+    await prisma().profileField.update({ where: { userId_key: { userId: TEST_USER_ID, key: "name" } }, data: { value: "Changed" } });
     await prisma().setting.createMany({
       data: [
         { key: "paper", value: "LETTER" },

@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveSettings } from "@/lib/settings-data";
 import { createTestClient, resetDatabase } from "@/test/db";
 
-import { sweepFinishedJobs } from "./retention";
+import { startJobSweep, sweepFinishedJobs } from "./retention";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -61,14 +61,24 @@ describe("sweepFinishedJobs", () => {
     expect(await left()).not.toContain("no-end");
   });
 
-  it("removes zips nobody downloaded", async () => {
+});
+
+describe("startJobSweep", () => {
+  it("removes zips nobody downloaded in time, from everyone's folder", async () => {
     const downloads = path.join(dataDir.path, "downloads");
-    await mkdir(downloads, { recursive: true });
-    await writeFile(path.join(downloads, "old.zip"), "zip");
-    await writeFile(path.join(downloads, "new.zip"), "zip");
-    await utimes(path.join(downloads, "old.zip"), hoursAgo(2), hoursAgo(2));
-    await utimes(path.join(downloads, "new.zip"), now, now);
-    await sweepFinishedJobs(now);
-    expect(await readdir(downloads)).toEqual(["new.zip"]);
+    const hoursOld = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    for (const user of ["owner", "other"]) {
+      await mkdir(path.join(downloads, user), { recursive: true });
+      await writeFile(path.join(downloads, user, "old.zip"), "zip");
+      await utimes(path.join(downloads, user, "old.zip"), hoursOld, hoursOld);
+    }
+    await writeFile(path.join(downloads, "owner", "new.zip"), "zip");
+
+    startJobSweep();
+
+    await vi.waitFor(async () => {
+      expect(await readdir(path.join(downloads, "owner"))).toEqual(["new.zip"]);
+      expect(await readdir(path.join(downloads, "other"))).toEqual([]);
+    });
   });
 });

@@ -21,7 +21,7 @@ import { STATUSES, statusInfo } from "@/lib/status";
 
 import { InterviewDate } from "./interview-date";
 
-/** Mark as sent's choices (E29-7). Gmail sets its own when it sends. */
+/** Mark as sent's choices (E29-7). */
 const SENT_WAYS: { value?: SentVia; label: string }[] = [
   { value: SentVia.EMAIL, label: "By email" },
   { value: SentVia.PORTAL, label: "On their site or a job portal" },
@@ -115,7 +115,7 @@ export function StatusControl({
  * recorded: Mark as sent, the answer to an app's "sent" and the apply
  * session's "I applied" all ask the same way.
  */
-export function SentWayButton({
+function SentWayButton({
   children,
   onChoose,
   way,

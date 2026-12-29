@@ -18,7 +18,6 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useJob } from "@/hooks/use-job";
-import { openPendingTab, sendPendingTab } from "@/lib/claude-tab";
 import { cn } from "@/lib/cn";
 import { companyKey, isBoardLink } from "@/lib/dedupe";
 import type { JobView } from "@/lib/jobs/runner";
@@ -26,7 +25,7 @@ import { neverShowCompany } from "@/lib/safety/actions";
 import { checkPosting, type SafetyVerdict } from "@/lib/safety/rules";
 import { closing } from "@/lib/closing-date";
 import { postedAgo, postingKey, type FoundPosting, type LibraryFilters, type PostingState, type ProfileFit, type ShownPosting } from "@/lib/job-search/search";
-import { portalNames, postingPage, sourceInfo } from "@/lib/job-search/sources";
+import { portalNames, sourceInfo } from "@/lib/job-search/sources";
 
 import {
   dismissFoundPosting,
@@ -50,8 +49,6 @@ const NARROW = "(max-width: 1023px)";
 
 export type PostingResultsProps = {
   today: string;
-  /** Score opens a Claude chat, which scores through the connector: it's on, and Dossier has no AI model of its own (#221). */
-  scoreInClaude?: boolean;
   /** The library's first page through its filters (E22-5). */
   postings: ShownPosting[];
   /** The filters, for the next pages and for which postings belong in the list. */
@@ -170,7 +167,7 @@ export function PostingResults(props: PostingResultsProps) {
     const result = toastResult(await restorePosting({ source: posting.source, externalId: posting.externalId, saved }));
     if (!result.ok) return;
     change(posting, { dismissed: false, saved });
-    if (show === "dismissed") toast("Brought back. It's in Positions again.");
+    if (show === "dismissed") toast("Brought back. It's in Jobs again.");
   };
 
   const dismiss = async (posting: ShownPosting) => {
@@ -203,24 +200,14 @@ export function PostingResults(props: PostingResultsProps) {
     const key = postingKey(posting);
     if (scoring[key]) return;
     setScoring((current) => ({ ...current, [key]: { jobId: "", step: null } }));
-    // Opened now, while the click still counts: a tab opened after waiting is blocked as a pop-up (#221).
-    const chat = props.scoreInClaude ? openPendingTab() : null;
     const result = toastResult(await startScoringPosting({ posting: withoutState(posting), profiles }));
     if (result.ok && "setLevels" in result.data) {
       // The profile's levels aren't chosen yet (E24-3): where to choose them.
       const { message, href } = result.data.setLevels;
-      chat?.close();
       setScoring((current) => without(current, key));
       toast(message, { action: { label: "Choose levels", onClick: () => window.location.assign(href) } });
       return;
     }
-    if (result.ok && "handoff" in result.data) {
-      sendPendingTab(chat, result.data.handoff);
-      setScoring((current) => without(current, key));
-      toast("Scoring it in Claude. Reload this page once Claude has saved the score.");
-      return;
-    }
-    chat?.close();
     setScoring((current) => (result.ok && "jobId" in result.data ? { ...current, [key]: { jobId: result.data.jobId, step: null } } : without(current, key)));
   };
 
@@ -391,7 +378,7 @@ export function PostingResults(props: PostingResultsProps) {
         open={blocking !== null}
         onOpenChange={(open) => !open && setBlocking(null)}
         title={`Never show ${blocking?.company ?? "this company"}?`}
-        description="Its postings are dismissed, and what later searches and the job agent find from it stays out. Applications you've made aren't touched. You can unblock it in Settings → Job search."
+        description="Its postings are dismissed, and what later searches and the daily search finds from it stays out. Applications you've made aren't touched. You can unblock it in Settings → Job sources."
         confirmLabel="Never show it"
         onConfirm={() => blocking && void block(blocking)}
       />
@@ -596,7 +583,6 @@ function PostingDetail({
   children?: ReactNode;
 }) {
   const headingId = useId();
-  const sourcePage = postingPage(posting);
   // The posting as first shown; the component is keyed by it.
   const [initial] = useState(posting);
   const [text, setText] = useState<Text>(initial.complete ? { status: "ready", text: initial.description } : { status: "loading" });
@@ -683,13 +669,6 @@ function PostingDetail({
             {link && (
               <a href={link} target="_blank" rel="noopener noreferrer" className={buttonClassName("secondary", "sm")}>
                 Open posting<span aria-hidden>↗</span>
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            )}
-            {/* A BA posting with a link of its own still links to its ad on arbeitsagentur.de (#223). */}
-            {sourcePage && sourcePage !== link && (
-              <a href={sourcePage} target="_blank" rel="noopener noreferrer" className={buttonClassName("secondary", "sm")}>
-                On arbeitsagentur.de<span aria-hidden>↗</span>
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             )}

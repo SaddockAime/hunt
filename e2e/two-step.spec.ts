@@ -1,24 +1,19 @@
-import { rmSync } from "node:fs";
-import path from "node:path";
-
 import { expect, test } from "./test";
 
 import { stepAt, totpCode } from "../src/lib/auth/totp";
 
-import { appEnv, APP_PORT, PASSWORD, sql, STORAGE_STATE } from "./support";
+import { APP_PORT, PASSWORD, signIn, sql, STORAGE_STATE } from "./support";
 
 // hunt: two-step sign-in. Turned on in Settings → Sign-in with a code from an
 // authenticator app (made here from the key the page shows); afterwards
 // signing in takes the password and a code, or a recovery code once.
 
-const twoStepFile = () => path.join(appEnv().DOSSIER_DATA_DIR, "two-step.json");
-
 test.afterEach(async ({ page }) => {
   // Whatever happened, the other tests sign in with the password alone. A request
-  // still on its way could turn it on after the file is gone, so it's let finish first.
+  // still on its way could turn it on after it's cleared, so it's let finish first.
   await page.waitForLoadState("networkidle").catch(() => {});
   await page.close();
-  rmSync(twoStepFile(), { force: true });
+  await sql(`UPDATE "User" SET "twoStep" = NULL`);
   await sql(`DELETE FROM "LoginThrottle"`);
 });
 
@@ -58,8 +53,7 @@ test("turns on with an authenticator code, then signs in with a code or a recove
   const stranger = await browser.newContext({ baseURL: `http://localhost:${APP_PORT}`, storageState: { cookies: [], origins: [] } });
   const login = await stranger.newPage();
   await login.goto("/login");
-  await login.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await login.getByRole("button", { name: "Sign in" }).click();
+  await signIn(login);
   await expect(login.getByRole("alert").filter({ hasText: /./ })).toHaveText("Enter the 6-digit code from your authenticator app, or a recovery code.");
   await expect(login.getByLabel("Code from your authenticator app")).toBeFocused();
 
@@ -69,7 +63,8 @@ test("turns on with an authenticator code, then signs in with a code or a recove
   await expect(login).toHaveURL("/");
   await stranger.clearCookies();
   await login.goto("/login");
-  await login.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  // The code is asked for once the email and password are right.
+  await signIn(login);
   await login.getByLabel("Code from your authenticator app").fill(codes[0]);
   await login.getByRole("button", { name: "Sign in" }).click();
   await expect(login.getByRole("alert").filter({ hasText: /./ })).toContainText("That code didn't work.");

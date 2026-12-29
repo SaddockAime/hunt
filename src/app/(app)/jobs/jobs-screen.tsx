@@ -7,7 +7,6 @@ import { useSafeTransition } from "@/hooks/use-safe-transition";
 
 import { Search, SlidersHorizontal } from "lucide-react";
 
-import { ArbeitsagenturNote } from "@/components/arbeitsagentur-note";
 import { FilterChip, FilterChips, listingScreen, type ListingTab, ListingTabs, SourceBar } from "@/components/listing";
 import { PageHeader } from "@/components/page-header";
 import { toast, toastResult } from "@/components/toast";
@@ -37,7 +36,9 @@ import { knownPortals, sourceInfo } from "@/lib/job-search/sources";
 import { useJob } from "@/hooks/use-job";
 import { COVERS, COVERS_LABELS } from "@/lib/posting-coverage";
 
-import { acceptArbeitsagenturNote, markAllPostingsSeen, removeJobSearch, retryPortalSearch, runJobSearch, showMorePostings } from "./actions";
+import { markAllPostingsSeen, removeJobSearch, retryPortalSearch, runJobSearch, showMorePostings } from "./actions";
+import { DailySearchCard, type DailySearchView } from "./daily-search-card";
+import { LocalBoards } from "./local-boards";
 import { PostingResults } from "./posting-results";
 import { countryCoverage, RemoteOnlyField, SearchFields } from "./search-fields";
 
@@ -45,10 +46,6 @@ export type JobsScreenProps = {
   /** The first portal switched on in Settings; null while none is (E22-3). */
   /** The portals switched on, in order: a search asks all of them. */
   sources: readonly JobSource[];
-  /** The Bundesagentur für Arbeit is on, but its note isn't accepted yet: it isn't searched until then (#223). */
-  arbeitsagenturNote?: boolean;
-  /** Score opens a Claude chat, which scores through the connector (#221). */
-  scoreInClaude?: boolean;
   /** Every country by name, named on the server. */
   countries: readonly Country[];
   /** What the form starts from: the search in the URL, else the last one, else the profile's. */
@@ -73,19 +70,21 @@ export type JobsScreenProps = {
   profiles?: { id: string; name: string }[];
   /** The URL asks for a search: the form opens with it (E32-3). */
   editing?: boolean;
+  /** The daily search's switch. */
+  daily?: DailySearchView;
+  /** Whether this person sets the job sources. */
+  admin?: boolean;
 };
 
 const SETTINGS_HREF = "/settings?section=jobs";
 
 /**
- * Positions (E14-6, E22-5): the search form, and the one list of every
+ * Jobs (E14-6, E22-5): the search form, and the one list of every
  * posting the searches found, once, through its filters. A search lands on
  * the list filtered to what it found.
  */
 export function JobsScreen({
   sources,
-  arbeitsagenturNote = false,
-  scoreInClaude = false,
   countries,
   query,
   filters,
@@ -98,6 +97,8 @@ export function JobsScreen({
   today,
   profiles = [],
   editing: editingAsked = false,
+  daily = { on: false, drafts: 0 },
+  admin = false,
 }: JobsScreenProps) {
   const router = useRouter();
   const [pending, startTransition] = useSafeTransition();
@@ -117,15 +118,6 @@ export function JobsScreen({
       router.push(libraryHref({ found: result.data.id }), { scroll: false });
     });
 
-  const acceptArbeitsagentur = async () => {
-    const result = toastResult(await acceptArbeitsagenturNote({}));
-    if (result.ok) {
-      setFailed(null);
-      router.refresh();
-    }
-    return result.ok;
-  };
-
   const searched = foundSearch?.query;
   const radius = foundSearch ? sourceInfo(foundSearch.source).radius && foundSearch.query.radiusKm !== null : false;
   const empty = missingSearch
@@ -139,7 +131,7 @@ export function JobsScreen({
         ? `No postings for “${searched.keywords}”${searched.place ? ` within ${searched.radiusKm} km of ${searched.place}` : ""}. Try a bigger radius or fewer words.`
         : `No postings for “${searched.keywords}”${searched.place ? ` in ${searched.place}` : ""}. Try fewer words.`
     : filters.found === FOUND_BY_AGENT && filters.show === "open"
-      ? "Nothing from the job agent here yet. What its runs find lands here, best first."
+      ? "Nothing from the daily search here yet. What its runs find lands here, best first."
     : filters.show === "saved"
       ? "Nothing saved yet. Save a posting to keep it here."
       : filters.show === "dismissed"
@@ -157,16 +149,20 @@ export function JobsScreen({
   return (
     <div className={listingScreen}>
       <PageHeader
-        title="Positions"
+        title="Jobs"
         description={`Postings from every portal you switched on, each listed once${profiles.length === 1 ? `, scored against ${profiles[0].name}` : ""}.`}
         actions={
-          <Link href={SETTINGS_HREF} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
-            <SlidersHorizontal size={14} aria-hidden="true" />
-            Portals and scoring
-          </Link>
+          <>
+            <Link href={SETTINGS_HREF} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              {admin ? "Job sources" : "Search settings"}
+            </Link>
+            <Link href="/new" className={buttonClassName("secondary", "sm")}>
+              Paste a job
+            </Link>
+          </>
         }
       />
-      {arbeitsagenturNote && <ArbeitsagenturNote accepted={false} onAccept={acceptArbeitsagentur} className="mx-4 md:mx-10 mb-5 max-w-[760px]" />}
       <div className="flex flex-col gap-3 px-4 md:px-10 pb-4">
         {sources.length > 0 ? (
           <SourceBar
@@ -189,7 +185,7 @@ export function JobsScreen({
             editor={editing && <SearchForm sources={sources} countries={countries} query={query} pending={pending} onSearch={run} />}
           />
         ) : (
-          <NoSource />
+          <NoSource admin={admin} />
         )}
         {/* Announces each search's outcome; the list itself is replaced. */}
         <p role="status" className="sr-only">
@@ -197,6 +193,8 @@ export function JobsScreen({
         </p>
         {failed && <SearchProblem problem={failed.problem.problem} message={failed.problem.message} onRetry={() => run(failed.query)} />}
         {foundSearch && <FoundSearch search={foundSearch} />}
+        <DailySearchCard view={daily} query={asked} />
+        <LocalBoards country={asked.country} keywords={asked.keywords} />
       </div>
       <LibraryBar filters={filters} searches={searches} counts={counts} countries={countries} archiveDays={archiveDays} profiles={profiles} />
       <div className={cn("flex flex-1 flex-col motion-safe:transition-opacity lg:min-h-[360px]", pending && "opacity-60")} aria-busy={pending || undefined}>
@@ -209,7 +207,6 @@ export function JobsScreen({
           filters={filters}
           empty={empty}
           today={today}
-          scoreInClaude={scoreInClaude}
           profiles={profiles}
           home={query.country}
         />
@@ -310,7 +307,7 @@ function LibraryBar({
   ];
   const found = [
     { value: "", label: "any" },
-    { value: FOUND_BY_AGENT, label: "the job agent" },
+    { value: FOUND_BY_AGENT, label: "the daily search" },
     // A link from an agent run's notification (E26-4): its searches together.
     ...(filters.found?.includes(",") ? [{ value: filters.found, label: "one of the agent's runs" }] : []),
     ...searches.flatMap((day) => day.searches.map((search) => ({ value: search.id, label: `${describeSearch(search.query, countryName(search.query.country), search.source)} · ${day.day} ${search.time}` }))),
@@ -472,17 +469,20 @@ function PortalsProgress({ portals, onRetry }: { portals: SearchPortal[]; onRetr
 }
 
 /** Before a portal is on: where to switch one on. The library still shows what earlier searches found. */
-function NoSource() {
+function NoSource({ admin }: { admin: boolean }) {
   return (
     <div className="mx-4 md:mx-10 mb-7 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-7">
-      <h2 className="font-serif text-section">Choose where to search</h2>
+      <h2 className="font-serif text-section">{admin ? "Choose where to search" : "No job source is switched on yet"}</h2>
       <p className="text-sm text-muted">
-        Positions searches the job portals you switch on, such as JSearch (LinkedIn, Indeed and more), Adzuna or FreeHire. Switch them on in Settings. Until
-        then, nothing is sent anywhere.
+        {admin
+          ? "hunt searches the job sources you switch on, such as ReliefWeb, company job boards or JSearch. Until then, nothing is sent anywhere."
+          : "Whoever runs this copy of hunt switches them on. Until then, paste a job you found elsewhere."}
       </p>
-      <Link href={SETTINGS_HREF} className={buttonClassName("primary", "md", "mt-1 hover:text-on-primary")}>
-        Set up job search
-      </Link>
+      {admin && (
+        <Link href={SETTINGS_HREF} className={buttonClassName("primary", "md", "mt-1 hover:text-on-primary")}>
+          Set up job sources
+        </Link>
+      )}
     </div>
   );
 }
@@ -495,7 +495,7 @@ function SearchProblem({ problem, message, onRetry }: { problem: Problem["proble
       <p className="text-sm">{message}</p>
       {toSettings ? (
         <Link href={SETTINGS_HREF} className={buttonClassName("secondary", "sm")}>
-          Open Settings → Job search
+          Open Settings → Job sources
         </Link>
       ) : problem === "unavailable" ? (
         <Button variant="secondary" size="sm" onClick={onRetry}>

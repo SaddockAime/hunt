@@ -21,41 +21,35 @@ export type FlagApplication = {
   /** When its status last changed; null when it never did. */
   lastStatusChange: Date | null;
   updatedAt: Date;
-  /** Its latest email, either way (E29-7): a reply in, or a follow-up out, restarts "Quiet for". */
+  /** "I followed up" or "they got back to me" (E30-8): restarts "Quiet for". */
   lastContactAt?: Date | null;
   /** The next interview, while in Interview (E9-9). */
   nextInterviewAt: Date | null;
   /** Which round that interview is, once rounds are kept (E30-6). */
   round?: number | null;
-  /** Employer replies waiting for an answer (E15-3). */
-  waitingReplies?: number;
   /** Decide by, once offers are kept (E30-7): a calendar date at UTC midnight. */
   decideBy?: Date | null;
 };
 
 export type ApplicationFlag = {
-  kind: "reply" | "apply-by" | "sent" | "quiet" | "interview" | "decide-by";
-  /** "Apply by Thu 19 Nov · 3 days", "Quiet for 14 days", "A reply is waiting". */
+  kind: "apply-by" | "sent" | "quiet" | "interview" | "decide-by";
+  /** "Apply by Thu 19 Nov · 3 days", "Quiet for 14 days". */
   text: string;
-  /** When it falls due; null for a reply, which is due now. */
+  /** When it falls due; null when nothing does. */
   due: Date | null;
   /** Due within a week, overdue, or waiting on the user: drawn in the warning colour. */
   soon: boolean;
 };
 
 /** A flag's text mid-sentence: "apply by Thu 1 Oct · 3 days", "tomorrow, 09:30"; a day's name keeps its capital. */
-export const flagInLine = (text: string) => (/^(Apply|Quiet|Today|Tomorrow|Decide|Sent|Interview|A reply)\b/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
+export const flagInLine = (text: string) => (/^(Apply|Quiet|Today|Tomorrow|Decide|Sent|Interview)\b/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
 
 type QuietFields = Pick<FlagApplication, "lastStatusChange" | "sentAt" | "updatedAt" | "lastContactAt">;
 
-/** The latest contact either way: its latest email, or "I sent it" outside Gmail (E30-8). */
-export const latestContact = (...dates: (Date | null | undefined)[]): Date | null =>
-  dates.reduce<Date | null>((latest, date) => (date && (!latest || date > latest) ? date : latest), null);
-
 /**
  * Since when an application has been quiet: its last status change, else
- * when it was sent, else its last edit; or its latest email, either way,
- * when that's later (E29-7).
+ * when it was sent, else its last edit; or the last contact, when that's
+ * later (E29-7).
  */
 export function quietSince(application: QuietFields): Date {
   const since = application.lastStatusChange ?? application.sentAt ?? application.updatedAt;
@@ -94,7 +88,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 
 /**
  * What the application needs next, or null when there's nothing to say:
- * a waiting reply first, then by status. Closed applications have none.
+ * by status. Closed applications have none.
  * Dates are in the user's time zone; calendar dates (Apply by, Decide by)
  * are the same day everywhere.
  */
@@ -103,13 +97,6 @@ export function applicationFlag(
   { now, quietDays, timeZone }: { now: Date; quietDays: number; timeZone?: string },
 ): ApplicationFlag | null {
   const { status } = application;
-  const open = status === ApplicationStatus.SENT || status === ApplicationStatus.SCREENING || status === ApplicationStatus.INTERVIEW || status === ApplicationStatus.OFFER;
-
-  const waiting = application.waitingReplies ?? 0;
-  if (open && waiting > 0) {
-    return { kind: "reply", text: waiting === 1 ? "A reply is waiting" : `${waiting} replies are waiting`, due: null, soon: true };
-  }
-
   if (status === ApplicationStatus.DRAFT) {
     if (!application.deadline) return null;
     const days = daysUntilCalendarDate(application.deadline, now, timeZone);

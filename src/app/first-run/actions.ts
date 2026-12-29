@@ -1,46 +1,40 @@
 "use server";
 
-import { headers } from "next/headers";
 import { z } from "zod";
 
 import { ActionError, publicAction } from "@/lib/action";
-import { clientIp, trustsProxy } from "@/lib/auth/client-ip";
-import { knownBrowser } from "@/lib/auth/known-browser";
-import { startLoginAttempt } from "@/lib/auth/login-throttle";
-import { codeMatches, CODE_FILE, forgetCode } from "@/lib/auth/owner-code";
-import { MIN_PASSWORD_LENGTH, passwordIsSet, savePassword } from "@/lib/auth/password-store";
+import { countedAttempt, refuseBadPassword } from "@/lib/auth/guard";
+import { rememberBrowser } from "@/lib/auth/known-browser";
+import { CODE_FILE, codeMatches, forgetCode } from "@/lib/auth/owner-code";
 import { startSession } from "@/lib/auth/session";
-import { pausedForNewBrowsersMessage, tooManyAttemptsMessage } from "@/lib/auth/throttle";
-import { prisma } from "@/lib/prisma";
+import { createFirstUser, emailSchema, hasAccounts } from "@/lib/auth/users";
 
-const ALREADY_SET = "A password is already set. Sign in with it instead.";
+const ALREADY_SET = "This copy of hunt has an account already. Sign in instead.";
 
 /**
- * hunt: chooses the sign-in password on the first run, with the setup code
- * from hunt's data folder (owner-code.ts), then signs in and goes on to the
- * setup guide. Tries count like sign-ins, so the code can't be guessed.
- * Refused once a password is set.
+ * Makes the first account, the admin, with the setup code from hunt's data
+ * folder (owner-code.ts), then signs in and goes on to the setup guide. Tries
+ * count like sign-ins, so the code can't be guessed. Refused once anyone has
+ * an account.
  */
-export const choosePassword = publicAction(
-  z.object({ code: z.string().max(64), password: z.string(), confirm: z.string() }),
-  async ({ code, password, confirm }) => {
-    if (passwordIsSet()) throw new ActionError(ALREADY_SET);
-    // Before the code is tried, so a typo in the password doesn't use up a try.
-    if (password.length < MIN_PASSWORD_LENGTH) throw new ActionError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
-    if (password !== confirm) throw new ActionError("The two passwords aren't the same.");
+export const makeFirstAccount = publicAction(
+  z.object({ code: z.string().max(64), email: z.string().max(254), password: z.string().max(1000), confirm: z.string().max(1000) }),
+  async ({ code, password, confirm, ...input }) => {
+    if (await hasAccounts()) throw new ActionError(ALREADY_SET);
+    const email = emailSchema.safeParse(input.email);
+    if (!email.success) throw new ActionError(email.error.issues[0].message);
+    refuseBadPassword(password, confirm);
 
-    const attempt = await startLoginAttempt(prisma, { ip: clientIp(await headers()), browser: await knownBrowser(), ipTrusted: trustsProxy() });
-    if (!attempt.allowed) {
-      const message = attempt.limit === "everyone" ? pausedForNewBrowsersMessage : tooManyAttemptsMessage;
-      throw new ActionError(message(attempt.waitMs));
+    const attempt = await countedAttempt("setup");
+    if (!codeMatches(code)) {
+      throw new ActionError(`That code isn't right. Check it in ${CODE_FILE}: after five wrong tries, hunt writes a new one there.`);
     }
-    if (!codeMatches("setup", code)) {
-      throw new ActionError(`That code isn't right. Check it in ${CODE_FILE.setup}: after five wrong tries, hunt writes a new one there.`);
-    }
-    if (!(await savePassword(password))) throw new ActionError(ALREADY_SET);
-    forgetCode("setup");
+    const user = await createFirstUser(email.data, password);
+    if (!user) throw new ActionError(ALREADY_SET);
+    forgetCode();
     await attempt.succeeded();
-    await startSession({ persistent: true });
+    await startSession(user, { persistent: true });
+    await rememberBrowser(user);
     return { redirectTo: "/welcome" };
   },
 );

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { AI_API_KEY, applySecretChange, decryptSecret, encryptSecret, JOB_SOURCE_KEY, SecretUnreadable, secretState } from "./secrets";
+import { aiApiKey, applySecretChange, decryptSecret, encryptSecret, JOB_SOURCE_KEY, SecretUnreadable, secretState, SINGLE_USER_API_KEY } from "./secrets";
 
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "a".repeat(32) } }));
+
+const AI_API_KEY = aiApiKey("user-1");
 
 describe("secrets", () => {
   it("round-trips each kind", () => {
@@ -16,6 +18,12 @@ describe("secrets", () => {
     expect(secretState(AI_API_KEY, jobKey)).toBe("unreadable");
     expect(secretState(JOB_SOURCE_KEY, jobKey)).toBe("set");
     expect(secretState(JOB_SOURCE_KEY, null)).toBe("none");
+  });
+
+  it("won't read one person's AI key as another's", () => {
+    const key = encryptSecret(AI_API_KEY, "sk-test");
+    expect(secretState(aiApiKey("user-2"), key)).toBe("unreadable");
+    expect(() => decryptSecret(SINGLE_USER_API_KEY, key)).toThrow(SecretUnreadable);
   });
 
   it("refuses malformed values without revealing anything", () => {

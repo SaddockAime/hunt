@@ -8,12 +8,11 @@ import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
 import { toast } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
 import type { Unit } from "@/lib/application-data";
-import { attachedNames, emailParts, mailtoHref } from "@/lib/application-email";
+import { emailParts, mailtoHref } from "@/lib/application-email";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 
 import { MailAppSteps } from "./mail-app-steps";
-import { SendWithGmail, type GmailSender } from "./send-with-gmail";
 import { aboutWords } from "./tabs";
 
 /** The PDFs to attach, by their file names; null when the application doesn't have one. */
@@ -38,7 +37,6 @@ export function EmailTab({
   onWrite,
   attachments,
   optional = false,
-  gmail,
   markAsSent,
   before,
 }: {
@@ -59,8 +57,6 @@ export function EmailTab({
   attachments: Attachments;
   /** hunt: the posting asks to apply on the employer's site, so an email is only if they also want one. */
   optional?: boolean;
-  /** Sending with Gmail (E15-2): who it sends from, and whether it went out that way before. */
-  gmail?: { sender: GmailSender; sentBefore: boolean };
   /** "Mark as sent" while it's a draft (E30-2): for an application sent some other way. */
   markAsSent?: ReactNode;
   /** Above it, e.g. a follow-up drafted on a click (E30-8). */
@@ -95,7 +91,6 @@ export function EmailTab({
   const copy = async (text: string, what: string) =>
     toast((await copyText(text)) ? `Copied the ${what}.` : "That didn't copy. Select the text and copy it yourself.");
 
-  const fromGmail = gmail?.sender.from ?? null;
   return (
     <div className="flex flex-1 flex-col items-center gap-4 overflow-auto bg-canvas px-4 md:px-10 pt-11 pb-[var(--composer-space,4rem)]">
       {before}
@@ -123,11 +118,6 @@ export function EmailTab({
             children: to || <span className="text-muted">The posting doesn&apos;t give an address. Edit to add one.</span>,
           })}
         </Field>
-        {fromGmail && (
-          <Field label="From" note={gmail?.sender.from && gmail.sender.via && gmail.sender.via !== "gmail" ? "Mailbox connected" : "Gmail connected"}>
-            {fromGmail}
-          </Field>
-        )}
         <Field label="Subject" onCopy={subject ? () => void copy(subject, "subject") : undefined}>
           {renderUnit({ id: "subject", children: subject })}
         </Field>
@@ -139,31 +129,19 @@ export function EmailTab({
           {attachments.resume && <Attachment name={attachments.resume} href={`/api/pdf?doc=resume&application=${applicationId}`} what="tailored resume" />}
           {attachments.letter && <Attachment name={attachments.letter} href={`/api/pdf?doc=letter&application=${applicationId}`} what="cover letter" />}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button variant={fromGmail ? "text" : "primary"} size="sm" onClick={() => void copy(body, "message")}>
+            <Button size="sm" onClick={() => void copy(body, "message")}>
               Copy <span className="sr-only">message</span>
             </Button>
             {/* Mail apps can't take attachments from a link: the PDFs are attached by hand. */}
-            <a href={mailtoHref({ to, subject, body })} className={buttonClassName(fromGmail ? "text" : "secondary", "sm")}>
+            <a href={mailtoHref({ to, subject, body })} className={buttonClassName("secondary", "sm")}>
               Open in mail app
             </a>
-            {gmail && (
-              <SendWithGmail
-                applicationId={applicationId}
-                sender={gmail.sender}
-                to={to}
-                subject={subject}
-                attachments={attachedNames(attachments)}
-                sentBefore={gmail.sentBefore}
-              />
-            )}
           </div>
         </div>
       </article>
-      {!fromGmail && (
-        <div className="w-full max-w-[820px]">
-          <MailAppSteps hasFiles={Boolean(attachments.resume || attachments.letter)} />
-        </div>
-      )}
+      <div className="w-full max-w-[820px]">
+        <MailAppSteps hasFiles={Boolean(attachments.resume || attachments.letter)} />
+      </div>
 
       <div className="flex w-full max-w-[820px] flex-wrap items-center gap-3">
         {markAsSent}

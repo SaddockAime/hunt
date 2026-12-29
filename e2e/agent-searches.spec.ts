@@ -80,7 +80,7 @@ test("multiple searches persist CRUD/order/toggles, enforce the cap across tabs,
     expect.objectContaining({ name: "<script>literal</script>", enabled: true }),
   ]);
   await expect(page.getByRole("switch", { name: "Remote", exact: true })).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("link", { name: "Preview Renamed design in Positions" })).toHaveAttribute("href", /Senior\+designer/);
+  await expect(page.getByRole("link", { name: "Preview Renamed design in Jobs" })).toHaveAttribute("href", /Senior\+designer/);
 
   await mobile(page);
   await accessible(page);
@@ -160,7 +160,7 @@ test("all searches share scores/quota, retain partial source results and immutab
   await addSearch(page, "Unavailable", "agent-source-failure");
   await page.getByLabel("Postings scored per run", { exact: true }).selectOption("2");
   await expect(page.getByText("All changes saved")).toBeVisible();
-  await page.getByRole("switch", { name: "Run the job agent", exact: true }).click();
+  await page.getByRole("switch", { name: "Run the daily search", exact: true }).click();
   await expect(page.getByText("All changes saved")).toBeVisible();
   const before = await fakeJobSearches();
   await page.goto("/agent");
@@ -200,14 +200,14 @@ test("all searches share scores/quota, retain partial source results and immutab
   await page.getByText("Runs, searches and limits: the details").click();
   await expect(page.getByText("Run as “Design”", { exact: true })).toBeVisible();
   await expect(page.getByText(/Overlap \(deleted search\): 3 found/)).toBeVisible();
-  // In Positions, what it found keeps the names its searches had (E22-8).
+  // In Jobs, what it found keeps the names its searches had (E22-8).
   await page.goto("/jobs?found=agent");
   const found = page.getByRole("list", { name: "Postings" });
   await expect(found.getByText(/Found by the agent · Design, Overlap/)).toHaveCount(3);
   const response = await page.request.get("/api/export");
   expect(response.ok()).toBe(true);
   const exported = await response.json();
-  expect(exported.schemaVersion).toBe(21);
+  expect(exported.schemaVersion).toBe(22);
   expect(exported.agentSearches.map((search: { name: string }) => search.name)).toEqual(["New design name", "Unavailable"]);
   // Each candidate's searches, the skipped one's too.
   expect(exported.agentCandidateSearches).toHaveLength(6);

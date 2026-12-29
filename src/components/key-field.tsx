@@ -5,25 +5,23 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-/** Saved here, from an environment variable, missing, or saved under another DOSSIER_SECRET. */
-export type KeyState = "none" | "set" | "unreadable" | "env";
+/** Saved here, missing, or saved under another DOSSIER_SECRET. */
+export type KeyState = "none" | "set" | "unreadable";
 
 const KEY_UNREADABLE = "Your saved key can't be read. Please enter it again.";
 
 /**
- * A write-only key (Settings → Job search, Scoring): saved when you leave
+ * A write-only key (Settings → Job sources): saved when you leave
  * the field or press Enter, then only "Saved" shows.
  */
 export function KeyField({
   label,
   keyState,
-  envName,
   getKey,
   onSave,
 }: {
   label: string;
   keyState: KeyState;
-  envName: string;
   getKey: { href: string; text: string };
   onSave: (change: { action: "set"; value: string } | { action: "clear" }) => Promise<boolean>;
 }) {
@@ -46,9 +44,7 @@ export function KeyField({
         type="password"
         autoComplete="off"
         value={value}
-        placeholder={
-          keyState === "set" ? "Saved · type a new key to replace it" : keyState === "env" ? `Using ${envName} · type one to save it here` : "Stored encrypted on your server"
-        }
+        placeholder={keyState === "set" ? "Saved · type a new key to replace it" : "Stored encrypted on your server"}
         error={keyState === "unreadable" ? KEY_UNREADABLE : undefined}
         hint={
           keyState === "none" ? (

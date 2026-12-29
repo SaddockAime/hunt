@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getSession } from "@/lib/auth/session";
+import { runAs } from "@/lib/current-user";
 import { getJob } from "@/lib/jobs/runner";
 
 import { GET } from "./route";
@@ -21,9 +22,9 @@ const done = { id: "job-1", type: "zip-pdfs", status: "DONE", step: null, error:
 
 beforeEach(async () => {
   dataDir.path = await mkdtemp(path.join(tmpdir(), "dossier-downloads-"));
-  await mkdir(path.join(dataDir.path, "downloads"));
-  await writeFile(path.join(dataDir.path, "downloads", "abc-123.zip"), "PK zip");
-  vi.mocked(getSession).mockResolvedValue({ persistent: false, issuedAt: new Date(), expiresAt: new Date() });
+  await mkdir(path.join(dataDir.path, "downloads", "owner"), { recursive: true });
+  await writeFile(path.join(dataDir.path, "downloads", "owner", "abc-123.zip"), "PK zip");
+  vi.mocked(getSession).mockResolvedValue({ userId: "owner", email: "owner@example.org", admin: false, persistent: false, issuedAt: new Date(), expiresAt: new Date() });
   vi.mocked(getJob).mockResolvedValue(done);
 });
 
@@ -34,7 +35,7 @@ describe("GET /api/downloads/[id] (E10-5)", () => {
     expect(response.headers.get("content-type")).toBe("application/zip");
     expect(response.headers.get("content-disposition")).toContain('filename="dossier-pdfs-2026-09-28.zip"');
     expect(await response.text()).toBe("PK zip");
-    expect(await readdir(path.join(dataDir.path, "downloads"))).toEqual([]);
+    expect(await readdir(path.join(dataDir.path, "downloads", "owner"))).toEqual([]);
     expect((await get("job-1")).status).toBe(410);
   });
 
@@ -44,8 +45,13 @@ describe("GET /api/downloads/[id] (E10-5)", () => {
     expect((await reader.read()).done).toBe(false);
     // The browser gave up here.
     await reader.cancel();
-    expect(await readdir(path.join(dataDir.path, "downloads"))).toEqual(["abc-123.zip"]);
+    expect(await readdir(path.join(dataDir.path, "downloads", "owner"))).toEqual(["abc-123.zip"]);
     expect((await get("job-1")).status).toBe(200);
+  });
+
+  it("looks only in the signed-in person's own folder", async () => {
+    expect((await runAs("someone-else", () => get("job-1"))).status).toBe(410);
+    expect(await readdir(path.join(dataDir.path, "downloads", "owner"))).toEqual(["abc-123.zip"]);
   });
 
   it("serves nothing but finished zip jobs", async () => {

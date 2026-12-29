@@ -5,10 +5,11 @@ import path from "node:path";
 import { unzipSync } from "fflate";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { runAs } from "@/lib/current-user";
 import { renderPdf } from "@/lib/pdf/render";
-import { createTestClient, resetDatabase } from "@/test/db";
+import { createTestClient, resetDatabase, TEST_USER_ID } from "@/test/db";
 
-import { countTailoredDocuments, zipPdfsJob } from "./zip-pdfs";
+import { countTailoredDocuments, deleteAllDownloads, zipPdfsJob } from "./zip-pdfs";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
 vi.mock("@/lib/prisma", async () => {
@@ -52,7 +53,7 @@ describe("zipPdfsJob (E10-5)", () => {
     expect(renderPdf).toHaveBeenCalledWith("/print/resume/a1");
     expect(renderPdf).toHaveBeenCalledWith("/print/letter/a3");
 
-    const zip = unzipSync(await readFile(path.join(dataDir.path, "downloads", result.file)));
+    const zip = unzipSync(await readFile(path.join(dataDir.path, "downloads", TEST_USER_ID, result.file)));
     expect(Object.keys(zip).sort()).toEqual([
       "Ledgerly/Jane Doe – Ledgerly – Cover letter.pdf",
       "Ledgerly/Jane Doe – Ledgerly – Resume (2).pdf",
@@ -70,10 +71,23 @@ describe("zipPdfsJob (E10-5)", () => {
     vi.useFakeTimers({ now: Date.now() + 2 * 60 * 60 * 1000, toFake: ["Date"] });
     try {
       const second = await zipPdfsJob.run({}, context);
-      expect(await readdir(path.join(dataDir.path, "downloads"))).toEqual([second.file]);
+      expect(await readdir(path.join(dataDir.path, "downloads", TEST_USER_ID))).toEqual([second.file]);
       expect(second.file).not.toBe(first.file);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("zips only the person's own documents, in a folder Delete everything removes alone (hunt)", async () => {
+    await prisma().user.create({ data: { id: "other", email: "other@example.org", passwordHash: "" } });
+    const mine = await zipPdfsJob.run({}, context);
+    const theirs = await runAs("other", () => zipPdfsJob.run({}, context));
+    expect(theirs.documents).toBe(0);
+
+    await deleteAllDownloads();
+
+    expect(await readdir(path.join(dataDir.path, "downloads"))).toEqual(["other"]);
+    expect(await readdir(path.join(dataDir.path, "downloads", "other"))).toEqual([theirs.file]);
+    expect(theirs.file).not.toBe(mine.file);
   });
 });

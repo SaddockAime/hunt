@@ -7,16 +7,15 @@ import { cookies } from "next/headers";
 
 import { deriveKey } from "@/lib/keys";
 
-import { isHttps, passwordFingerprint } from "./session";
+import { accountFingerprint, isHttps, type SessionAccount } from "./session";
 
-// A browser that signed in here before keeps this cookie, and signing out
-// doesn't remove it (#334). The limit on wrong passwords from everyone
-// together doesn't stop such a browser, so someone guessing from many
-// addresses can keep new browsers out for a while, but not the person's own.
-// It holds a random id with a limit of its own, wherever the browser
-// connects from. Like the session, it's encrypted with a key derived from
-// DOSSIER_SECRET and carries the password's fingerprint, so changing the
-// password makes every browser a new one again.
+// A browser that signed in to an account before keeps this cookie, and signing
+// out doesn't remove it (#334). The limit on wrong passwords for an account
+// doesn't stop such a browser, so someone guessing from many addresses can't
+// keep the person's own browser out. It holds a random id with a limit of its
+// own. Like the session, it's encrypted with a key derived from DOSSIER_SECRET
+// and carries the account's fingerprint, so changing the password makes every
+// browser a new one again.
 
 export const KNOWN_BROWSER_COOKIE = "dossier_browser";
 
@@ -25,13 +24,13 @@ export const KNOWN_BROWSER_LIFETIME = 365 * 24 * 60 * 60;
 
 type TokenOptions = {
   key: Uint8Array;
-  /** passwordFingerprint() of the current DOSSIER_PASSWORD. */
+  /** accountFingerprint() of the account. */
   fingerprint: string;
   now?: Date;
 };
 
-function tokenOptions(): TokenOptions {
-  return { key: deriveKey("known-browser"), fingerprint: passwordFingerprint() };
+function tokenOptions(account: SessionAccount): TokenOptions {
+  return { key: deriveKey("known-browser"), fingerprint: accountFingerprint(account) };
 }
 
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
@@ -65,14 +64,14 @@ export async function decodeKnownBrowser(
   }
 }
 
-/** The id of the browser making this request when it signed in here before, or null. */
-export async function knownBrowser(): Promise<string | null> {
-  return decodeKnownBrowser((await cookies()).get(KNOWN_BROWSER_COOKIE)?.value, tokenOptions());
+/** The id of the browser making this request when it signed in to this account before, or null. */
+export async function knownBrowser(account: SessionAccount | null): Promise<string | null> {
+  return account && decodeKnownBrowser((await cookies()).get(KNOWN_BROWSER_COOKIE)?.value, tokenOptions(account));
 }
 
 /** After the right password: the browser counts as one that signed in before, with a new id. */
-export async function rememberBrowser(): Promise<void> {
-  const token = await encodeKnownBrowser(randomUUID(), tokenOptions());
+export async function rememberBrowser(account: SessionAccount): Promise<void> {
+  const token = await encodeKnownBrowser(randomUUID(), tokenOptions(account));
   (await cookies()).set(KNOWN_BROWSER_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",

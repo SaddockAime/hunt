@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hashPassword, isPasswordHash, parsePasswordHash, verifyPassword } from "./password-hash";
+import { hashPassword, parsePasswordHash, verifyPassword } from "./password-hash";
 
 describe("password hashes", () => {
   it("are argon2id with OWASP's settings, a fresh salt and no '$'", async () => {
@@ -28,7 +28,7 @@ describe("password hashes", () => {
   });
 
   it("tell a password from a hash", async () => {
-    expect(isPasswordHash(await hashPassword("x"))).toBe(true);
+    expect(parsePasswordHash(await hashPassword("x"))).not.toBeNull();
     for (const value of [
       "correct horse",
       "",
@@ -41,12 +41,12 @@ describe("password hashes", () => {
       // Over 256 MiB per sign-in.
       "argon2id:m=4194304,t=2,p=1:c2FsdHNhbHRzYWx0c2FsdA:b1NUnY3W4fy0XN5ZUUo-RWE8ZYJKWIS0cWOBY_Dvqwo",
     ]) {
-      expect(isPasswordHash(value), value).toBe(false);
+      expect(parsePasswordHash(value), value).toBeNull();
     }
   });
 
   it("never match when the stored value isn't a hash", async () => {
     expect(await verifyPassword("correct horse", "correct horse")).toBe(false);
-    expect(parsePasswordHash("correct horse")).toBeNull();
+    expect(await verifyPassword("", "")).toBe(false);
   });
 });

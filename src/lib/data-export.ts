@@ -2,87 +2,52 @@ import "server-only";
 
 import { z } from "zod";
 
+import { currentUserId } from "@/lib/current-user";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { AgentCandidateStatus, ApplicationOrigin, ApplyWay, ApplicationStatus, ChatRole, CustomSectionCountsAs, CustomSectionFormat, DateStyle, Density, DocumentKind, FunnelStage, HeaderStyle, HeadingStyle, LanguageLevel, NotificationChannelType, PhotoPosition, PhotoShape, SentVia, SidebarStyle, StartupStatus, ThemeAlign, ThemeFont, ThemeLayout, Tone, VersionCause } from "@/generated/prisma/enums";
-import { SCORER_KEY_SETTINGS } from "@/lib/scoring/scorers";
+import { AgentCandidateStatus, ApplicationOrigin, ApplyWay, ApplicationStatus, ChatRole, CustomSectionCountsAs, CustomSectionFormat, DateStyle, Density, DocumentKind, FunnelStage, HeaderStyle, HeadingStyle, LanguageLevel, PhotoPosition, PhotoShape, SentVia, SidebarStyle, ThemeAlign, ThemeFont, ThemeLayout, Tone, VersionCause } from "@/generated/prisma/enums";
 import { decryptApiKey } from "@/lib/ai/api-key";
 import { agentSearchInputSchema, countInWords, MAX_AGENT_SEARCHES } from "@/lib/agent/search";
 import { sourceIdSchema } from "@/lib/job-search/search";
-import { savedPortalKeys } from "@/lib/job-search/config";
-import { decryptSecret, JOB_SOURCE_KEY } from "@/lib/secrets";
-import { settingsFromRows } from "@/lib/settings";
 import { appVersion } from "@/lib/version";
 import { workplaceFrom } from "@/lib/profile-workplace";
 
-// Everything a user keeps in Dossier as one JSON file (E10-4, SET-10): the
-// profile, custom themes, settings and applications with their history,
-// documents, chat and notes, the postings kept from Find jobs (E14-9) and
-// the job agent's candidates (E16), so its dedupe survives a restore, and
-// Startups with what the user did with them (#222).
-// IDs are kept, so an import restores every link. Jobs, sign-in throttling,
-// built-in themes, the Google account and the mail fetched from Gmail stay
-// behind: they belong to the server or the mailbox, not the user's data.
+// Everything a user keeps in hunt as one JSON file: the profile, custom
+// themes, settings and applications with their history, documents, chat and
+// notes, the postings kept from the job search and the job agent's candidates,
+// so its dedupe survives a restore. IDs are kept, so an import restores every
+// link. Jobs, sign-in throttling and built-in themes stay behind: they belong
+// to the server, not the user's data.
 
 export const EXPORT_FORMAT = "dossier-export";
-/** Bump when the file's shape changes; imports refuse versions they don't know. 2 added Find jobs' postings and keys (E14-9), 3 projects (PRO-13) and the job agent (E16), 4 facts (PRO-14, APP-15), 5 publications (#218), the profile photo's theme and application options (#224) and Startups (#222), 6 the line about a role's company (#257), 7 skill groups (#280), 8 certifications (#293) and volunteering (#294), 9 resume section order (#297), custom sections (#298) and what sent applications were sent with (#299), and the board's order (public issue 60), 10 the tailored resume's score (#370), 11 the job agent's recurring searches and which found each candidate (public PR 61), 12 the positions library and the portals (E22, E23), 13 several profiles (E24-1), 14 the gaps the user doesn't have (E30-5), 15 interview rounds, offers and drafted messages (E30-6, E30-7, E30-8), 16 the job agent's coverage per candidate and why it skipped one (E32-2, E32-5), 17 the companies never shown (hunt), 18 each application's record: what the user approved and sent themselves (hunt), 19 the saved answers for forms and postings' closing dates (hunt), 20 how each posting asks for applications (hunt), 21 the sets of documents made on the Documents screen (hunt). */
-export const EXPORT_SCHEMA_VERSION = 21;
+/** Bump when the file's shape changes; imports refuse versions they don't know. 2 added Find jobs' postings and keys (E14-9), 3 projects (PRO-13) and the job agent (E16), 4 facts (PRO-14, APP-15), 5 publications (#218), the profile photo's theme and application options (#224) and Startups (#222), 6 the line about a role's company (#257), 7 skill groups (#280), 8 certifications (#293) and volunteering (#294), 9 resume section order (#297), custom sections (#298) and what sent applications were sent with (#299), and the board's order (public issue 60), 10 the tailored resume's score (#370), 11 the job agent's recurring searches and which found each candidate (public PR 61), 12 the positions library and the portals (E22, E23), 13 several profiles (E24-1), 14 the gaps the user doesn't have (E30-5), 15 interview rounds, offers and drafted messages (E30-6, E30-7, E30-8), 16 the job agent's coverage per candidate and why it skipped one (E32-2, E32-5), 17 the companies never shown (hunt), 18 each application's record: what the user approved and sent themselves (hunt), 19 the saved answers for forms and postings' closing dates (hunt), 20 how each posting asks for applications (hunt), 21 the sets of documents made on the Documents screen (hunt), 22 without Startups, notification channels and added portals. */
+export const EXPORT_SCHEMA_VERSION = 22;
 /** The versions imports can read. */
-export const EXPORT_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+export const EXPORT_SCHEMA_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 
 /** The setting that holds the encrypted API key, which only this server can read. */
 const API_KEY_SETTING = "apiKeyEnc";
 /** The settings that hold encrypted keys, which only this server can read: never exported as they are. */
-export const SECRET_SETTINGS: readonly string[] = [API_KEY_SETTING, "jsearchKeyEnc", "adzunaKeyEnc", "portalKeysEnc", ...SCORER_KEY_SETTINGS];
-/** The settings that belong to this install rather than its data (the usage ping's and its consent, the update check's, the Google client and the browser's time zone): never exported, and kept by an import. */
+export const SECRET_SETTINGS: readonly string[] = [API_KEY_SETTING];
+/** The settings that belong to this server rather than the user's data: never exported, and kept by an import. */
 export const INSTALL_SETTINGS: readonly string[] = [
-  "usagePingId",
-  "usagePingDay",
-  "usagePingChoice",
-  "usagePingChoiceAt",
-  "usagePingChoiceText",
-  // Whether this install's setup guide was opened, and where it was left (E21).
+  // Whether the setup guide was opened, and where it was left.
   "setupGuide",
-  // hunt: whether the dashboard's Get started list was hidden on this install.
+  // Whether the dashboard's Get started list was hidden.
   "getStartedHidden",
-  // hunt: when this install was last exported; an import isn't an export.
+  // When this account was last exported; an import isn't an export.
   "exportedAt",
-  // Today's note on the dashboard (E28-6): gone tomorrow anyway.
+  // Today's note on the dashboard: gone tomorrow anyway.
   "dailyNote",
-  // The job agent's runs count against this server's job source key (E16).
+  // The job agent's runs count against this server's job source keys.
   "agentRuns",
-  // When Startups was last opened and what its last refresh found (#222).
-  "startupsViewedAt",
-  "startupsLastRefresh",
-  "latestVersion",
-  "latestVersionUrl",
-  // The AI connection test's last result (E34-1): this server's, against its own provider.
+  // The AI connection test's last result: this server's, against its own provider.
   "aiTest",
-  "updateCheckDay",
-  "updateDismissed",
-  "announcementFeed",
-  "announcementsDismissed",
-  "googleClientId",
-  "googleClientSecretEnc",
-  // hunt: the Microsoft app registration, like Google's client: this server's.
-  "microsoftClientId",
-  "microsoftClientSecretEnc",
   "browserTimeZone",
-  "lastOrigin",
-  "portalNotices",
-  "notificationsDay",
-  "notifiedVersion",
-  // hunt: an import must never turn autopilot on here, or carry over its limits and the user's "I understand".
-  "autopilotOn",
-  "autopilotSince",
-  "autopilotAcceptedAt",
-  "autopilotSites",
-  "autopilotPrivacy",
-  "autopilotDailyCap",
-  "autopilotCovers",
-  "autopilotUndoMinutes",
-  // An import must never open the MCP connector's addresses on this server (#221), or let another app sign in (#281).
-  "connectorEnabledAt",
-  "connectorRedirects",
+  // The job sources and their keys, which whoever runs this copy sets for everyone.
+  "portals",
+  "portalKeysEnc",
+  "signUpOpen",
+  "quietRemindedAt",
 ];
 
 const date = z.iso.datetime().transform((value) => new Date(value));
@@ -289,8 +254,6 @@ const application = z.object({
   applyWay: z.enum(ApplyWay).nullable().optional(),
   applyUrl: text.optional(),
   applyEmail: text.optional(),
-  /** hunt: a set of documents made on the Documents screen, not an application; absent before version 21. */
-  documentsOnly: z.boolean().optional(),
   extracted: z.unknown().nullable(),
   extractedWith: text.nullable(),
   match: z.unknown().nullable(),
@@ -346,7 +309,6 @@ const application = z.object({
       startDate: date.nullable(),
       holidays: text,
       office: text,
-      fromEmailId: text.nullable(),
       createdAt: date,
       updatedAt: date,
     })
@@ -413,38 +375,6 @@ const agentCandidateSearch = z.object({
   id: text.min(1), candidateId: text.min(1), searchId: text.min(1).nullable(), searchName: text, createdAt: date,
 });
 
-/** A startup from Startups (#222), with the addresses it publishes and what the user did with it. */
-const startup = z.object({
-  id: text,
-  source: text,
-  externalId: text,
-  company: text,
-  website: text,
-  summary: text,
-  details: text,
-  location: text,
-  remote: z.boolean().nullable(),
-  stage: text,
-  roles: z.unknown().nullable(),
-  emails: z.unknown().nullable(),
-  links: z.unknown().nullable(),
-  postedAt: optionalDate,
-  score: int,
-  reasons: z.unknown().nullable(),
-  /** The profile it fits best (E24-6); absent in files before version 13. */
-  profileId: text.nullable().optional(),
-  scoredWith: text,
-  status: z.enum(StartupStatus),
-  noApplicationsFrom: text,
-  emailsCheckedAt: optionalDate,
-  peopleCheckedAt: optionalDate,
-  notes: text,
-  seenAt: date,
-  applicationId: text.nullable(),
-  createdAt: date,
-  updatedAt: date,
-});
-
 /** A posting kept from Find jobs (E14-5). */
 const posting = z.object({
   id: text,
@@ -500,7 +430,7 @@ const postingSearch = z.object({
 /** An export file as read back (E10-6). */
 export const exportSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
-  schemaVersion: z.literal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]),
+  schemaVersion: z.literal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]),
   appVersion: text,
   exportedAt: date,
   /** From version 13 (E24-1): every profile; the rows below say whose they are. Before, one profile, made from the headline, summary and Base resume settings. */
@@ -546,31 +476,8 @@ export const exportSchema = z.object({
   agentCandidates: z.array(agentCandidate).default([]),
   agentSearches: z.array(agentSearch).max(MAX_AGENT_SEARCHES, `Keep at most ${countInWords(MAX_AGENT_SEARCHES)} Agent searches.`).default([]),
   agentCandidateSearches: z.array(agentCandidateSearch).default([]),
-  /** Startups (#222), and hashes of the ones removed for good; absent in older files. */
-  startups: z.array(startup).default([]),
-  startupBlocks: z.array(z.object({ hash: text, createdAt: date })).default([]),
   /** hunt: the companies never shown (safety/blocked.ts); absent in older files. What "Check this employer" found stays behind: it's looked up again. */
   blockedCompanies: z.array(z.object({ companyKey: text, name: text, createdAt: date })).default([]),
-  /** From version 12 (E23-3): the portals the user added, each config as installed. A config that no longer reads is skipped on import. */
-  installedPortals: z
-    .array(z.object({ id: text, config: z.unknown(), version: text, origin: z.enum(["file", "link", "catalog"]), originUrl: text.nullable(), reviewed: z.boolean(), installedAt: date, updatedAt: date }))
-    .default([]),
-  /** Notification channels and which events each gets (E26-2, E26-3), never their secrets; absent before version 13. */
-  notificationChannels: z
-    .array(
-      z.object({
-        id: text,
-        type: z.enum(NotificationChannelType),
-        name: text,
-        config: z.unknown(),
-        events: z.record(z.string(), z.boolean()).default({}),
-        onlyNew: z.boolean().default(true),
-        sort: int.default(0),
-        createdAt: date,
-        updatedAt: date,
-      }),
-    )
-    .default([]),
 });
 export type DossierExport = z.infer<typeof exportSchema>;
 
@@ -592,7 +499,7 @@ export async function buildExport(
   { includeApiKey = false, now = new Date() }: { includeApiKey?: boolean; now?: Date } = {},
 ): Promise<DossierExport> {
   return db.$transaction(async (tx) => {
-    const [profiles, fields, skills, languages, experience, projects, education, certifications, customSections, publications, references, facts, themes, settings, applications, postings, searches, postingFinds, agentCandidates, agentSearches, agentCandidateSearches, startups, startupBlocks] = await Promise.all([
+    const [profiles, fields, skills, languages, experience, projects, education, certifications, customSections, publications, references, facts, themes, settings, applications, postings, searches, postingFinds, agentCandidates, agentSearches, agentCandidateSearches] = await Promise.all([
       tx.profile.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "asc" }] }),
       tx.profileField.findMany({ select: { key: true, value: true }, orderBy: { key: "asc" } }),
       tx.skill.findMany({ select: { id: true, profileId: true, name: true, sort: true, group: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
@@ -609,8 +516,6 @@ export async function buildExport(
       tx.setting.findMany({ select: { key: true, value: true }, orderBy: { key: "asc" } }),
       tx.application.findMany({
         orderBy: { createdAt: "asc" },
-        // The Gmail thread belongs to the mailbox, not the data (E15-2).
-        omit: { emailThreadId: true, interviewEventId: true, interviewCalendarId: true },
         include: {
           events: { omit: { applicationId: true }, orderBy: { at: "asc" } },
           record: { omit: { applicationId: true }, orderBy: [{ at: "asc" }, { id: "asc" }] },
@@ -634,18 +539,9 @@ export async function buildExport(
       tx.agentCandidate.findMany({ orderBy: { createdAt: "asc" } }),
       tx.agentSearch.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "asc" }] }),
       tx.agentCandidateSearch.findMany({ orderBy: { createdAt: "asc" } }),
-      tx.startup.findMany({ orderBy: { createdAt: "asc" } }),
-      tx.startupBlock.findMany({ orderBy: { createdAt: "asc" } }),
     ]);
-    const installedPortals = await tx.installedPortal.findMany({ orderBy: { installedAt: "asc" } });
     const answers = await tx.answer.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "asc" }] });
     const blockedCompanies = await tx.blockedCompany.findMany({ select: { companyKey: true, name: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { companyKey: "asc" }] });
-    // Without their secrets, their failures or whether they're paused: those belong to this install.
-    const notificationChannels = await tx.notificationChannel.findMany({
-      orderBy: [{ sort: "asc" }, { createdAt: "asc" }],
-      select: { id: true, type: true, name: true, config: true, events: true, onlyNew: true, sort: true, createdAt: true, updatedAt: true },
-    });
-
     // Keys only when asked for, decrypted; one that's unreadable here too (DOSSIER_SECRET changed) has nothing to export.
     const stored = (key: string) => (includeApiKey ? settings.find((setting) => setting.key === key)?.value : undefined);
     const readable = (value: string | undefined, decrypt: (value: string) => string) => {
@@ -655,20 +551,8 @@ export async function buildExport(
         return undefined;
       }
     };
-    const apiKey = readable(stored(API_KEY_SETTING), (value) => decryptApiKey(value));
-    const portalKeys = Object.fromEntries(
-      includeApiKey
-        ? Object.entries(savedPortalKeys(settingsFromRows(settings)))
-            .map(([portal, fields]) => [
-              portal,
-              Object.fromEntries(Object.entries(fields).flatMap(([field, value]) => {
-                const plain = readable(value, (stored) => decryptSecret(JOB_SOURCE_KEY, stored));
-                return plain ? [[field, plain]] : [];
-              })),
-            ] as const)
-            .filter(([, fields]) => Object.keys(fields).length > 0)
-        : [],
-    );
+    const userId = await currentUserId();
+    const apiKey = readable(stored(API_KEY_SETTING), (value) => decryptApiKey(userId, value));
 
     return {
       format: EXPORT_FORMAT,
@@ -693,7 +577,6 @@ export async function buildExport(
       themes,
       settings: settings.filter((setting) => setting.key !== "agentQuery" && !SECRET_SETTINGS.includes(setting.key) && !INSTALL_SETTINGS.includes(setting.key)),
       ...(apiKey ? { apiKey } : {}),
-      ...(Object.keys(portalKeys).length > 0 ? { portalKeys } : {}),
       applications,
       postings,
       searches,
@@ -701,23 +584,13 @@ export async function buildExport(
       agentCandidates,
       agentSearches: agentSearches.map((search) => ({ ...search, ...agentSearchInputSchema.parse(search) })),
       agentCandidateSearches,
-      startups,
-      startupBlocks,
       blockedCompanies,
-      installedPortals: installedPortals.map((portal) => ({ ...portal, origin: portal.origin as "file" | "link" | "catalog" })),
-      notificationChannels: notificationChannels.map((channel) => ({ ...channel, events: channelEventsOf(channel.events) })),
     };
   }, EXPORT_TRANSACTION);
 }
 
 /** A big database takes longer to read than Prisma's default five seconds (public #176), as for an import. */
 const EXPORT_TRANSACTION = { timeout: 120_000, maxWait: 10_000 };
-
-/** A channel's events column as on or off by name; anything else in it is left out. */
-function channelEventsOf(value: unknown): Record<string, boolean> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"));
-}
 
 /** A profile's `settings` column as text by key; anything else in it is left out. */
 function storedSettings(value: unknown): Record<string, string> {

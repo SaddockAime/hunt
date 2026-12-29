@@ -217,7 +217,6 @@ export function laneNotes(rows: readonly LaneRow[]): Partial<Record<ApplicationS
 
   const due = inLane(ApplicationStatus.DRAFT).filter((row) => row.flag?.kind === "apply-by" && row.flag.soon).length;
   const quiet = inLane(ApplicationStatus.SENT).filter((row) => row.flag?.kind === "quiet").length;
-  const waiting = inLane(ApplicationStatus.SCREENING).reduce((sum, row) => sum + row.waiting, 0);
   const heard = percent(FunnelStage.SCREENING, FunnelStage.SENT);
   const interviewed = percent(FunnelStage.INTERVIEW, FunnelStage.SCREENING);
   const offered = percent(FunnelStage.OFFER, FunnelStage.INTERVIEW);
@@ -227,7 +226,7 @@ export function laneNotes(rows: readonly LaneRow[]): Partial<Record<ApplicationS
   return {
     DRAFT: join(due > 0 && `${due} due this week`),
     SENT: join(quiet > 0 && `${quiet} quiet for a while`),
-    SCREENING: join(heard && `${heard} heard back`, waiting > 0 && `${plural(waiting, "reply", "replies")} waiting`),
+    SCREENING: join(heard && `${heard} heard back`),
     INTERVIEW: join(interviewed && `${interviewed} of screening`, next && `Next: ${next.nextInterview}`),
     OFFER: join(offered && `${offered} of interview`),
   };
@@ -236,7 +235,7 @@ export function laneNotes(rows: readonly LaneRow[]): Partial<Record<ApplicationS
 /** A row's or card's button (E29-2, E29-4): what doing the next thing means, and the tab it opens on. */
 export type RowAction = {
   label: string;
-  tab: "resume" | "email" | "conversation";
+  tab: "resume" | "email";
   /** The work the click starts on the application's page (U3): Prepare's checklist, or a follow-up's draft. */
   start?: "prepare" | "follow-up";
 };
@@ -244,13 +243,12 @@ export type RowAction = {
 /**
  * What an application needs next, as a button: on a card, short ("Send",
  * "Follow up"), in a list and the application's header (E30-2), in full
- * ("Finish draft", "Draft a follow-up"). A waiting reply comes first. Null when nothing's to do: a recent send, or
+ * ("Finish draft", "Draft a follow-up"). Null when nothing's to do: a recent send, or
  * a closed application. Drafting on the click comes with E30.
  */
 export function rowAction(
   row: {
     status: ApplicationStatus;
-    waiting: number;
     docs: { resume: boolean; letter: boolean };
     flag: { kind: string } | null;
     /** hunt: how the posting asks for applications (apply-way.ts); a draft opens on the email only when it asks for one. */
@@ -259,8 +257,6 @@ export function rowAction(
   place: "card" | "list" | "header",
 ): RowAction | null {
   const card = place === "card";
-  if (row.waiting > 0 && row.status !== ApplicationStatus.DRAFT && statusInfo(row.status).group === "in-progress")
-    return { label: place === "header" ? "Answer reply" : "Answer", tab: "conversation" };
   switch (row.status) {
     case ApplicationStatus.DRAFT:
       // hunt: only a posting that asks for an email opens on the email. Any other (the employer's page, not clear, not known) opens on the resume, with Ready to send beside it saying where to apply.
@@ -291,7 +287,6 @@ export type SummaryRow = {
   company: string;
   role: string;
   quietDays: number | null;
-  waiting: number;
   nextInterview: string | null;
   flag: { kind: string; soon: boolean; due: Date | null } | null;
 };
@@ -317,10 +312,8 @@ export function statusSummary(status: StatusParam, rows: readonly SummaryRow[]):
       const [quietest] = of.filter((row) => row.flag?.kind === "quiet").sort((a, b) => (b.quietDays ?? 0) - (a.quietDays ?? 0));
       return `${of.length} waiting to hear back.${quietest ? ` ${name(quietest)} has been quiet for ${quietest.quietDays} days.` : ""}`;
     }
-    case "SCREENING": {
-      const waiting = of.reduce((sum, row) => sum + row.waiting, 0);
-      return `${of.length} in screening.${waiting > 0 ? ` ${plural(waiting, "reply is", "replies are")} waiting for you.` : ""}`;
-    }
+    case "SCREENING":
+      return `${of.length} in screening.`;
     case "INTERVIEW": {
       const [next] = of
         .filter((row) => row.nextInterview && row.flag?.kind === "interview" && row.flag.due)

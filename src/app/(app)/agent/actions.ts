@@ -91,7 +91,7 @@ export const moveRecurringSearch = action(z.object({ id: searchId, direction: z.
  */
 export const runAgentNow = action(z.object({}), async () => {
   const settings = await loadSettings();
-  if (!settings.agentEnabled) throw new ActionError("Turn the job agent on in Settings → Job agent first.");
+  if (!settings.agentEnabled) throw new ActionError("Turn the daily search on in Settings → Daily search first.");
   const setup = await agentSetupProblem();
   if (setup) throw new ActionError(setup);
   const [unfinished] = await findUnfinishedJobs(AGENT_JOB_KEY);
@@ -132,7 +132,7 @@ export const prepareAgentDraft = action(z.object({ candidateId }), async ({ cand
     revalidateAgent();
     return { jobId: null, applicationId };
   }
-  const jobId = await startJob(agentDraftJob, { candidateId, auto: false }, { key: draftJobKey(candidateId) });
+  const jobId = await startJob(agentDraftJob, { candidateId }, { key: draftJobKey(candidateId) });
   revalidatePath("/agent");
   return { jobId, applicationId: null };
 });

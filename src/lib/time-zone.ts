@@ -52,8 +52,7 @@ export function serverTimeZone(): string {
 }
 
 /**
- * The user's time zone where there may be no request, as in the inbox
- * check or a job: this request's browser zone when there is one, else the
+ * The user's time zone where there may be no request, as in a job: this request's browser zone when there is one, else the
  * one the browser last told the server, else the server's own.
  */
 export async function lastKnownTimeZone(): Promise<string> {
@@ -68,12 +67,6 @@ export async function lastKnownTimeZone(): Promise<string> {
   // Pages still show times in the browser's own zone, as the browser renders them.
   const told = [zone, remembered].find((candidate): candidate is string => Boolean(candidate) && !hiddenZone(candidate!));
   return told ?? serverTimeZone();
-}
-
-/** Keeps the address Dossier was opened at, for notifications' links (E26-1); called after a page, like the zone. */
-export async function rememberOrigin(origin: string): Promise<void> {
-  const { lastOrigin } = await loadSettings();
-  if (lastOrigin !== origin) await saveSettings({ lastOrigin: origin });
 }
 
 /** Keeps the browser's zone for work done without a request; called after a page with the zone its request had. */

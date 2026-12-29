@@ -98,8 +98,8 @@ export type SkipReason = "budget" | "known" | "dismissed" | "scam" | "blocked" |
 
 /** A skip as the Skipped tab says it. */
 export const SKIP_WORDS: Record<SkipReason, string> = {
-  budget: "Past the run's scoring limit: it stays in Positions unscored",
-  known: "Already in Positions: saved, applied for or archived",
+  budget: "Past the run's scoring limit: it stays in Jobs unscored",
+  known: "Already in Jobs: saved, applied for or archived",
   dismissed: "Dismissed earlier",
   // hunt: the safety check (safety/rules.ts) found a danger sign, so it isn't scored or drafted.
   scam: "Looks like a scam: it asks for money, bank details or a code",

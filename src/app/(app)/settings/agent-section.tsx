@@ -12,7 +12,6 @@ import type { SavedAgentSearch } from "@/lib/agent/search";
 import { AGENT_MAX_SOURCE_REQUESTS_PER_DAY } from "@/lib/agent/limits";
 import type { Country } from "@/lib/job-search/countries";
 import type { JobSource, SearchQuery } from "@/lib/job-search/search";
-import type { Scorer } from "@/lib/scoring/scorers";
 
 import { saveAgentSettings } from "../agent/actions";
 import { RecurringSearches, type SearchProfile } from "./recurring-searches";
@@ -41,28 +40,19 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
  */
 export function AgentSection({
   initial,
-  source,
   sources,
-  scoring,
   countries,
   timeZone,
-  onlyWhileOpen = false,
   searches,
   suggestedQuery,
   profiles = [],
 }: {
   initial: AgentSettings;
-  /** The source in Settings → Job search; null while job search is off. */
-  source: JobSource | null;
   /** The portals the agent asks, which its search form follows (#517). */
   sources: readonly JobSource[];
-  /** What scores the postings (Settings → Scoring), and whether it's set up. */
-  scoring: { scorer: Scorer; ready: boolean };
   countries: readonly Country[];
   /** The user's time zone, which the hour is in. */
   timeZone: string;
-  /** In the desktop app on this computer, where it only runs while the app is open (#325). */
-  onlyWhileOpen?: boolean;
   searches: SavedAgentSearch[];
   suggestedQuery?: SearchQuery;
   /** Every profile, with what a search tied to it starts with (E24-6). */
@@ -81,35 +71,18 @@ export function AgentSection({
 
   return (
     <>
-      <SettingsSectionIntro title="Job agent">
-        Once a day it runs all enabled searches, scores the new postings against your profile, and keeps the best on the Agent screen. It never sends or applies by itself: only autopilot, below, does, once you turn it on.
+      <SettingsSectionIntro title="Daily search">
+        Once a day it runs your saved searches, scores the new postings against your profile, and keeps the best for you to review. It never sends or applies by itself.
       </SettingsSectionIntro>
 
-      {source === "ARBEITSAGENTUR" ? (
-        // It searches on its own, which the BA's terms forbid most clearly (#223).
-        <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
-          The agent doesn&apos;t search the Bundesagentur für Arbeit. Choose JSearch, Adzuna or FreeHire in{" "}
-          <Link href="/settings?section=jobs" className="font-medium text-warning underline underline-offset-2">
-            Settings → Job search
-          </Link>{" "}
-          for it. Searches you run yourself in Positions are unaffected.
-        </p>
-      ) : !source ? (
-        <SetupNote before="The agent searches the source you choose in " section="jobs" after=", which is off. Choose one first." />
-      ) : scoring.ready ? null : scoring.scorer === "JEV" ? (
-        <SetupNote before="The agent scores postings with Jev, which needs your TypeSafe key in " section="scoring" after="." />
-      ) : (
-        <SetupNote before="The agent scores postings with the AI provider in " section="ai" after=", which isn't set up yet. Choose one first." />
-      )}
+      {sources.length === 0 && <SetupNote before="No job source is on. Turn one on in " section="jobs" after="." />}
 
       <Card padding="none" className="px-7 py-4">
         <Toggle
-          label="Run the job agent"
+          label="Run the daily search"
           description={
             settings.enabled
-              ? `On. It runs once a day after ${clock(settings.hour)} your time (${timeZone}), and you can run it now and then on the Agent screen.${
-                  onlyWhileOpen ? " On this computer, only while hunt is open: when it's closed at that hour, the run starts once you open it, the same day." : ""
-                }`
+              ? `On. It runs once a day after ${clock(settings.hour)} your time (${timeZone}), and you can run it now and then on the Agent screen.`
               : "Off. Nothing is searched or scored until it's on."
           }
           checked={settings.enabled}
@@ -173,11 +146,9 @@ export function AgentSection({
       </Card>
 
       <p className="text-meta text-muted">
-        One shared daily schedule for all enabled searches, in {timeZone}. Each search asks every portal switched on in Settings → Job search that covers its country for the first page (never the Bundesagentur für Arbeit), and what it finds lands in Positions. At most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests to each portal in any rolling 24 hours, including failed attempts. A run waits until the whole batch fits. Across all searches, each run scores up to {plural(settings.maxScores, "posting", "postings")}
+        One shared daily schedule for all enabled searches, in {timeZone}. Each search asks every portal switched on in Settings → Job sources that covers its country for the first page, and what it finds lands in Jobs. At most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests to each portal in any rolling 24 hours, including failed attempts. A run waits until the whole batch fits. Across all searches, each run scores up to {plural(settings.maxScores, "posting", "postings")}
         {settings.autoDraft ? ` and prepares up to ${plural(settings.maxDrafts, "draft", "drafts")}` : ""}.{" "}
-        {scoring.scorer === "BASIC"
-          ? "Scoring uses the basic match, on this computer: your profile goes nowhere. Drafts use your AI provider, which gets your profile, or without one are made from your base resume and letter template. The portals only get the search."
-          : "Scoring uses the provider in Settings → Scoring; drafts use your AI provider, or without one your base resume and letter template. The providers receive your profile; the portals only get the search."}
+        With an AI key, your AI provider scores the postings and writes the drafts, and receives your profile. Without one, hunt matches the words itself and makes drafts from your base resume and letter template. The job sources only get the search.
       </p>
     </>
   );

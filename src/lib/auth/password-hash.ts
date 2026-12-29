@@ -1,15 +1,14 @@
 import { argon2, randomBytes, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
-// DOSSIER_PASSWORD holds an argon2id hash of the sign-in password, never the
-// password itself, so reading the environment doesn't reveal it. The hash is
-// written as
+// A password is kept as an argon2id hash, never itself, written as
 //
 //   argon2id:m=<memory in KiB>,t=<passes>,p=<lanes>:<salt>:<hash>
 //
-// with the salt and hash in base64url. Unlike the usual $argon2id$v=19$… form
-// it has no "$", because Next.js and Docker Compose expand "$" in .env files,
-// even inside quotes. No "server-only": scripts/hash-password.ts uses it too.
+// with the salt and hash in base64url.
+
+/** The shortest password an account takes. */
+export const MIN_PASSWORD_LENGTH = 8;
 
 const derive = promisify(argon2);
 
@@ -45,16 +44,11 @@ export function parsePasswordHash(value: string): PasswordHash | null {
   };
 }
 
-/** Whether `value` is a password hash rather than a password. */
-export function isPasswordHash(value: string): boolean {
-  return parsePasswordHash(value) !== null;
-}
-
 function compute(password: string, { memory, passes, parallelism, salt }: Omit<PasswordHash, "hash">, length: number) {
   return derive("argon2id", { message: password, nonce: salt, memory, passes, parallelism, tagLength: length });
 }
 
-/** Hashes `password` with a fresh random salt, for DOSSIER_PASSWORD. */
+/** Hashes `password` with a fresh random salt. */
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(SALT_BYTES);
   const hash = await compute(password, { ...DEFAULTS, salt }, HASH_BYTES);

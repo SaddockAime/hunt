@@ -2,8 +2,8 @@
  * The client's IP for rate limiting: the last X-Forwarded-For entry. Behind
  * a reverse proxy that appends the address it sees (like CapRover's nginx),
  * that's the real client; without one, Next.js fills the header in from the
- * socket. A client connecting directly can fake it, which is why failures are
- * also limited globally (see GLOBAL in throttle.ts).
+ * socket. A client connecting directly can fake it, which is why failed
+ * sign-ins are also limited per account (login-throttle.ts).
  */
 export function clientIp(headers: Headers): string {
   const forwarded = headers.get("x-forwarded-for");

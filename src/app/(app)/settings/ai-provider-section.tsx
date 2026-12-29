@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { RadioGroup } from "radix-ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AiKeyBox } from "@/components/ai-key-box";
 import { useTrackSave } from "@/components/save-tracker";
 import { toast, toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -12,14 +13,13 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { AiProvider } from "@/generated/prisma/enums";
-import { AI_TIMEOUT_LIMITS, API_KEY_UNREADABLE, defaultTimeoutSeconds, PROVIDER_OPTIONS, providerOption, sameServer, type AiSettingsView } from "@/lib/ai/provider-options";
+import { AI_TIMEOUT_LIMITS, API_KEY_UNREADABLE, DEFAULT_TIMEOUT_SECONDS, PROVIDER_OPTIONS, providerOption, sameServer, type AiSettingsView } from "@/lib/ai/provider-options";
 import { cn } from "@/lib/cn";
 import { useAutosave } from "@/hooks/use-autosave";
 
 import { formatShortDate } from "@/lib/dates";
 
 import { listAiModels, saveAiProvider, saveAiTimeout, saveApiKey, testAiConnection } from "./actions";
-import { publishAiChoice, whereItRuns } from "./ai-data-flows";
 import { SettingsSectionIntro } from "./settings-screen";
 
 type Connection =
@@ -38,16 +38,6 @@ const toModelList = (result: Awaited<ReturnType<typeof listAiModels>>): ModelLis
 const OTHER_MODEL = "__other";
 const looksLikeUrl = (value: string) => /^https?:\/\/\S+$/i.test(value.trim());
 
-/** Under each provider's name (E34-4, ST3): where it runs. */
-const WHERE_WORDS = { computer: "On your hardware", network: "On your hardware", hosted: "Hosted" } as const;
-
-function whereLine(provider: AiProvider, baseUrl: string, chosen: boolean): string {
-  if (provider === "MISTRAL") return "Hosted, in the EU";
-  // An OpenAI-compatible server is either, by its address; until it's chosen, it could be.
-  if (provider === "OPENAI" && !chosen) return "Hosted or yours, by its address";
-  return WHERE_WORDS[whereItRuns(provider, baseUrl)];
-}
-
 /** The saved test's result, as the section starts (E34-1). */
 const savedConnection = (initial: AiSettingsView): Connection =>
   !initial.test
@@ -57,7 +47,7 @@ const savedConnection = (initial: AiSettingsView): Connection =>
       : { status: "failed", message: initial.test.error ?? "The connection test failed.", at: initial.test.at };
 
 /**
- * Settings → AI provider (E6-3, SET-1, SET-2, E34-4). Each field saves on
+ * Settings → AI key (E6-3, SET-1, SET-2, E34-4). Each field saves on
  * its own: picking a card or a model right away, typing once you pause.
  * A saved key shows its last four characters, and Replace opens the field
  * (ST4). The connection test stays a button; its last result is kept.
@@ -88,8 +78,6 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
   const removalAgreed = useRef(false);
   const keyBusy = useRef(false);
   const option = providerOption(provider);
-  // What an empty Timeout means: the environment's, or the card's own.
-  const fallbackTimeout = initial.envTimeoutSeconds ?? defaultTimeoutSeconds(provider);
 
   const reloadModels = () => {
     setModelList({ loading: true });
@@ -109,9 +97,6 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
 
   // SET-2: any change to the provider fields means the last test no longer counts.
   const changed = () => setConnection({ status: "untested" });
-
-  // The column beside the section follows the provider chosen here.
-  useEffect(() => publishAiChoice({ provider, baseUrl }), [provider, baseUrl]);
 
   const fields = useMemo<Fields>(() => ({ provider, baseUrl, model }), [provider, baseUrl, model]);
   const savedServer = useRef(`${initial.provider} ${initial.baseUrl}`);
@@ -269,21 +254,14 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
 
   return (
     <>
-      <SettingsSectionIntro title="AI provider">
-        The AI that reads job postings and writes your resumes and letters. One on your own computer keeps everything there.
+      <SettingsSectionIntro title="AI key">
+        The AI that writes your tailored resumes and letters, with your own key. Searching and tracking work without one.
       </SettingsSectionIntro>
-      {/* hunt: the guide's AI step chooses by what matters (free, private, best writing) and shows where to get a key. */}
-      <p className="rounded-card border border-line bg-surface px-4 py-3 text-meta text-muted">
-        Not sure which to choose, or where to get a key?{" "}
-        <a href="/welcome?step=ai" className="font-medium text-ink underline underline-offset-2">
-          The setup guide&apos;s AI step
-        </a>{" "}
-        helps you pick by what matters to you, including free ones such as Gemini and Groq, and shows where to click.{" "}
-        <a href="/usage" className="font-medium text-ink underline underline-offset-2">
-          See how much your AI has been used
-        </a>
-        .
-      </p>
+      {keyState === "none" && (
+        <Card>
+          <AiKeyBox onConnected={() => window.location.reload()} />
+        </Card>
+      )}
 
       <RadioGroup.Root
         aria-label="Provider"
@@ -307,10 +285,8 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="text-[15px] font-medium">{entry.name}</span>
-              <span id={`provider-${entry.value}`} className="flex flex-col gap-1">
-                <span className="text-label text-muted">{whereLine(entry.value, entry.value === provider ? baseUrl : entry.defaultUrl, entry.value === provider)}</span>
-                <span className="sr-only">.</span>{" "}
-                <span className="text-label text-pretty text-muted">{entry.description}</span>
+              <span id={`provider-${entry.value}`} className="text-label text-pretty text-muted">
+                {entry.description}
               </span>
             </span>
           </RadioGroup.Item>
@@ -371,7 +347,7 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
             <Input
               label="Model name"
               value={model}
-              placeholder="e.g. llama3.1:8b"
+              placeholder="e.g. llama-3.3-70b-versatile"
               spellCheck={false}
               autoFocus
               onChange={(event) => {
@@ -383,8 +359,7 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
           )}
         </div>
 
-        {option.apiKey ? (
-          (keyState === "set" || keyState === "env") && !replacingKey ? (
+        {keyState === "set" && !replacingKey ? (
             // ST4: the saved key's last four characters, and Replace to type a new one.
             <div role="group" aria-labelledby="ai-key-label" className="flex flex-col gap-[7px]">
               <span id="ai-key-label" className="text-label font-medium">
@@ -392,17 +367,15 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
               </span>
               <div className="flex items-center gap-2 rounded-control border border-line-input bg-input py-1 pr-1 pl-3">
                 <span className="min-w-0 flex-1 truncate font-mono text-[13.5px]">
-                  {keyState === "env" ? "From DOSSIER_AI_KEY" : keyEnding ? <><span aria-hidden="true">••••••••</span><span className="sr-only">Saved, ending in </span>{keyEnding}</> : "Saved"}
+                  {keyEnding ? <><span aria-hidden="true">••••••••</span><span className="sr-only">Saved, ending in </span>{keyEnding}</> : "Saved"}
                 </span>
                 <Button variant="text" size="sm" onClick={() => setReplacingKey(true)}>
                   Replace
                 </Button>
               </div>
-              {keyState === "set" && (
-                <Button variant="text" size="sm" className="self-start" onClick={() => void saveKey({ action: "clear" })}>
-                  Remove saved key
-                </Button>
-              )}
+              <Button variant="text" size="sm" className="self-start" onClick={() => void saveKey({ action: "clear" })}>
+                Remove saved key
+              </Button>
             </div>
           ) : (
             <div className="flex flex-col gap-2.5">
@@ -450,13 +423,7 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
                 )
               )}
             </div>
-          )
-        ) : (
-          <div className="flex flex-col gap-[7px]">
-            <span className="text-label text-muted">API key</span>
-            <p className="py-[11px] text-sm text-muted">Not needed for a local model</p>
-          </div>
-        )}
+          )}
 
         {!showTimeout ? (
           <div className="flex items-end">
@@ -471,15 +438,9 @@ export function AiProviderSection({ initial }: { initial: AiSettingsView }) {
           inputMode="numeric"
           autoComplete="off"
           value={timeoutInput}
-          placeholder={String(fallbackTimeout)}
-          error={timeoutProblem ? `A whole number of seconds, from ${AI_TIMEOUT_LIMITS.min} to ${AI_TIMEOUT_LIMITS.max.toLocaleString("en-US")}, or empty for ${fallbackTimeout}.` : undefined}
-          hint={
-            timeoutProblem
-              ? undefined
-              : initial.envTimeoutSeconds !== null
-                ? `How long one request may take before hunt gives up. Empty uses ${fallbackTimeout}, from DOSSIER_AI_TIMEOUT_SECONDS.`
-                : `How long one request may take before hunt gives up. Empty uses ${fallbackTimeout}, the default for ${option.local ? "a model on your own hardware" : "a hosted model"}.`
-          }
+          placeholder={String(DEFAULT_TIMEOUT_SECONDS)}
+          error={timeoutProblem ? `A whole number of seconds, from ${AI_TIMEOUT_LIMITS.min} to ${AI_TIMEOUT_LIMITS.max.toLocaleString("en-US")}, or empty for ${DEFAULT_TIMEOUT_SECONDS}.` : undefined}
+          hint={timeoutProblem ? undefined : `How long one request may take before hunt gives up. Empty uses ${DEFAULT_TIMEOUT_SECONDS}.`}
           onChange={(event) => setTimeoutInput(event.target.value)}
           onBlur={() => void saveTimeout()}
           onKeyDown={(event) => {

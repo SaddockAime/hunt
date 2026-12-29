@@ -11,9 +11,6 @@ export type GetStartedState = {
   /** At least one job source switched on. */
   jobs: boolean;
   agent: boolean;
-  /** A mailbox connected: Google, or another one. */
-  mail: boolean;
-  notifications: boolean;
   /** Everything was downloaded as an export, at least once. */
   backup: boolean;
 };
@@ -24,7 +21,7 @@ const ITEMS: readonly Omit<GetStartedItem, "done">[] = [
   {
     id: "profile",
     title: "Say which levels you're applying for, and where you want to work",
-    why: "Scoring and the job agent wait until the levels are set.",
+    why: "Scoring and the daily search wait until the levels are set.",
     href: "/profile",
     optional: false,
   },
@@ -44,7 +41,7 @@ const ITEMS: readonly Omit<GetStartedItem, "done">[] = [
   },
   {
     id: "agent",
-    title: "Turn on the job agent",
+    title: "Turn on the daily search",
     why: "It searches and scores every morning. It never applies.",
     href: "/settings?section=agent",
     optional: false,
@@ -63,25 +60,12 @@ const ITEMS: readonly Omit<GetStartedItem, "done">[] = [
     href: "/settings?section=ai",
     optional: true,
   },
-  {
-    id: "mail",
-    title: "Connect your mailbox",
-    why: "Gmail, Outlook or any mailbox: send from your own address and see replies next to each application.",
-    href: "/settings?section=mailbox",
-    optional: true,
-  },
-  {
-    id: "notifications",
-    title: "Get the agent's finds on your phone",
-    why: "A message when the agent finds something: by email, or on your phone with the free ntfy app.",
-    href: "/settings?section=notifications",
-    optional: true,
-  },
 ];
 
 /** The list with each item ticked or not, and whether it's worth showing: not once everything needed is done. */
-export function getStarted(state: GetStartedState): { items: GetStartedItem[]; done: number; finished: boolean } {
+export function getStarted(state: GetStartedState, { admin = true }: { admin?: boolean } = {}): { items: GetStartedItem[]; done: number; finished: boolean } {
   // With an AI provider, letters are written for each job: the template is only a fallback.
-  const items = ITEMS.map((item) => ({ ...item, optional: item.optional || (item.id === "letter" && state.ai), done: state[item.id] }));
+  // Job sources are set for the whole copy, by whoever runs it.
+  const items = ITEMS.filter((item) => admin || item.id !== "jobs").map((item) => ({ ...item, optional: item.optional || (item.id === "letter" && state.ai), done: state[item.id] }));
   return { items, done: items.filter((item) => item.done).length, finished: items.every((item) => item.done || item.optional) };
 }

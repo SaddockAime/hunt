@@ -37,7 +37,6 @@ export function InterviewPanel({
   applicationId,
   interviews,
   timeZone,
-  inCalendar,
   preparing,
   aiReady,
   onPrepare,
@@ -47,8 +46,6 @@ export function InterviewPanel({
   applicationId: string;
   interviews: InterviewView[];
   timeZone?: string;
-  /** The next interview is in Google Calendar. */
-  inCalendar: boolean;
   /** "Getting ready" is being written. */
   preparing: boolean;
   aiReady: boolean;
@@ -67,7 +64,7 @@ export function InterviewPanel({
   return (
     <div className="flex flex-col gap-[18px]">
       {upcoming ? (
-        <NextRound applicationId={applicationId} round={upcoming} timeZone={timeZone} inCalendar={inCalendar} />
+        <NextRound applicationId={applicationId} round={upcoming} timeZone={timeZone} />
       ) : (
         <div className="flex flex-col items-start gap-2.5 rounded-card border border-line-card bg-card px-4 py-4">
           <p className="text-sm text-muted">{rounds.length > 0 ? "No round to come yet." : "No interview date yet. Set it next to the status."}</p>
@@ -118,7 +115,7 @@ export function InterviewPanel({
 }
 
 /** The next round's card: when in serif, how long and where, who, and its details to edit. */
-function NextRound({ applicationId, round, timeZone, inCalendar }: { applicationId: string; round: ReturnType<typeof asDate<InterviewView>>; timeZone?: string; inCalendar: boolean }) {
+function NextRound({ applicationId, round, timeZone }: { applicationId: string; round: ReturnType<typeof asDate<InterviewView>>; timeZone?: string }) {
   const [editing, setEditing] = useState(false);
   return (
     <section aria-labelledby="next-round" className="flex flex-col gap-2 rounded-card border border-line-card bg-card px-4 py-4">
@@ -139,7 +136,7 @@ function NextRound({ applicationId, round, timeZone, inCalendar }: { application
         <RoundForm applicationId={applicationId} round={round} onDone={() => setEditing(false)} />
       ) : (
         <p className="text-[12.5px] text-muted">
-          {inCalendar && "In Google Calendar · "}
+          
           <button type="button" className="text-link underline-offset-2 hover:underline" onClick={() => setEditing(true)}>
             Edit details
           </button>

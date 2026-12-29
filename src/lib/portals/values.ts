@@ -1,7 +1,7 @@
 import { countryName } from "@/lib/job-search/countries";
 import { safeLink } from "@/lib/job-search/search";
 import { fromMarkdown, plainText } from "@/lib/job-search/text";
-import { decodeEntities, htmlToText } from "@/lib/startups/text";
+import { decodeEntities, htmlToText } from "@/lib/web/text";
 
 import type { ValueSpec } from "./format";
 import { fill, type Tables, type TemplateValues } from "./template";

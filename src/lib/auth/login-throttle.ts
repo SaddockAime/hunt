@@ -2,111 +2,82 @@ import "server-only";
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 
-import { afterFailure, GLOBAL, PER_IP, type ThrottlePolicy, type ThrottleState, waitMs } from "./throttle";
+import { afterFailure, PER_ACCOUNT, PER_IP, type ThrottlePolicy, type ThrottleState, waitMs } from "./throttle";
 
 // Rate limiting for sign-in (PRD AUTH-5), stored in the database so limits
 // survive restarts without Redis. An attempt counts for the client's IP and
-// for everyone together (the key "*"), or, from a browser that signed in
-// before (known-browser.ts), for the IP and that browser: the limit on
-// everyone mustn't keep the person's own browser out (#334). It counts
-// before the password is checked: counted after the check, a burst of
-// attempts would all get past the limit before the first of them was
-// counted (#329).
+// for the account, or, from a browser that signed in to it before
+// (known-browser.ts), for the IP and that browser: someone else's guesses
+// mustn't keep the person's own browser out (#334). It counts before the
+// password is checked: counted after the check, a burst of attempts would all
+// get past the limit before the first of them was counted (#329).
 
-export const GLOBAL_KEY = "*";
 const PRUNE_AFTER_MS = 24 * 60 * 60 * 1000;
 
-/** An IP's row, which an address sent as "*" can't turn into the global one. */
 export const ipKey = (ip: string) => `ip:${ip}`;
+export const accountKey = (email: string) => `account:${email}`;
 /** The row of a browser that signed in before. */
 export const browserKey = (id: string) => `browser:${id}`;
 
 type Tx = Prisma.TransactionClient;
 
-/** Who's trying to sign in: the client's IP, and the browser's id when it signed in here before. */
+/** Who's trying what: the client's IP, the account's email, and the browser's id when it signed in to it before. */
 export type LoginClient = {
   ip: string;
+  account: string;
   browser: string | null;
   /**
    * hunt: false when the IP is only what the client says it is (no reverse
    * proxy in front, client-ip.ts). A browser that signed in before is then
-   * limited by its own id alone, so nobody can lock the owner out by
+   * limited by its own id alone, so nobody can lock its owner out by
    * failing sign-ins under the owner's address.
    */
   ipTrusted?: boolean;
 };
 
-/** A sign-in attempt that was let through to the password check. */
-export type AllowedAttempt = {
-  allowed: true;
-  /** Call once the password was right: resets the IP's counter and takes this attempt back from the global one. */
-  succeeded: () => Promise<void>;
-};
+export type Attempt =
+  | {
+      allowed: true;
+      /** Call once the password was right: these counters start over. */
+      succeeded: () => Promise<void>;
+    }
+  | { allowed: false; waitMs: number };
 
 /**
- * A sign-in attempt that was refused before the password was checked:
- * "client" when this IP or browser tried too often, "everyone" when only the
- * limit on everyone together stopped it.
+ * Counts an attempt, unless one of its limits is blocked, in one transaction,
+ * so attempts made at the same time take turns. A wrong password needs nothing
+ * more: its attempt is already counted.
  */
-export type RefusedAttempt = { allowed: false; waitMs: number; limit: "client" | "everyone" };
-
-/**
- * Counts a sign-in attempt, unless one of its limits is blocked, in one
- * transaction, so attempts made at the same time take turns. A wrong password
- * needs nothing more: its attempt is already counted.
- */
-export async function startLoginAttempt(
-  db: PrismaClient,
-  client: LoginClient,
-  now = new Date(),
-): Promise<AllowedAttempt | RefusedAttempt> {
-  const counted = await db.$transaction(async (tx) => {
+export async function startLoginAttempt(db: PrismaClient, client: LoginClient, now = new Date()): Promise<Attempt> {
+  const limits = limitsOf(client);
+  const wait = await db.$transaction(async (tx) => {
     // Always the IP first, then the other row, so concurrent attempts can't deadlock.
     const rows: { key: string; policy: ThrottlePolicy; state: ThrottleState | null }[] = [];
-    for (const [key, policy] of limitsOf(client)) {
-      rows.push({ key, policy, state: await lockedRow(tx, key, now) });
-    }
+    for (const [key, policy] of limits) rows.push({ key, policy, state: await lockedRow(tx, key, now) });
 
-    const waits = rows.map(({ key, state }) => ({ key, wait: waitMs(state, now) }));
-    const wait = Math.max(...waits.map((row) => row.wait));
-    if (wait > 0) {
-      const limit = waits.some((row) => row.key !== GLOBAL_KEY && row.wait > 0) ? "client" : "everyone";
-      return { wait, limit, global: null } as const;
-    }
-
-    let global: Change | null = null;
-    for (const { key, policy, state } of rows) {
-      const next = afterFailure(state, now, policy);
-      await tx.loginThrottle.update({ where: { key }, data: { ...next, updatedAt: now } });
-      if (key === GLOBAL_KEY) global = { before: state, after: next };
-    }
-    await tx.loginThrottle.deleteMany({
-      where: { updatedAt: { lt: new Date(now.getTime() - PRUNE_AFTER_MS) } },
-    });
-    return { wait: 0, limit: null, global };
+    const blocked = Math.max(...rows.map((row) => waitMs(row.state, now)));
+    if (blocked > 0) return blocked;
+    for (const { key, policy, state } of rows) await tx.loginThrottle.update({ where: { key }, data: { ...afterFailure(state, now, policy), updatedAt: now } });
+    await tx.loginThrottle.deleteMany({ where: { updatedAt: { lt: new Date(now.getTime() - PRUNE_AFTER_MS) } } });
+    return 0;
   });
 
-  if (counted.limit) return { allowed: false, waitMs: counted.wait, limit: counted.limit };
-  return { allowed: true, succeeded: () => takeBack(db, client, counted.global, now) };
+  if (wait > 0) return { allowed: false, waitMs: wait };
+  return {
+    allowed: true,
+    succeeded: async () => void (await db.loginThrottle.deleteMany({ where: { key: { in: limits.map(([key]) => key) } } })),
+  };
 }
 
-/** Restarting Dossier lifts a block on everyone, for when no known browser is at hand (#334). */
-export async function liftBlockOnEveryone(db: PrismaClient): Promise<void> {
-  await db.loginThrottle.deleteMany({ where: { key: GLOBAL_KEY } });
-}
-
-function limitsOf({ ip, browser, ipTrusted = true }: LoginClient): [string, ThrottlePolicy][] {
+function limitsOf({ ip, account, browser, ipTrusted = true }: LoginClient): [string, ThrottlePolicy][] {
   if (browser && !ipTrusted) return [[browserKey(browser), PER_IP]];
-  return [[ipKey(ip), PER_IP], browser ? [browserKey(browser), PER_IP] : [GLOBAL_KEY, GLOBAL]];
+  return [[ipKey(ip), PER_IP], browser ? [browserKey(browser), PER_IP] : [accountKey(account), PER_ACCOUNT]];
 }
-
-/** What counting an attempt did to a row. */
-type Change = { before: ThrottleState | null; after: ThrottleState };
 
 /**
  * The row for `key`, created when there's none, and locked with a write that
- * changes nothing, so concurrent attempts take turns (in PostgreSQL and SQLite
- * alike). Null while it holds no failures.
+ * changes nothing, so concurrent attempts take turns. Null while it holds no
+ * failures.
  */
 async function lockedRow(tx: Tx, key: string, now: Date): Promise<ThrottleState | null> {
   await tx.$executeRaw`
@@ -118,34 +89,4 @@ async function lockedRow(tx: Tx, key: string, now: Date): Promise<ThrottleState 
     select: { failures: true, windowStart: true, blockedUntil: true },
   });
   return row.failures === 0 ? null : row;
-}
-
-/**
- * After the right password: the IP and the browser start over, and the global
- * count goes back to what it was before this attempt. When other attempts came
- * in since, it's only one fewer, and a block they started stays.
- */
-async function takeBack(db: PrismaClient, client: LoginClient, global: Change | null, now: Date): Promise<void> {
-  await db.$transaction(async (tx) => {
-    await tx.loginThrottle.deleteMany({ where: { key: { in: limitsOf(client).map(([key]) => key).filter((key) => key !== GLOBAL_KEY) } } });
-    if (!global) return;
-    await tx.$executeRaw`UPDATE "LoginThrottle" SET key = key WHERE key = ${GLOBAL_KEY}`;
-    const row = await tx.loginThrottle.findUnique({
-      where: { key: GLOBAL_KEY },
-      select: { failures: true, windowStart: true, blockedUntil: true },
-    });
-    if (!row || row.failures === 0) return;
-    const restored = sameState(row, global.after)
-      ? (global.before ?? { failures: 0, windowStart: row.windowStart, blockedUntil: null })
-      : { ...row, failures: row.failures - 1 };
-    await tx.loginThrottle.update({ where: { key: GLOBAL_KEY }, data: { ...restored, updatedAt: now } });
-  });
-}
-
-function sameState(a: ThrottleState, b: ThrottleState): boolean {
-  return (
-    a.failures === b.failures &&
-    a.windowStart.getTime() === b.windowStart.getTime() &&
-    (a.blockedUntil?.getTime() ?? null) === (b.blockedUntil?.getTime() ?? null)
-  );
 }

@@ -5,10 +5,8 @@ import { sourceInfo } from "./sources";
 // (E14-1). A source's own error text never reaches the screen or the logs.
 
 export type JobSearchProblem =
-  /** The source isn't offered on this server (DOSSIER_JOBS_ARBEITSAGENTUR=off). */
+  /** The source isn't offered on this server. */
   | "off"
-  /** The Bundesagentur für Arbeit's note hasn't been accepted yet (#223). */
-  | "not-accepted"
   /** No key saved for a source that needs one. */
   | "no-key"
   /** The source refused the key. */
@@ -51,6 +49,7 @@ function waitWords(ms: number | undefined): string {
   const seconds = Math.ceil(ms / 1000);
   if (seconds < 50) return `about ${seconds} ${seconds === 1 ? "second" : "seconds"}`;
   const minutes = Math.round(seconds / 60);
+  if (minutes >= 120) return `about ${Math.round(minutes / 60)} hours`;
   return minutes <= 1 ? "about a minute" : `about ${minutes} minutes`;
 }
 
@@ -66,22 +65,18 @@ export function jobSearchError(
   const { name, quotaPeriod } = info ?? sourceInfo(source);
   const keyWords = info?.keyWords ?? (source === "ADZUNA" ? "app ID and key" : "key");
   const message = {
-    off: `${name} isn't offered on this server. Choose another source in Settings → Job search.`,
-    "not-accepted": `Read the note about ${name} and tick “I understand” before hunt searches it.`,
-    "no-key": `Add your ${name} ${keyWords} in Settings → Job search first.`,
-    key: `${name} didn't accept your key. Check it in Settings → Job search.`,
+    off: `${name} isn't offered on this server. Choose another source in Settings → Job sources.`,
+    "no-key": `Add your ${name} ${keyWords} in Settings → Job sources first.`,
+    key: `${name} didn't accept your key. Check it in Settings → Job sources.`,
     quota: quotaPeriod
       ? `You've used up your ${name} searches for ${quotaPeriod}. Try again then, or move to a bigger plan.`
       : `${name} is limiting searches right now. Wait a minute and try again.`,
     "rate-limited": `${name} is limiting searches right now. Try again in ${waitWords(retryAfterMs)}.`,
     timeout: `${name} took too long to answer. Try again in a minute.`,
-    robots: `${name} asks not to be read by programs, so hunt left it out. Try another source in Settings → Job search.`,
-    country: `${name} doesn't list jobs in ${countryName(country)}. Choose another country, or another source in Settings → Job search.`,
+    robots: `${name} asks not to be read by programs, so hunt left it out. Try another source in Settings → Job sources.`,
+    country: `${name} doesn't list jobs in ${countryName(country)}. Choose another country, or another source in Settings → Job sources.`,
     unavailable: `${name} isn't answering right now. Try again in a minute.`,
-    changed:
-      source === "ARBEITSAGENTUR"
-        ? "The Arbeitsagentur's job search has changed or isn't answering. Try another source in Settings → Job search."
-        : `${name} answered in a way hunt doesn't understand; its service may have changed. Try again later.`,
+    changed: `${name} answered in a way hunt doesn't understand; its service may have changed. Try again later.`,
   }[problem];
   return new JobSearchError(problem, message, detail ? `${source}: ${detail}` : undefined, retryAfterMs, transient);
 }

@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import { firstProfileId } from "@/lib/profiles";
 
 import { countRoleUsage, type RoleUsage } from "./role-usage-count";
-import { TRACKED } from "@/lib/tracked-only";
 
 /**
  * How many of a profile's tailored resumes use each of its roles (E33-2):
@@ -14,7 +13,7 @@ import { TRACKED } from "@/lib/tracked-only";
 export async function loadRoleUsage(profileId: string): Promise<RoleUsage> {
   const first = (await firstProfileId()) === profileId;
   const documents = await prisma.document.findMany({
-    where: { kind: "RESUME", application: { OR: [{ profileId }, ...(first ? [{ profileId: null }] : [])], awaitingReview: false, ...TRACKED } },
+    where: { kind: "RESUME", application: { OR: [{ profileId }, ...(first ? [{ profileId: null }] : [])], awaitingReview: false } },
     select: { units: true },
   });
   return countRoleUsage(documents);

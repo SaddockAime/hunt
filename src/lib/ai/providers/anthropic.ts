@@ -3,7 +3,6 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 
-import type { TokenCount, UsageSink } from "@/lib/usage";
 
 import { AiError } from "../errors";
 import { BaseProvider, SCHEMA_REFUSED, withJsonSchema, type ChatAnswer, type ChatCall, type Effort } from "../provider";
@@ -30,15 +29,6 @@ const effortLevels = new Map<string, ReadonlySet<Effort>>();
 // instead (#230).
 const promptSchemas = new Set<string>();
 
-/** An answer's tokens. With prompt caching, the input is counted in three parts. */
-function tokensOf(usage: Partial<Anthropic.Usage> | undefined): TokenCount {
-  const input = usage?.input_tokens ?? null;
-  return {
-    input: input === null ? null : input + (usage?.cache_creation_input_tokens ?? 0) + (usage?.cache_read_input_tokens ?? 0),
-    output: usage?.output_tokens ?? null,
-  };
-}
-
 /** Claude through the Messages API with the user's own key. */
 export class AnthropicProvider extends BaseProvider {
   readonly kind = "ANTHROPIC" as const;
@@ -49,9 +39,8 @@ export class AnthropicProvider extends BaseProvider {
     apiKey: string | null,
     model: string | null,
     timeoutMs: number,
-    onUsage?: UsageSink,
   ) {
-    super(model, timeoutMs, onUsage);
+    super(model, timeoutMs);
     // The SDK sends the key as a bearer token since 1.0. The Claude API takes
     // either header, but a gateway at a base URL of the user's own may only
     // read X-Api-Key, as every request before did.
@@ -67,7 +56,7 @@ export class AnthropicProvider extends BaseProvider {
   }
 
   protected async chat(call: ChatCall): Promise<ChatAnswer> {
-    if (!this.client) throw AiError.config("Add your Anthropic API key in Settings → AI provider first.");
+    if (!this.client) throw AiError.config("Add your Anthropic API key in Settings → AI key first.");
     const effort = call.effort && (await this.effortLevels(this.client, call.model, call.signal)).has(call.effort) ? call.effort : undefined;
     const schemaKey = call.json ? `${this.baseURL} ${call.model} ${call.json.name}` : "";
     if (!call.json || promptSchemas.has(schemaKey)) return this.send(this.client, call, effort, false);
@@ -94,8 +83,6 @@ export class AnthropicProvider extends BaseProvider {
       },
       { signal: call.signal },
     );
-    // A gateway may leave the usage out.
-    call.used(tokensOf(message.usage as Partial<Anthropic.Usage> | undefined));
     if (message.stop_reason === "refusal") {
       throw new AiError("provider", "The model declined to answer this one. Try rewording it, or try again.", "refusal");
     }

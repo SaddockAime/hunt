@@ -1,20 +1,25 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { decryptApiKey, encryptApiKey } from "@/lib/ai/api-key";
-import { decryptSecret, encryptSecret, JOB_SOURCE_KEY, TYPESAFE_KEY } from "@/lib/secrets";
-import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
+import { runAs, runAsEveryone } from "@/lib/current-user";
+import { createTestClient, resetDatabase, TEST_PROFILE_ID, TEST_USER_ID } from "@/test/db";
 
 import { seedBuiltIns } from "../../prisma/seed/built-ins";
 import { seedDemo } from "../../prisma/seed/demo";
 
-import { buildExport, EXPORT_SCHEMA_VERSION, exportSchema } from "./data-export";
+import { buildExport, EXPORT_SCHEMA_VERSION, exportSchema, type DossierExport } from "./data-export";
 import { currentSummary, importExport, parseExport } from "./data-import";
 
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "s".repeat(32) } }));
+// An import gives every row a new id. Kept here, so rows can be looked up by the id they had; the tests of new ids turn it off.
+const importIds = vi.hoisted(() => ({ kept: true }));
+vi.mock("@/lib/import-ids", async (importOriginal) => {
+  const { withNewIds } = await importOriginal<typeof import("@/lib/import-ids")>();
+  return { withNewIds: (data: DossierExport) => (importIds.kept ? data : withNewIds(data)) };
+});
 
 const client = createTestClient();
 const prisma = () => client;
-const secret = "s".repeat(32);
 const now = new Date(2026, 8, 28, 12);
 /** An export as it travels: through JSON and back through the schema. */
 const asFile = async (options = {}) => {
@@ -22,11 +27,30 @@ const asFile = async (options = {}) => {
   if (!parsed.ok) throw new Error(parsed.error);
   return parsed.data;
 };
+const savedSetting = (key: string) => prisma().setting.findUnique({ where: { userId_key: { userId: TEST_USER_ID, key } } });
 const snapshot = async () => JSON.stringify(await buildExport(prisma(), { now }));
 
+/** An export with each id replaced by the order it first appears in, so two that differ only in ids read the same. */
+function sameButIds(exported: string): unknown {
+  // Whose rows they are is left out too: an import gives them to whoever imports.
+  const data = JSON.parse(exported, (key, value) => (key === "userId" ? undefined : value)) as DossierExport;
+  // The record is ordered by time and then id, so lines made at the same moment are put in their kind's order.
+  for (const application of data.applications) application.record.sort((a, b) => Number(a.at) - Number(b.at) || a.kind.localeCompare(b.kind));
+  const labels = new Map<string, string>();
+  JSON.stringify(data, (key, value) => {
+    if (key === "id" && typeof value === "string" && !labels.has(value) && !value.includes(":")) labels.set(value, `#${labels.size}`);
+    return value;
+  });
+  return JSON.parse(JSON.stringify(data), (_, value) =>
+    typeof value === "string" ? (labels.get(value) ?? value.replace(/^([a-z-]+):(.+)$/, (whole, kind: string, id: string) => (labels.has(id) ? `${kind}:${labels.get(id)}` : whole))) : value,
+  );
+}
+
 beforeEach(async () => {
+  importIds.kept = true;
   await resetDatabase(prisma());
-  await seedBuiltIns(prisma());
+  // The built-in themes are everyone's, as start-up makes them.
+  await runAsEveryone(() => seedBuiltIns(prisma()));
   await seedDemo(prisma(), { now });
   await prisma().theme.create({ data: { id: "mine", name: "Mine", headFont: "GEIST", bodyFont: "GEIST", accent: "#224466" } });
   const ledgerly = await prisma().application.findFirstOrThrow({ where: { documents: { some: {} } } });
@@ -35,7 +59,7 @@ beforeEach(async () => {
   // A version, so the round trip covers document history (E8-10).
   const resume = await prisma().document.findFirstOrThrow({ where: { applicationId: ledgerly.id, kind: "RESUME" } });
   await prisma().documentVersion.create({ data: { documentId: resume.id, units: resume.units ?? [], cause: "WRITTEN", createdAt: now } });
-  await prisma().setting.create({ data: { key: "apiKeyEnc", value: encryptApiKey("sk-current", secret) } });
+  await prisma().setting.create({ data: { key: "apiKeyEnc", value: encryptApiKey(TEST_USER_ID, "sk-current") } });
 });
 afterAll(() => prisma().$disconnect());
 
@@ -49,7 +73,7 @@ describe("importExport (E10-6)", () => {
     await prisma().project.deleteMany();
     await prisma().fact.deleteMany();
     await prisma().skill.create({ data: { profileId: TEST_PROFILE_ID, name: "Kubernetes" } });
-    await prisma().setting.upsert({ where: { key: "paper" }, create: { key: "paper", value: "LETTER" }, update: { value: "LETTER" } });
+    await prisma().setting.upsert({ where: { userId_key: { userId: TEST_USER_ID, key: "paper" } }, create: { key: "paper", value: "LETTER" }, update: { value: "LETTER" } });
     await prisma().theme.create({ data: { id: "later", name: "Later", headFont: "GEIST", bodyFont: "GEIST", accent: "#000000" } });
 
     // …and the import puts it back exactly, versions included.
@@ -61,26 +85,24 @@ describe("importExport (E10-6)", () => {
     expect(await prisma().fact.count()).toBe(3);
   });
 
-  it("keeps a set of documents as one, out of the applications count, and reads older files as having none", async () => {
-    const tracked = await prisma().application.count();
-    await prisma().application.create({ data: { id: "set-1", title: "Programme officer", role: "Programme officer", documentsOnly: true, documents: { create: { kind: "RESUME", units: [] } } } });
+  it("gives every row a new id, keeping what points at what", async () => {
+    importIds.kept = false;
     const file = await asFile();
-    expect(file.applications.find((application) => application.id === "set-1")?.documentsOnly).toBe(true);
-
-    await prisma().application.deleteMany({ where: { id: "set-1" } });
+    const before = await snapshot();
     await importExport(prisma(), file);
-    const back = await prisma().application.findUniqueOrThrow({ where: { id: "set-1" }, include: { documents: true } });
-    expect(back.documentsOnly).toBe(true);
-    expect(back.documents).toHaveLength(1);
-    // Not counted as an application, in the file or in the database.
-    expect((await currentSummary(prisma())).applications).toBe(tracked);
+    const after = await buildExport(prisma(), { now });
+    expect(after.applications.map((application) => application.id)).not.toContain(file.applications[0].id);
+    expect(sameButIds(JSON.stringify(after))).toEqual(sameButIds(before));
+  });
 
-    // A file from before sets has no flag: everything in it is an application.
-    const older = { ...file, schemaVersion: 20, applications: file.applications.filter((application) => application.id !== "set-1").map((application) => Object.fromEntries(Object.entries(application).filter(([key]) => key !== "documentsOnly"))) };
-    const parsed = parseExport(JSON.stringify(older));
-    if (!parsed.ok) throw new Error(parsed.error);
-    await importExport(prisma(), parsed.data);
-    expect(await prisma().application.count({ where: { documentsOnly: true } })).toBe(0);
+  it("imports another account's file without touching that account", async () => {
+    importIds.kept = false;
+    await prisma().user.create({ data: { id: "ben", email: "ben@example.org", passwordHash: "x" } });
+    const file = await asFile();
+    const before = await snapshot();
+    await runAs("ben", () => importExport(prisma(), file));
+    expect(await snapshot()).toBe(before);
+    expect(sameButIds(await runAs("ben", snapshot))).toEqual(sameButIds(before));
   });
 
   it("keeps the next interview's date, and reads older files without it (E9-9)", async () => {
@@ -121,9 +143,8 @@ describe("importExport (E10-6)", () => {
     // What's tied to a profile keeps it (E24-6).
     await prisma().application.create({ data: { id: "go-app", title: "Go at Acme", profileId: "backend", knownGaps: { create: { requirement: "Kubernetes" } }, interviews: { create: { round: 1, at: new Date("2026-12-03T10:00:00Z"), minutes: 60, prep: [{ text: "Reread the posting", why: "", done: true }] } }, offer: { create: { salary: "€82,000", decideBy: new Date("2026-12-11T00:00:00Z") } }, contactedAt: new Date("2026-11-20T10:00:00Z") } });
     await prisma().agentSearch.create({ data: { id: "go-search", name: "Go", query: { keywords: "Go", place: "", country: "nl", radiusKm: 50, remoteOnly: false, postedWithin: "any" }, profileId: "backend" } });
-    await prisma().startup.create({ data: { id: "go-startup", source: "HN", externalId: "go", company: "Gopher", roles: [], emails: [], links: [], reasons: [], profileId: "backend" } });
     const file = await asFile();
-    expect(file.schemaVersion).toBe(21);
+    expect(file.schemaVersion).toBe(EXPORT_SCHEMA_VERSION);
     expect(file.profiles?.map((profile) => profile.name)).toEqual(["Senior Product Designer", "Backend"]);
     await prisma().profile.deleteMany({ where: { id: "backend" } });
 
@@ -147,40 +168,12 @@ describe("importExport (E10-6)", () => {
       { applicationId: "go-app", round: 1, minutes: 60, prep: [{ text: "Reread the posting", why: "", done: true }] },
     ]);
     expect(await prisma().agentSearch.findUniqueOrThrow({ where: { id: "go-search" } })).toMatchObject({ profileId: "backend" });
-    expect(await prisma().startup.findUniqueOrThrow({ where: { id: "go-startup" } })).toMatchObject({ profileId: "backend" });
 
     // A profile that isn't in the file leaves them with none, so they read the first.
     const gone = <T extends { profileId?: string | null }>(row: T) => ({ ...row, profileId: row.profileId === "backend" ? "gone" : row.profileId });
-    await importExport(prisma(), { ...file, applications: file.applications.map(gone), agentSearches: file.agentSearches?.map(gone), startups: file.startups?.map(gone) });
+    await importExport(prisma(), { ...file, applications: file.applications.map(gone), agentSearches: file.agentSearches?.map(gone) });
     expect(await prisma().application.findUniqueOrThrow({ where: { id: "go-app" } })).toMatchObject({ profileId: null });
     expect(await prisma().agentSearch.findUniqueOrThrow({ where: { id: "go-search" } })).toMatchObject({ profileId: null });
-    expect(await prisma().startup.findUniqueOrThrow({ where: { id: "go-startup" } })).toMatchObject({ profileId: null });
-  });
-
-  it("keeps notification channels and their grid, without their secrets, and each keeps its own secret here (E26-2, E26-3)", async () => {
-    const { decryptSecret, encryptSecret, NOTIFICATION_SECRET } = await import("@/lib/secrets");
-    await prisma().notificationChannel.create({
-      data: { id: "inbox", type: "EMAIL", name: "Inbox", config: { host: "smtp.example.com", port: 587, user: "me", from: "a@b.c", to: "d@e.f" }, events: { "draft.ready": true }, secretEnc: encryptSecret(NOTIFICATION_SECRET, "smtp-pw"), sort: 0 },
-    });
-    await prisma().notificationChannel.create({ data: { id: "hook", type: "WEBHOOK", name: "n8n", config: { url: "https://n8n.example/hook" }, secretEnc: encryptSecret(NOTIFICATION_SECRET, "whsec_kept"), sort: 1 } });
-    const file = await asFile();
-    expect(JSON.stringify(file)).not.toContain("smtp-pw");
-    expect(JSON.stringify(file)).not.toContain("whsec_kept");
-    expect(file.notificationChannels.map((channel) => [channel.name, channel.events])).toEqual([
-      ["Inbox", { "draft.ready": true }],
-      ["n8n", {}],
-    ]);
-
-    // A webhook new to this install gets a secret of its own.
-    await importExport(prisma(), { ...file, notificationChannels: [...file.notificationChannels, { ...file.notificationChannels[1], id: "other", name: "Other", sort: 2 }] });
-    const rows = await prisma().notificationChannel.findMany({ orderBy: { sort: "asc" } });
-    expect(rows.map((row) => [row.name, row.secretEnc === null ? null : decryptSecret(NOTIFICATION_SECRET, row.secretEnc).slice(0, 6)])).toEqual([
-      ["Inbox", "smtp-p"],
-      ["n8n", "whsec_"],
-      ["Other", "whsec_"],
-    ]);
-    expect(decryptSecret(NOTIFICATION_SECRET, rows[1].secretEnc!)).toBe("whsec_kept");
-    expect(decryptSecret(NOTIFICATION_SECRET, rows[2].secretEnc!)).not.toBe("whsec_kept");
   });
 
   it("reads a file from before profiles as one, named after its headline, with the Base resume's settings (E24-1)", async () => {
@@ -228,43 +221,27 @@ describe("importExport (E10-6)", () => {
 
   it("keeps the current API key when the file has none", async () => {
     await importExport(prisma(), await asFile());
-    const saved = await prisma().setting.findUniqueOrThrow({ where: { key: "apiKeyEnc" } });
-    expect(decryptApiKey(saved.value, secret)).toBe("sk-current");
+    expect(decryptApiKey(TEST_USER_ID, (await savedSetting("apiKeyEnc"))!.value)).toBe("sk-current");
   });
 
-  it("keeps this install's usage ping ID, day and answer, whatever the file says", async () => {
+  it("keeps this account's own settings of the install, whatever the file says", async () => {
     const file = await asFile();
-    await prisma().setting.createMany({
-      data: [
-        { key: "usagePingId", value: "6f1c0e5a-9b1d-4c3e-8f2a-1d2e3f4a5b6c" },
-        { key: "usagePingDay", value: "2026-09-28" },
-        { key: "usagePingChoice", value: "on" },
-        { key: "usagePingChoiceAt", value: "2026-10-20T08:00:00.000Z" },
-        { key: "usagePingChoiceText", value: "1" },
-      ],
-    });
+    await prisma().setting.create({ data: { key: "exportedAt", value: "2026-09-01T00:00:00.000Z" } });
     const fromElsewhere = [
-      { key: "usagePingId", value: "00000000-0000-4000-8000-000000000000" },
-      { key: "usagePingDay", value: "2026-01-01" },
-      { key: "usagePingChoice", value: "off" },
+      { key: "exportedAt", value: "2020-01-01T00:00:00.000Z" },
+      { key: "signUpOpen", value: "true" },
     ];
     await importExport(prisma(), { ...file, settings: [...file.settings, ...fromElsewhere] });
-    const kept = await prisma().setting.findMany({ where: { key: { startsWith: "usagePing" } }, orderBy: { key: "asc" } });
-    expect(kept.map(({ key, value }) => ({ key, value }))).toEqual([
-      { key: "usagePingChoice", value: "on" },
-      { key: "usagePingChoiceAt", value: "2026-10-20T08:00:00.000Z" },
-      { key: "usagePingChoiceText", value: "1" },
-      { key: "usagePingDay", value: "2026-09-28" },
-      { key: "usagePingId", value: "6f1c0e5a-9b1d-4c3e-8f2a-1d2e3f4a5b6c" },
-    ]);
+    expect((await savedSetting("exportedAt"))?.value).toBe("2026-09-01T00:00:00.000Z");
+    expect(await savedSetting("signUpOpen")).toBeNull();
   });
 
   it("saves the file's API key, encrypted for this server", async () => {
     const file = await asFile();
     await importExport(prisma(), { ...file, apiKey: "sk-from-file" });
-    const saved = await prisma().setting.findUniqueOrThrow({ where: { key: "apiKeyEnc" } });
+    const saved = (await savedSetting("apiKeyEnc"))!;
     expect(saved.value).not.toContain("sk-from-file");
-    expect(decryptApiKey(saved.value, secret)).toBe("sk-from-file");
+    expect(decryptApiKey(TEST_USER_ID, saved.value)).toBe("sk-from-file");
   });
 
   it("restores Find jobs' postings with their applications, and leaves a missing one unlinked (E14-9)", async () => {
@@ -325,15 +302,6 @@ describe("importExport (E10-6)", () => {
     await importExport(prisma(), file);
     expect(await prisma().posting.findFirstOrThrow({ where: { externalId: "old" } })).toMatchObject({ title: "Designer" });
     expect(await prisma().postingSearch.findFirstOrThrow()).toMatchObject({ agentSearchName: "" });
-  });
-
-  it("keeps the portals the user added, and leaves out one that no longer reads (E23-3)", async () => {
-    const { jsonSample } = await import("@/lib/portals/samples.test-data");
-    await prisma().installedPortal.create({ data: { id: "SAMPLE_JSON", config: jsonSample, version: "1.0.0", origin: "link", originUrl: "https://example.com/sample.json" } });
-    const file = await asFile();
-    expect(file.installedPortals).toEqual([expect.objectContaining({ id: "SAMPLE_JSON", origin: "link", originUrl: "https://example.com/sample.json" })]);
-    await importExport(prisma(), { ...file, installedPortals: [...file.installedPortals, { ...file.installedPortals[0], id: "BROKEN", config: { id: "BROKEN" } }] });
-    expect(await prisma().installedPortal.findMany({ select: { id: true, version: true, reviewed: true } })).toEqual([{ id: "SAMPLE_JSON", version: "1.0.0", reviewed: false }]);
   });
 
   it("keeps the Archive as it was (E22-7)", async () => {
@@ -487,38 +455,6 @@ describe("importExport (E10-6)", () => {
     expect((await prisma().agentCandidate.findUniqueOrThrow({ where: { id: "cand" } })).closesAt).toBeNull();
   });
 
-  it("restores Startups with what the user did with them, and reads files from before them as having none (#222)", async () => {
-    const application = await prisma().application.create({ data: { title: "Android · Acme" } });
-    const emails = [{ email: "jobs@acme.example", label: "Hiring", from: "https://acme.example/careers", onRequest: false, foundAt: "2026-10-01T00:00:00.000Z" }];
-    await prisma().startup.create({
-      data: { source: "HN", externalId: "1", company: "Acme", roles: ["Engineer"], emails, links: [], reasons: ["In Berlin"], status: "SAVED", notes: "Ask about Compose", applicationId: application.id },
-    });
-    await prisma().startup.create({ data: { source: "YC", externalId: "2", company: "Gone", roles: [], emails: [], links: [], reasons: [], status: "DISMISSED" } });
-    await prisma().startupBlock.create({ data: { hash: "b".repeat(64) } });
-    const select = { externalId: true, status: true, notes: true, emails: true, roles: true, applicationId: true } as const;
-    const before = await prisma().startup.findMany({ orderBy: { externalId: "asc" }, select });
-    const file = await asFile();
-    expect(file.startups).toHaveLength(2);
-
-    await importExport(prisma(), file);
-    expect(await prisma().startup.findMany({ orderBy: { externalId: "asc" }, select })).toEqual(before);
-    expect(await prisma().startupBlock.count()).toBe(1);
-
-    // An application that isn't in the file leaves its startup unlinked; older files have no startups.
-    const unlinked = JSON.parse(JSON.stringify(file));
-    unlinked.applications = unlinked.applications.filter((entry: { id: string }) => entry.id !== application.id);
-    await importExport(prisma(), exportSchema.parse(unlinked));
-    expect((await prisma().startup.findFirstOrThrow({ where: { externalId: "1" } })).applicationId).toBeNull();
-    const older = JSON.parse(JSON.stringify(file));
-    delete older.startups;
-    delete older.startupBlocks;
-    const parsed = parseExport(JSON.stringify(older));
-    expect(parsed).toMatchObject({ ok: true, data: { startups: [], startupBlocks: [] } });
-    if (!parsed.ok) return;
-    await importExport(prisma(), parsed.data);
-    expect(await prisma().startup.count()).toBe(0);
-  });
-
   it("reads files from before projects as having none (PRO-13)", async () => {
     const file = JSON.parse(JSON.stringify(await buildExport(prisma(), { now })));
     const parsed = parseExport(JSON.stringify({ ...file, schemaVersion: 2, profile: { ...file.profile, projects: undefined } }));
@@ -665,47 +601,11 @@ describe("importExport (E10-6)", () => {
     expect(parsed).toMatchObject({ ok: true, data: { schemaVersion: 1, postings: [], searches: [] } });
   });
 
-  it("keeps saved job source keys the file doesn't carry, and saves the ones it does, encrypted (E14-9)", async () => {
-    await prisma().setting.createMany({
-      data: [
-        { key: "jsearchKeyEnc", value: encryptSecret(JOB_SOURCE_KEY, "ak-current", secret) },
-        { key: "adzunaKeyEnc", value: encryptSecret(JOB_SOURCE_KEY, "adz-current", secret) },
-      ],
-    });
+  it("leaves out the job source keys an older file carries: they're set for the whole copy (E14-9)", async () => {
     const file = await asFile();
-    expect(file.settings.map((setting) => setting.key)).not.toContain("jsearchKeyEnc");
-
-    // A file from before version 12 carries one key per source; they move into the portals' storage (E22-3).
-    await importExport(prisma(), { ...file, jobSourceKeys: { jsearch: "ak-from-file" } });
-    const keys = JSON.parse((await prisma().setting.findUniqueOrThrow({ where: { key: "portalKeysEnc" } })).value) as Record<string, Record<string, string>>;
-    expect(decryptSecret(JOB_SOURCE_KEY, keys.JSEARCH.key, secret)).toBe("ak-from-file");
-    expect(decryptSecret(JOB_SOURCE_KEY, keys.ADZUNA.key, secret)).toBe("adz-current");
-    expect(await prisma().setting.findUnique({ where: { key: "jsearchKeyEnc" } })).toBeNull();
-
-    // From version 12, each portal's keys, by field.
-    await importExport(prisma(), { ...(await asFile()), portalKeys: { ADZUNA: { key: "adz-from-file" } } });
-    const after = JSON.parse((await prisma().setting.findUniqueOrThrow({ where: { key: "portalKeysEnc" } })).value) as Record<string, Record<string, string>>;
-    expect(decryptSecret(JOB_SOURCE_KEY, after.ADZUNA.key, secret)).toBe("adz-from-file");
-    expect(decryptApiKey((await prisma().setting.findUniqueOrThrow({ where: { key: "apiKeyEnc" } })).value, secret)).toBe("sk-current");
-  });
-
-  it("never exports the TypeSafe key, and keeps this server's on import (#274)", async () => {
-    await prisma().setting.createMany({
-      data: [
-        { key: "typesafeKeyEnc", value: encryptSecret(TYPESAFE_KEY, "ts-current", secret) },
-        { key: "scorer", value: "JEV" },
-      ],
-    });
-    // Not even with the keys asked for: the TypeSafe key belongs to this server.
-    const file = await asFile({ includeApiKey: true });
-    expect(file.settings.map((setting) => setting.key)).not.toContain("typesafeKeyEnc");
-    expect(file.settings).toContainEqual({ key: "scorer", value: "JEV" });
-    expect(JSON.stringify(file)).not.toContain("ts-current");
-
-    await importExport(prisma(), { ...file, settings: file.settings.filter((setting) => setting.key !== "scorer") });
-    const kept = await prisma().setting.findUniqueOrThrow({ where: { key: "typesafeKeyEnc" } });
-    expect(decryptSecret(TYPESAFE_KEY, kept.value, secret)).toBe("ts-current");
-    expect(await prisma().setting.findUnique({ where: { key: "scorer" } })).toBeNull();
+    await importExport(prisma(), { ...file, jobSourceKeys: { jsearch: "ak-from-file" }, portalKeys: { ADZUNA: { key: "adz-from-file" } } });
+    expect(await savedSetting("portalKeysEnc")).toBeNull();
+    expect(JSON.stringify(await prisma().setting.findMany())).not.toMatch(/from-file/);
   });
 
   it("points documents at the base theme when their theme isn't in the file", async () => {

@@ -67,9 +67,9 @@ describe("searchPostings", () => {
 
   it("says when a source doesn't cover the country, before asking it", async () => {
     const requests = stubFetch(() => json(jsearchV2Page));
-    await expect(searchPostings("ARBEITSAGENTUR", {}, { ...query, country: "fr" })).rejects.toMatchObject({
+    await expect(searchPostings("ADZUNA", { appId: "app", key: "key" }, { ...query, country: "jp" })).rejects.toMatchObject({
       problem: "country",
-      message: "Bundesagentur für Arbeit doesn't list jobs in France. Choose another country, or another source in Settings → Job search.",
+      message: "Adzuna doesn't list jobs in Japan. Choose another country, or another source in Settings → Job sources.",
     });
     expect(requests).toHaveLength(0);
     expect(sourceCovers("ADZUNA", "de")).toBe(true);

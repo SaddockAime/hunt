@@ -7,20 +7,17 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
-import { verifyPassword } from "@/lib/auth/password-hash";
-import { passwordHash } from "@/lib/auth/password-store";
-import { twoStepMarker } from "@/lib/auth/two-step-store";
 import { deriveKey } from "@/lib/keys";
+import { PRINT_TOKEN_HEADER, printTokenUser } from "@/lib/pdf/print-token";
+import { prisma } from "@/lib/prisma";
 
-// Sessions are stateless: the cookie holds an encrypted token (JWE,
-// A256GCM with a key derived from DOSSIER_SECRET), so nothing is stored on
-// the server, and tampering or a different secret makes it invalid. Each
-// token also carries a fingerprint of DOSSIER_PASSWORD (the password's
-// hash), so changing the password and restarting signs everyone out (AUTH-6).
-// hunt: and a mark of two-step sign-in, so turning that on signs out every
-// browser that got in without it. Signing out only deletes the cookie: a
-// copied token works until it expires or one of those two changes
-// (SECURITY.md).
+// Sessions are stateless: the cookie holds an encrypted token (JWE, A256GCM
+// with a key derived from DOSSIER_SECRET), so nothing is stored on the server,
+// and tampering or a different secret makes it invalid. Each token names the
+// account and carries a fingerprint of its password's hash and two-step
+// sign-in, so changing the password, or turning two-step sign-in on or off,
+// signs out every other browser (AUTH-6). Signing out only deletes the cookie:
+// a copied token works until it expires or one of those changes (SECURITY.md).
 
 export const SESSION_COOKIE = "dossier_session";
 
@@ -28,62 +25,48 @@ const HOUR = 60 * 60;
 /** How long a sign-in lasts: 24 hours for a browser session (decision in #27), 30 days with "Keep me signed in". */
 export const SESSION_LIFETIME = { browser: 24 * HOUR, persistent: 30 * 24 * HOUR } as const;
 
-/** A signed-in session. */
-export type Session = {
+/** What the cookie says, before the account is looked up. */
+export type SessionToken = {
+  userId: string;
   /** Signed in with "Keep me signed in". */
   persistent: boolean;
+  fingerprint: string;
   issuedAt: Date;
   expiresAt: Date;
 };
 
-type TokenOptions = {
-  key: Uint8Array;
-  /** passwordFingerprint() of the current DOSSIER_PASSWORD. */
-  fingerprint: string;
-  now?: Date;
-};
+/** A signed-in session. */
+export type Session = Omit<SessionToken, "fingerprint"> & { email: string; admin: boolean };
 
-/**
- * A short HMAC of DOSSIER_PASSWORD, keyed from DOSSIER_SECRET. It identifies
- * the password a session was created with, without revealing it.
- */
-export function passwordFingerprint(
-  // Before a password is chosen nobody can sign in, so no session matches anyway.
-  password = passwordHash() ?? "",
-  key = deriveKey("password-fingerprint"),
-): string {
-  return createHmac("sha256", key).update(password, "utf8").digest("base64url").slice(0, 16);
-}
+/** What of an account a session is tied to. */
+export type SessionAccount = { id: string; passwordHash: string; twoStep: unknown };
 
-/** The key and fingerprint that sessions are created and checked with. */
-export function sessionTokenOptions(): TokenOptions {
-  // hunt: with two-step sign-in's mark, so turning it on (or off) ends the sessions made before.
-  return { key: deriveKey("session"), fingerprint: `${passwordFingerprint()}${twoStepMarker()}` };
+/** A short HMAC of the account's password hash and two-step sign-in, keyed from DOSSIER_SECRET. */
+export function accountFingerprint({ passwordHash, twoStep }: Omit<SessionAccount, "id">, key = deriveKey("password-fingerprint")): string {
+  const since = (twoStep as { since?: unknown } | null)?.since ?? "";
+  return createHmac("sha256", key).update(`${passwordHash} ${since}`, "utf8").digest("base64url").slice(0, 16);
 }
 
 const seconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
+type TokenOptions = { key?: Uint8Array; now?: Date };
+
 /** Creates the encrypted session token. */
 export async function encodeSession(
+  account: SessionAccount,
   { persistent }: { persistent: boolean },
-  { key, fingerprint, now = new Date() }: TokenOptions,
+  { key = deriveKey("session"), now = new Date() }: TokenOptions = {},
 ): Promise<string> {
   const issuedAt = seconds(now);
-  return new EncryptJWT({ persistent, pwd: fingerprint })
+  return new EncryptJWT({ uid: account.id, persistent, pwd: accountFingerprint(account) })
     .setProtectedHeader({ alg: "dir", enc: "A256GCM" })
     .setIssuedAt(issuedAt)
     .setExpirationTime(issuedAt + SESSION_LIFETIME[persistent ? "persistent" : "browser"])
     .encrypt(key);
 }
 
-/**
- * Reads a session token; null when it's missing, tampered with, expired, made
- * with another key, or made while a different password was set.
- */
-export async function decodeSession(
-  token: string | undefined,
-  { key, fingerprint, now = new Date() }: TokenOptions,
-): Promise<Session | null> {
+/** Reads a session token; null when it's missing, tampered with, expired or made with another key. */
+export async function decodeSession(token: string | undefined, { key = deriveKey("session"), now = new Date() }: TokenOptions = {}): Promise<SessionToken | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtDecrypt(token, key, {
@@ -92,9 +75,11 @@ export async function decodeSession(
       contentEncryptionAlgorithms: ["A256GCM"],
       requiredClaims: ["iat", "exp"],
     });
-    if (typeof payload.persistent !== "boolean" || payload.pwd !== fingerprint) return null;
+    if (typeof payload.uid !== "string" || typeof payload.persistent !== "boolean" || typeof payload.pwd !== "string") return null;
     return {
+      userId: payload.uid,
       persistent: payload.persistent,
+      fingerprint: payload.pwd,
       issuedAt: new Date(payload.iat! * 1000),
       expiresAt: new Date(payload.exp! * 1000),
     };
@@ -103,20 +88,15 @@ export async function decodeSession(
   }
 }
 
-/** Whether `candidate` is the password: the one DOSSIER_PASSWORD is a hash of, or the one chosen on the first run. */
-export async function passwordMatches(candidate: string, hash = passwordHash()): Promise<boolean> {
-  return hash !== null && verifyPassword(candidate, hash);
-}
-
 /** Whether the browser reached us over HTTPS, as the reverse proxy reports it. */
 export async function isHttps(): Promise<boolean> {
   const proto = (await headers()).get("x-forwarded-proto");
   return proto?.split(",")[0]?.trim() === "https";
 }
 
-/** Signs the user in: sets the session cookie. Call from a Server Action or route handler. */
-export async function startSession({ persistent }: { persistent: boolean }): Promise<void> {
-  const token = await encodeSession({ persistent }, sessionTokenOptions());
+/** Signs the account in: sets the session cookie. Call from a Server Action or route handler. */
+export async function startSession(account: SessionAccount, { persistent }: { persistent: boolean }): Promise<void> {
+  const token = await encodeSession(account, { persistent });
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -127,11 +107,27 @@ export async function startSession({ persistent }: { persistent: boolean }): Pro
   });
 }
 
+/** How often an account's "last seen" is written. */
+const SEEN_EVERY_MS = 60 * 60 * 1000;
+
 /** The current session, or null when the request isn't signed in. Cached per request. */
 export const getSession = cache(async (): Promise<Session | null> => {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return decodeSession(token, sessionTokenOptions());
+  const token = await decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
+  if (!token) return null;
+  const user = await prisma.user.findUnique({ where: { id: token.userId } });
+  if (!user || user.disabledAt || accountFingerprint(user) !== token.fingerprint) return null;
+  if (!user.seenAt || Date.now() - user.seenAt.getTime() > SEEN_EVERY_MS) await prisma.user.update({ where: { id: user.id }, data: { seenAt: new Date() } });
+  const { userId, persistent, issuedAt, expiresAt } = token;
+  return { userId, persistent, issuedAt, expiresAt, email: user.email, admin: user.admin };
 });
+
+/**
+ * Whose data a request reads and writes: the session's user, or the one a
+ * print page is rendered for. A session that's no longer good goes to sign in.
+ */
+export async function requestUserId(): Promise<string> {
+  return (await getSession())?.userId ?? (await printTokenUser((await headers()).get(PRINT_TOKEN_HEADER))) ?? redirect("/login");
+}
 
 /**
  * The current session, for pages and layouts: sends the visitor to /login

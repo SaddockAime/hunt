@@ -38,7 +38,7 @@ describe("durable source-request budget", () => {
     expect(reservations.filter((run) => typeof run !== "string")).toHaveLength(1);
     const otherClient = createTestClient();
     try {
-      const ledger = await otherClient.setting.findUniqueOrThrow({ where: { key: "agentRuns" } });
+      const ledger = await otherClient.setting.findFirstOrThrow({ where: { key: "agentRuns" } });
       expect(JSON.parse(ledger.value)).toMatchObject([{ sourceRequests: 2 }]);
     } finally { await otherClient.$disconnect(); }
     // New process can only read the same durable reservations, not reset quota.

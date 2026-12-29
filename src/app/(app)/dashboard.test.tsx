@@ -125,12 +125,6 @@ describe("the dashboard (E9-7)", () => {
     expect(offer).not.toHaveTextContent(" · null");
   });
 
-  it("opens a reply on the Conversation tab", () => {
-    const reply = { id: "meridian", company: "Meridian Bank", role: "Product Designer", status: "SENT" as const, reason: "A reply is waiting: Invites you to a call.", due: null, soon: true, action: "Answer" as const, tab: "conversation" as const };
-    render(<Dashboard {...props} figures={{ ...figures, needsYou: [reply] }} />);
-    expect(screen.getByRole("link", { name: /^Answer/ })).toHaveAttribute("href", "/applications/meridian?tab=conversation");
-  });
-
   it("shows six rows, then the rest on Show all", async () => {
     const many = Array.from({ length: 8 }, (_, index) => ({ ...figures.needsYou[1], id: `offer-${index}`, company: `Company ${index}` }));
     render(<Dashboard {...props} figures={{ ...figures, needsYou: many }} />);
@@ -176,18 +170,6 @@ describe("the dashboard (E9-7)", () => {
     expect(screen.getByRole("heading", { name: "Welcome to hunt" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Fill in your profile" })).toHaveAttribute("href", "/profile");
     expect(screen.queryByRole("region", { name: "Your funnel" })).not.toBeInTheDocument();
-  });
-
-  it("shows the calendar after the cards, outside the time filter (E15-6)", () => {
-    const calendar = <section aria-label="Calendar" />;
-    const { rerender } = render(<Dashboard {...props} calendar={calendar} />);
-    const region = screen.getByRole("region", { name: "Calendar" });
-    expect(screen.getByRole("region", { name: "Needs you" }).compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Not among the cards, which dim while another period loads.
-    expect(screen.getByRole("region", { name: "Your funnel" }).parentElement!.contains(region)).toBe(false);
-    // A new user has the calendar too.
-    rerender(<Dashboard {...props} empty calendar={calendar} />);
-    expect(screen.getByRole("region", { name: "Calendar" })).toBeInTheDocument();
   });
 });
 

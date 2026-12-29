@@ -10,38 +10,31 @@ const step = (name: string) => () => {
 };
 const asyncStep = (name: string) => async () => step(name)();
 
+const accounts = vi.hoisted(() => ({ any: true }));
 vi.mock("@/lib/env", () => ({ checkEnvOnStartup: () => {} }));
 vi.mock("@/lib/log", () => ({ logServerError: (where: string, error: Error) => calls.logged.push(`${where}: ${error.message}`) }));
-vi.mock("@/lib/prisma", () => ({ prisma: {} }));
-vi.mock("@/lib/auth/login-throttle", () => ({ liftBlockOnEveryone: asyncStep("lift") }));
 vi.mock("@/lib/jobs/runner", () => ({ recoverInterruptedJobs: asyncStep("recover") }));
 vi.mock("@/lib/frozen-copy", () => ({ freezeSentApplications: asyncStep("freeze") }));
+vi.mock("@/lib/for-each-user", () => ({ forEachUser: async (_where: string, work: () => Promise<unknown>) => void (await work()) }));
 vi.mock("@/lib/jobs/retention", () => ({ startJobSweep: step("sweep") }));
-vi.mock("@/lib/backup-schedule", () => ({ startBackupSchedule: step("backups") }));
-vi.mock("@/lib/google/sync", () => ({ startInboxSchedule: step("inbox") }));
 vi.mock("@/lib/agent/schedule", () => ({ startAgentSchedule: step("agent") }));
-vi.mock("@/lib/autopilot/schedule", () => ({ startAutopilotSchedule: step("autopilot") }));
-vi.mock("@/lib/notifications/notify", () => ({ startNotificationSchedule: step("notifications") }));
-vi.mock("@/lib/notifications/daily", () => ({ startDailyNotificationCheck: step("daily") }));
-vi.mock("@/lib/startups/schedule", () => ({ startStartupsSchedule: step("startups") }));
+vi.mock("@/lib/notices", () => ({ startNoticeSchedule: step("notices") }));
 vi.mock("@/lib/archive", () => ({ startArchiveSchedule: step("archive") }));
-vi.mock("@/lib/desktop", () => ({ isDesktopApp: () => false }));
-vi.mock("@/lib/auth/password-store", () => ({ passwordIsSet: () => false }));
-vi.mock("@/lib/auth/owner-code", () => ({ makeCode: step("setup-code") }));
-vi.mock("@/lib/portals/installed", () => ({ loadInstalledPortals: asyncStep("portals") }));
-vi.mock("@/lib/job-search/config", () => ({ moveJobSettings: async () => (step("move-settings")(), false), loadJobSearchConfig: async () => ({}), arbeitsagenturStartupNotice: () => null }));
+vi.mock("@/lib/auth/users", () => ({ hasAccounts: async () => accounts.any }));
+vi.mock("@/lib/auth/owner-code", () => ({ makeCode: () => (step("setup-code")(), "1234-5678") }));
+vi.mock("@/lib/server-mail", () => ({ publicUrl: () => "https://hunt.example" }));
 vi.mock("@/lib/library", () => ({ movePastSearches: async () => (step("move-searches")(), 0), fillMatchKeys: asyncStep("match-keys") }));
 vi.mock("@/lib/agent/fill-coverage", () => ({ fillCandidateCoverage: asyncStep("coverage") }));
 vi.mock("@/lib/agent/move-in", () => ({ moveAgentFinds: async () => (step("move-finds")(), 0) }));
-vi.mock("@/lib/usage-ping", () => ({ recordEnvChoice: asyncStep("ping"), usagePingNotice: () => null }));
-vi.mock("@/lib/settings-data", () => ({ loadSettings: async () => ({}) }));
 
-const SCHEDULERS = ["sweep", "backups", "inbox", "agent", "autopilot", "notifications", "daily", "startups", "archive"];
+const SCHEDULERS = ["sweep", "agent", "notices", "archive"];
+const MOVES = ["freeze", "move-searches", "match-keys", "coverage", "move-finds"];
 
 beforeEach(() => {
   calls.started = [];
   calls.logged = [];
   calls.failing.clear();
+  accounts.any = true;
   vi.stubEnv("NEXT_RUNTIME", "nodejs");
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -55,23 +48,33 @@ describe("register", () => {
     const { register } = await import("./instrumentation");
     await register();
     expect(calls.logged).toEqual([]);
-    expect(calls.started).toEqual(expect.arrayContaining([...SCHEDULERS, "recover", "setup-code", "portals", "ping"]));
+    expect(calls.started).toEqual(["recover", "freeze", ...SCHEDULERS, "move-searches", "match-keys", "coverage", "move-finds"]);
+    // There are accounts, so no setup code is made.
+    expect(console.info).not.toHaveBeenCalled();
+  });
+
+  it("says where to make the first account, and with which code, while there's none", async () => {
+    accounts.any = false;
+    const { register } = await import("./instrumentation");
+    await register();
+    expect(console.info).toHaveBeenCalledWith("First run: open https://hunt.example to make the first account. Your setup code: 1234-5678");
   });
 
   it("starts every scheduler even when the setup code can't be made (EACCES on the data folder)", async () => {
+    accounts.any = false;
     calls.failing.add("setup-code");
     const { register } = await import("./instrumentation");
     await register();
     expect(calls.logged).toEqual(["first run: setup-code failed"]);
-    expect(calls.started).toEqual(expect.arrayContaining(SCHEDULERS));
+    expect(calls.started).toEqual(expect.arrayContaining([...SCHEDULERS, ...MOVES]));
   });
 
   it("starts the archive timer even when a move of old data breaks, and goes on to the later steps", async () => {
-    calls.failing.add("move-settings");
+    calls.failing.add("move-searches");
     calls.failing.add("recover");
     const { register } = await import("./instrumentation");
     await register();
-    expect(calls.logged).toEqual(["startup: recover failed", "job search: move-settings failed"]);
-    expect(calls.started).toEqual(expect.arrayContaining([...SCHEDULERS, "move-searches", "coverage", "ping"]));
+    expect(calls.logged).toEqual(["startup: recover failed", "job search: move-searches failed"]);
+    expect(calls.started).toEqual(expect.arrayContaining([...SCHEDULERS, "freeze", "coverage", "move-finds"]));
   });
 });

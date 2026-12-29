@@ -106,7 +106,7 @@ describe("Adzuna search", () => {
     stubFetch(() => json({ exception: "AUTH_FAIL" }, { status: 401 }));
     await expect(adzuna.search(query, credentials, null)).rejects.toMatchObject({
       problem: "key",
-      message: "Adzuna didn't accept your key. Check it in Settings → Job search.",
+      message: "Adzuna didn't accept your key. Check it in Settings → Job sources.",
     });
   });
 });

@@ -28,7 +28,7 @@ import type { SavedAgentSearch } from "./search";
 import { isAgentScanRunning } from "./scan-lock";
 
 // What the Agent screen shows (E16-6): since E22-8, the drafts to review, the
-// searches and runs. What it scored is in Positions, Found by the agent.
+// searches and runs. What it scored is in Jobs, Found by the agent.
 
 export type AgentCandidateView = {
   /** Historical names survive renames/deletion; searchId can be null. */
@@ -85,7 +85,7 @@ export type AgentView = {
   /** Why it can't run: no search, scorer, source or key; null when it's set up. */
   setupProblem: string | null;
   /** Which settings section fixes it. */
-  setupSection: "agent" | "ai" | "jobs" | "scoring" | null;
+  setupSection: "agent" | "ai" | "jobs" | null;
   /** The daily limit is used up. */
   limitReached: boolean;
   lastRun: { at: string; message: string | null } | null;
@@ -102,7 +102,7 @@ export type AgentView = {
   waiting: number;
 };
 
-/** The Agent item's badge (E16-6): drafts waiting for review. What it scored waits in Positions (E22-8). */
+/** The Agent item's badge (E16-6): drafts waiting for review. What it scored waits in Jobs (E22-8). */
 export async function countAgentQueue(): Promise<number> {
   return prisma.agentCandidate.count({ where: { status: AgentCandidateStatus.DRAFTED, applicationId: { not: null } } });
 }
@@ -111,7 +111,7 @@ export async function countAgentQueue(): Promise<number> {
 const posted = (ago: string) => (ago === "Today" || ago === "Yesterday" ? ago.toLowerCase() : ago);
 
 const sectionOf = (problem: string): AgentView["setupSection"] =>
-  problem.includes("AI provider") ? "ai" : problem.includes("Scoring") ? "scoring" : problem.includes("Job search") ? "jobs" : "agent";
+  problem.includes("AI key") ? "ai" : problem.includes("Job sources") ? "jobs" : "agent";
 
 export async function loadAgentView(now = new Date()): Promise<AgentView> {
   const withSearches = { searches: { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }], select: { searchId: true, searchName: true } } };

@@ -47,8 +47,8 @@ export async function attributeAgentCandidates(search: { id: string; name: strin
       const state = candidateStates.get(postingKey(candidate));
       return !state?.saved && !state?.dismissed && !state?.applicationId;
     });
-    // Ones linked already keep their first name: no skipDuplicates, which SQLite
-    // doesn't have, but the lock above means nothing adds them meanwhile.
+    // Ones linked already keep their first name; the lock above means nothing
+    // adds them meanwhile.
     const known = new Set(
       (await inBatches(linked, (batch) => tx.agentCandidateSearch.findMany({ where: { searchId: search.id, candidateId: { in: batch.map(({ id }) => id) } }, select: { candidateId: true } }))).map(
         ({ candidateId }) => candidateId,

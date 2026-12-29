@@ -1,4 +1,4 @@
-import { findEmails } from "@/lib/startups/text";
+import { findEmails } from "@/lib/web/text";
 import { webHref } from "@/lib/web-link";
 
 const link = (value: string): string => webHref(value) ?? "";

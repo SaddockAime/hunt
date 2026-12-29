@@ -67,7 +67,7 @@ export function NavLinks({
             ))}
           {items.map((item) =>
             item.href === "/applications" && applications ? (
-              <ApplicationsItem key={item.href} item={item} applications={applications} />
+              <ApplicationsItem key={item.href} item={item} applications={applications} waiting={counts?.[item.href]} />
             ) : (
               <NavItemLink key={item.href} item={item} count={counts?.[item.href]} />
             ),
@@ -76,6 +76,22 @@ export function NavLinks({
         ),
       )}
     </nav>
+  );
+}
+
+/** How many wait for the person here; on the collapsed rail it sits on the icon. */
+function Waiting({ count }: { count: number }) {
+  const collapsed = useSidebarCollapsed();
+  return (
+    <span
+      className={cn(
+        "ml-auto rounded-full bg-primary px-1.5 text-[11px] leading-[18px] font-semibold text-on-primary",
+        collapsed && "absolute ml-0 translate-x-2.5 -translate-y-2",
+      )}
+    >
+      {count}
+      <span className="sr-only"> waiting</span>
+    </span>
   );
 }
 
@@ -93,17 +109,7 @@ function NavItemLink({ item, count }: { item: NavItem; count?: number }) {
     >
       <Icon size={16} aria-hidden="true" className="shrink-0" />
       <span className={cn(collapsed && "sr-only")}>{label}</span>
-      {count ? (
-        <span
-          className={cn(
-            "ml-auto rounded-full bg-primary px-1.5 text-[11px] leading-[18px] font-semibold text-on-primary",
-            collapsed && "absolute ml-0 translate-x-2.5 -translate-y-2",
-          )}
-        >
-          {count}
-          <span className="sr-only"> waiting</span>
-        </span>
-      ) : null}
+      {count ? <Waiting count={count} /> : null}
     </Link>
   );
 }
@@ -111,9 +117,10 @@ function NavItemLink({ item, count }: { item: NavItem; count?: number }) {
 /**
  * Applications with its count, and its statuses under it (E27-4): each one
  * opens the list of that status. While a status is open, it's the current
- * item and Applications is set in ink instead.
+ * item and Applications is set in ink instead. While some are ready to send,
+ * their number takes the total's place.
  */
-function ApplicationsItem({ item, applications }: { item: NavItem; applications: ApplicationsNav }) {
+function ApplicationsItem({ item, applications, waiting }: { item: NavItem; applications: ApplicationsNav; waiting?: number }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const collapsed = useSidebarCollapsed();
@@ -140,11 +147,15 @@ function ApplicationsItem({ item, applications }: { item: NavItem; applications:
         >
           <Icon size={16} aria-hidden="true" className="shrink-0" />
           <span className={cn(collapsed ? "sr-only" : "flex-1")}>{label}</span>
-          {!collapsed && (
-            // The statuses below say the counts; the link's name stays "Applications".
-            <span aria-hidden="true" className="text-xs font-normal text-muted tabular-nums">
-              {applications.total}
-            </span>
+          {waiting ? (
+            <Waiting count={waiting} />
+          ) : (
+            !collapsed && (
+              // The statuses below say the counts; the link's name stays "Applications".
+              <span aria-hidden="true" className="text-xs font-normal text-muted tabular-nums">
+                {applications.total}
+              </span>
+            )
           )}
         </Link>
         {!collapsed && (

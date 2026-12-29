@@ -1,11 +1,11 @@
 import "server-only";
 
 import type { Prisma } from "@/generated/prisma/client";
+import { forEachUser } from "@/lib/for-each-user";
 import { linkKey } from "@/lib/job-search/search";
 import { logServerError } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
 import { loadSettings } from "@/lib/settings-data";
-import { TRACKED } from "@/lib/tracked-only";
 
 // The Archive (E22-7, #393): a posting nobody touched (saved, applied for or
 // dismissed) moves there some days after a search last found it, Settings →
@@ -17,7 +17,7 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EVERY_MS = 60 * 60 * 1000;
-/** Rows changed per statement, under SQLite's limit on variables. */
+/** Rows changed per statement. */
 const CHUNK = 500;
 
 async function inChunks(ids: readonly string[], change: (chunk: string[]) => Promise<{ count: number }>): Promise<number> {
@@ -48,14 +48,14 @@ export async function archiveUntouched({ now = new Date(), days, db = prisma }: 
       },
       select: { id: true, url: true },
     }),
-    db.application.findMany({ where: { ...TRACKED, postingUrl: { not: "" } }, select: { postingUrl: true } }),
+    db.application.findMany({ where: { postingUrl: { not: "" } }, select: { postingUrl: true } }),
   ]);
   const applied = new Set(applications.map((application) => linkKey(application.postingUrl)).filter(Boolean));
   const ids = candidates.filter((posting) => !applied.has(linkKey(posting.url))).map((posting) => posting.id);
   return inChunks(ids, (chunk) => db.posting.updateMany({ where: { id: { in: chunk }, archivedAt: null }, data: { archivedAt: now } }));
 }
 
-/** "Move back": into Positions again, opened, and the days start over. */
+/** "Move back": into Jobs again, opened, and the days start over. */
 export async function moveBack(postingIds: readonly string[], { now = new Date(), db = prisma }: { now?: Date; db?: Db } = {}): Promise<number> {
   return inChunks(postingIds, (chunk) =>
     db.posting.updateMany({ where: { id: { in: chunk }, archivedAt: { not: null }, removedAt: null }, data: { archivedAt: null, movedBackAt: now, seenAt: now } }),
@@ -74,7 +74,7 @@ const globalForArchive = globalThis as unknown as { archiveTimer?: ReturnType<ty
 /** Checks every hour, and at start, once per process (dev reloads keep the timer they have). */
 export function startArchiveSchedule(): void {
   if (globalForArchive.archiveTimer) return;
-  const check = () => void archiveUntouched().catch((error: unknown) => logServerError("archive", error));
+  const check = () => void forEachUser("archive", () => archiveUntouched()).catch((error: unknown) => logServerError("archive", error));
   globalForArchive.archiveTimer = setInterval(check, EVERY_MS);
   // Don't keep the process alive just for this.
   globalForArchive.archiveTimer.unref?.();

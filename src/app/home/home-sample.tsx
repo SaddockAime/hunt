@@ -73,7 +73,7 @@ const LANES: { label: string; color: string; cards: CardProps[] }[] = [
               </>
             }
           >
-            Their mail suggests Interview.
+            They replied. Move to Interview?
           </Chip>
         ),
       },
@@ -140,7 +140,7 @@ export function SampleFind() {
       </div>
       <Row title="Product Designer" meta="Northwind Logistics · Kigali · Hybrid" hit={6} total={8} tag="Company board" />
       <Row title="Senior UX Designer" meta="Ledgerly · Remote" hit={5} total={7} tag="Job board" />
-      <Row title="Design Lead" meta="Oaken Studio · Nairobi · Hybrid" hit={7} total={9} tag="Job agent" />
+      <Row title="Design Lead" meta="Oaken Studio · Nairobi · Hybrid" hit={7} total={9} tag="Daily search" />
     </Frame>
   );
 }
@@ -210,35 +210,38 @@ export function SampleApply() {
         </li>
       </ul>
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">
-        <Faux variant="primary">Send</Faux>
+        <Faux variant="primary">Open in mail app</Faux>
         <Faux>I sent it myself</Faux>
       </div>
     </Frame>
   );
 }
 
-/** Following: a reply, read, with the move it suggests and the answer to draft. */
+/** Following: a reply noted, with the move it suggests, and a quiet one. */
 export function SampleFollow() {
   return (
     <Frame className="flex flex-col gap-3">
       <div className="flex flex-col gap-1 rounded-[10px] border border-line-card bg-card p-4 shadow-control">
         <p className="text-label text-muted">Oaken Studio · Design Lead · yesterday</p>
-        <p className="text-[14.5px] font-medium">Invites you to a 45-minute call next week.</p>
-        <p className="text-meta text-muted">They ask: What is your notice period?</p>
+        <p className="text-[14.5px] font-medium">You noted a reply: a 45-minute call next week.</p>
       </div>
       <Chip
         actions={
           <>
             <Faux>Move to Interview</Faux>
-            <Faux variant="text">Not now</Faux>
+            <Faux variant="text">Leave it as it is</Faux>
           </>
         }
       >
         Move to Interview?
       </Chip>
+      <div className="flex flex-col gap-1 rounded-[10px] border border-line-card bg-card p-4 shadow-control">
+        <p className="text-label text-muted">Brightline Transit · UX Researcher</p>
+        <p className="text-[14.5px] font-medium">No news for 34 days.</p>
+      </div>
       <div className="flex flex-wrap gap-2">
-        <Faux>Draft a reply</Faux>
-        <Faux>Add to calendar</Faux>
+        <Faux>Draft a follow-up</Faux>
+        <Faux variant="text">Close as no reply</Faux>
       </div>
     </Frame>
   );

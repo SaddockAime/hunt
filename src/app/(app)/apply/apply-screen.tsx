@@ -13,10 +13,6 @@ import type { ApplyItem, ApplyQueue } from "@/lib/apply-queue";
 import { cn } from "@/lib/cn";
 
 import { approveAgentDraft } from "../agent/actions";
-import type { GmailSender } from "../applications/[id]/send-with-gmail";
-import { AutopilotLine } from "@/components/autopilot-line";
-import type { AutopilotState } from "@/lib/autopilot/data";
-
 import { ApplySession } from "./apply-session";
 
 // hunt: To apply. The drafts the user approved, the soonest closing date
@@ -31,16 +27,10 @@ const name = (item: { company: string; role: string }) => [item.company, item.ro
 export function ApplyScreen({
   queue,
   aiReady = false,
-  senders = {},
-  autopilot = null,
 }: {
   queue: ApplyQueue;
   /** With AI, a form's own questions can be pasted in the session for draft answers. */
   aiReady?: boolean;
-  /** Who each email would go out from, when a mailbox or Gmail can send; missing or null when only the mail app can. */
-  senders?: Readonly<Record<string, GmailSender | null>>;
-  /** hunt: where each draft stands with autopilot, while it's on or something of its waits. */
-  autopilot?: { on: boolean; states: Readonly<Record<string, AutopilotState>> } | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useSafeTransition();
@@ -56,12 +46,9 @@ export function ApplyScreen({
   return (
     <>
       <PageHeader
-        title="To apply"
-        description={
-          autopilot?.on
-            ? "The drafts you've approved, the soonest closing date first. Autopilot sends the ones it may, each after a wait you can stop; the rest are yours to send."
-            : "The drafts you've approved, the soonest closing date first. Apply the way each posting asks, by email or on the employer's own page, and say so here. Nothing goes out without your click."
-        }
+        breadcrumb={[{ label: "Applications", href: "/applications" }, { label: "Ready to send" }]}
+        title="Ready to send"
+        description="The drafts you've approved, the soonest closing date first. Apply the way each posting asks, by email or on the employer's own page, and say so here. hunt sends nothing."
         actions={
           <Button aria-disabled={queue.ready.length === 0 || undefined} onClick={() => queue.ready.length > 0 && begin()}>
             Start applying
@@ -75,7 +62,7 @@ export function ApplyScreen({
               <h2 id="apply-waiting" className="font-serif text-section">
                 Waiting for your yes
               </h2>
-              <p className="text-meta text-muted">The job agent prepared these. Nothing happens with one until you approve it, and approving sends nothing.</p>
+              <p className="text-meta text-muted">The daily search prepared these. Nothing happens with one until you approve it, and approving sends nothing.</p>
             </div>
             <ul>
               {queue.waiting.map((draft) => (
@@ -113,7 +100,7 @@ export function ApplyScreen({
             <p className="border-t border-line py-5 text-sm text-muted">
               Nothing is waiting to go out. Find work in{" "}
               <Link href="/jobs" className="text-link underline-offset-2 hover:underline">
-                Positions
+                Jobs
               </Link>
               , or start a{" "}
               <Link href="/new?fresh=1" className="text-link underline-offset-2 hover:underline">
@@ -143,7 +130,6 @@ export function ApplyScreen({
                   <Button variant="secondary" size="sm" onClick={() => begin(index)}>
                     Apply <span className="sr-only">to {name(item)}</span>
                   </Button>
-                  {autopilot?.states[item.id] && <AutopilotLine applicationId={item.id} state={autopilot.states[item.id]} about={name(item)} className="basis-full" />}
                 </li>
               ))}
             </ul>
@@ -164,7 +150,6 @@ export function ApplyScreen({
           start={session.start}
           answers={queue.answers}
           aiReady={aiReady}
-          senders={senders}
           onClose={() => {
             setSession(null);
             router.refresh();

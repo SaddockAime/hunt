@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useSafeTransition } from "@/hooks/use-safe-transition";
 
+import { AiKeyBox } from "@/components/ai-key-box";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { useJob } from "@/hooks/use-job";
@@ -55,8 +56,9 @@ export function WriteMissingDocument({
         <p className="text-muted">
           {busy
             ? `${job?.step ?? `Writing the ${NAMES[kind]}`}…`
-            : `This application was created without a ${NAMES[kind]}.${aiReady ? "" : " Writing one needs an AI provider, in Settings → AI provider."}`}
+            : `This application was created without a ${NAMES[kind]}.`}
         </p>
+        {!aiReady && !busy && <AiKeyBox onConnected={() => router.refresh()} />}
         {aiReady && (
           <Button variant="secondary" disabled={busy} onClick={write}>
             {busy ? "Writing…" : `Write the ${NAMES[kind]}`}

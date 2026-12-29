@@ -7,7 +7,7 @@ import { type ComponentProps, type ReactNode } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/cn";
 
-// One pattern for Positions, Startups and the job agent (E32-1, spec §6):
+// One pattern for Jobs and the job agent (E32-1, spec §6):
 // a source bar saying where the list comes from, underlined tabs for where
 // each item stands, round filter chips behind a filter icon, a 600 px list
 // whose selected row has a bar on its left, and a preview with one main

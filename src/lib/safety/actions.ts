@@ -30,7 +30,7 @@ export const neverShowCompany = action(z.object({ name: z.string().trim().min(1)
   const result = await blockCompany(name);
   if (!result) throw new ActionError("This posting names no company to block.");
   revalidatePath("/", "layout");
-  toast(`You won't see ${name} again. Unblock it in Settings → Job search.`);
+  toast(`You won't see ${name} again. Unblock it in Settings → Job sources.`);
   return result;
 });
 

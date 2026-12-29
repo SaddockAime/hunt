@@ -19,20 +19,19 @@ export type StatusChangeResult =
  * Moves an application to `to` and records the change; `sentVia` says how,
  * when this is its first send (E29-7). hunt: the first send is also written
  * to the application's record as the user's own word (APPROVED when nothing
- * approved it before, and SENT_CONFIRMED), with `acknowledgedScam` when they marked it sent past the scam warning,
- * and `by` autopilot when it sent what the user let it send. Only call this for something the user did, confirmed or
- * let autopilot do: an app's "sent" is a suggestion (application-events.ts).
+ * approved it before, and SENT_CONFIRMED), with `acknowledgedScam` when they marked it sent past the scam warning.
+ * Only call this for something the user did or confirmed.
  */
 export async function applyStatusChange(
   db: PrismaClient,
   applicationId: string,
   to: ApplicationStatus,
   now = new Date(),
-  { sentVia, acknowledgedScam = false, by = null }: { sentVia?: SentVia; acknowledgedScam?: boolean; by?: "autopilot" | null } = {},
+  { sentVia, acknowledgedScam = false }: { sentVia?: SentVia; acknowledgedScam?: boolean } = {},
 ): Promise<StatusChangeResult> {
   return db.$transaction(async (tx) => {
     // Lock the row so two changes to the same application can't interleave:
-    // a write that changes nothing locks it in PostgreSQL and SQLite alike.
+    // a write that changes nothing locks it.
     await tx.$executeRaw`UPDATE "Application" SET id = id WHERE id = ${applicationId}`;
     const application = await tx.application.findUnique({
       where: { id: applicationId },
@@ -54,10 +53,8 @@ export async function applyStatusChange(
     if (firstSend) {
       // Sending it yourself approves it, when nothing said so before (a job agent draft is approved on its own click).
       if ((await tx.applicationEvent.count({ where: { applicationId, kind: "APPROVED" } })) === 0) await recordEvent(tx, applicationId, "APPROVED", null, now);
-      await recordEvent(tx, applicationId, "SENT_CONFIRMED", { via: sentVia ?? null, ...(by ? { by } : {}) }, now);
+      await recordEvent(tx, applicationId, "SENT_CONFIRMED", { via: sentVia ?? null }, now);
       if (acknowledgedScam) await recordEvent(tx, applicationId, "SAFETY_ACKNOWLEDGED", null, now);
-      // The user has answered what an app suggested.
-      await tx.applicationEvent.deleteMany({ where: { applicationId, kind: "SENT_SUGGESTED" } });
     }
     return { outcome: "changed", event };
   });

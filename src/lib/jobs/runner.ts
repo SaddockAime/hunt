@@ -4,13 +4,13 @@ import type { z } from "zod";
 
 import { Prisma } from "@/generated/prisma/client";
 import { JobStatus } from "@/generated/prisma/enums";
-import { loadAiConfig } from "@/lib/ai/config";
 import { ActionError } from "@/lib/action";
 import { AiError } from "@/lib/ai/errors";
-import { providerOption } from "@/lib/ai/provider-options";
+import { currentUserId, runAs, runAsEveryone } from "@/lib/current-user";
 import { JobSearchError } from "@/lib/job-search/errors";
 import { logServerError, logServerWarning } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
+import { takeUse, waitFor } from "@/lib/rate-window";
 import { withoutNul } from "@/lib/without-nul";
 
 // Long AI tasks run as background jobs (E6-7): the request that starts one
@@ -42,6 +42,8 @@ export type JobDefinition<I, R> = {
    * provider: a search across portals (E22-4) shouldn't wait for a letter.
    */
   beside?: boolean;
+  /** The job agent's work: only a few run at once, so people asking for something don't wait behind it. */
+  background?: boolean;
 };
 
 /** What a page learns about a job. */
@@ -60,20 +62,29 @@ const JOB_MESSAGES = {
   cancelled: "Cancelled.",
 } as const;
 
-/** Jobs at once: local models do best with one request at a time (PRD §11). */
-const LOCAL_CONCURRENCY = 1;
-const HOSTED_CONCURRENCY = 3;
+/**
+ * How many jobs run at once on the server, by lane. Each person has at most one
+ * running in a lane, so no one's queue holds up everyone else's.
+ */
+const LIMITS = { normal: 6, background: 2, beside: Infinity } as const;
+type Lane = keyof typeof LIMITS;
+
+/**
+ * How many jobs one person may start in an hour, so no account can keep the
+ * server busy. The daily search's background jobs have their own daily caps.
+ */
+const PER_HOUR = { normal: 60, beside: 60 } as const;
+const HOUR_MS = 60 * 60_000;
+
+type Queued = { id: string; userId: string; lane: Lane };
 
 type Listener = (job: JobView) => void;
 
 type RunnerState = {
   definitions: Map<string, JobDefinition<unknown, unknown>>;
-  queue: string[];
-  /** Jobs that run beside the others, outside the limit (JobDefinition.beside). */
-  beside?: Set<string>;
-  running: Map<string, AbortController>;
+  queue: Queued[];
+  running: Map<string, Queued & { controller: AbortController }>;
   listeners: Map<string, Set<Listener>>;
-  pumping: boolean;
 };
 
 // On globalThis, so the dev server's hot reloads keep one queue.
@@ -83,13 +94,32 @@ const state: RunnerState = (globalForJobs.jobRunner ??= {
   queue: [],
   running: new Map(),
   listeners: new Map(),
-  pumping: false,
 });
+
+const laneOf = (definition: Pick<JobDefinition<never, never>, "beside" | "background"> | undefined): Lane => (definition?.beside ? "beside" : definition?.background ? "background" : "normal");
 
 /** Registers a job type; call at module level where the job is defined. */
 export function defineJob<I, R>(definition: JobDefinition<I, R>): JobDefinition<I, R> {
   state.definitions.set(definition.type, definition as JobDefinition<unknown, unknown>);
   return definition;
+}
+
+function tooMany(ms: number): ActionError {
+  const minutes = Math.ceil(ms / 60_000);
+  return new ActionError(`You've started a lot in the last hour. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+}
+
+/** Refuses before anything is written for a job the person has no room left to start. */
+export async function checkJobRoom(lane: keyof typeof PER_HOUR = "normal"): Promise<void> {
+  const wait = waitFor(`jobs:${lane}:${await currentUserId()}`, PER_HOUR[lane], HOUR_MS);
+  if (wait > 0) throw tooMany(wait);
+}
+
+/** Counts a job against the person's hour, refusing when it's used up. */
+async function countJob(lane: Lane): Promise<void> {
+  if (lane === "background") return;
+  const wait = takeUse(`jobs:${lane}:${await currentUserId()}`, PER_HOUR[lane], HOUR_MS);
+  if (wait > 0) throw tooMany(wait);
 }
 
 const VIEW_FIELDS = { id: true, type: true, status: true, step: true, error: true, result: true } as const;
@@ -126,6 +156,8 @@ export async function startJob<I, R>(
   options: { key?: string; applicationId?: string } = {},
 ): Promise<string> {
   defineJob(definition);
+  const lane = laneOf(definition);
+  await countJob(lane);
   const job = await prisma.job.create({
     data: {
       type: definition.type,
@@ -133,37 +165,41 @@ export async function startJob<I, R>(
       applicationId: options.applicationId,
       input: definition.input.parse(input) as Prisma.InputJsonValue,
     },
-    select: { id: true },
+    select: { id: true, userId: true },
   });
-  if (definition.beside) besideJobs().add(job.id);
-  enqueue(job.id);
+  enqueue({ id: job.id, userId: job.userId, lane });
   return job.id;
 }
 
-/** The jobs outside the limit; kept with the queue, so dev reloads keep it. */
-const besideJobs = () => (state.beside ??= new Set());
-
 /** Runs a failed job again, as the same job with the same input. */
 export async function retryJob(id: string): Promise<boolean> {
+  const job = await prisma.job.findFirst({ where: { id, status: JobStatus.FAILED }, select: { type: true, userId: true } });
+  if (!job) return false;
+  await import("./definitions");
+  const lane = laneOf(state.definitions.get(job.type));
+  await countJob(lane);
+  // Again only while it's still failed: a second Retry may have got there first.
   const { count } = await prisma.job.updateMany({
     where: { id, status: JobStatus.FAILED },
     data: { status: JobStatus.QUEUED, step: null, error: null, result: Prisma.DbNull, startedAt: null, finishedAt: null },
   });
   if (count === 0) return false;
   await notify(id);
-  enqueue(id);
+  enqueue({ id, userId: job.userId, lane });
   return true;
 }
 
 /** Stops a queued or running job; it ends as failed with "Cancelled.". */
 export async function cancelJob(id: string): Promise<void> {
-  const queued = state.queue.indexOf(id);
+  // Someone else's job isn't found, so it can't be stopped.
+  if (!(await getJob(id))) return;
+  const queued = state.queue.findIndex((job) => job.id === id);
   if (queued >= 0) {
     state.queue.splice(queued, 1);
     await finish(id, { status: JobStatus.FAILED, error: JOB_MESSAGES.cancelled });
     return;
   }
-  state.running.get(id)?.abort();
+  state.running.get(id)?.controller.abort();
 }
 
 /** Stops every queued or running job that works on an application, e.g. before it's deleted. */
@@ -202,42 +238,23 @@ async function finish(
   if (count > 0) await notify(id);
 }
 
-function enqueue(id: string): void {
-  if (!state.queue.includes(id)) state.queue.push(id);
-  void pump();
+function enqueue(job: Queued): void {
+  if (!state.queue.some((queued) => queued.id === job.id)) state.queue.push(job);
+  pump();
 }
 
-async function concurrency(): Promise<number> {
-  try {
-    return providerOption((await loadAiConfig()).provider).local ? LOCAL_CONCURRENCY : HOSTED_CONCURRENCY;
-  } catch {
-    return LOCAL_CONCURRENCY;
-  }
-}
-
-async function pump(): Promise<void> {
-  if (state.pumping) return;
-  state.pumping = true;
-  try {
-    const limit = await concurrency();
-    const beside = besideJobs();
-    let counted = [...state.running.keys()].filter((id) => !beside.has(id)).length;
-    // In order; a job beside the others starts whatever the limit, the rest while there's room.
-    for (const id of [...state.queue]) {
-      const free = beside.has(id);
-      if (!free && counted >= limit) continue;
-      state.queue.splice(state.queue.indexOf(id), 1);
-      if (!free) counted++;
-      const controller = new AbortController();
-      state.running.set(id, controller);
-      void execute(id, controller).finally(() => {
-        state.running.delete(id);
-        beside.delete(id);
-        void pump();
-      });
-    }
-  } finally {
-    state.pumping = false;
+/** Starts what there's room for, in the order it was asked for. */
+function pump(): void {
+  for (const job of [...state.queue]) {
+    const running = [...state.running.values()].filter((other) => other.lane === job.lane);
+    if (running.length >= LIMITS[job.lane] || running.some((other) => other.userId === job.userId)) continue;
+    state.queue.splice(state.queue.indexOf(job), 1);
+    const controller = new AbortController();
+    state.running.set(job.id, { ...job, controller });
+    void runAs(job.userId, () => execute(job.id, controller)).finally(() => {
+      state.running.delete(job.id);
+      pump();
+    });
   }
 }
 
@@ -290,25 +307,29 @@ async function execute(id: string, controller: AbortController): Promise<void> {
  * Returns how many jobs it dealt with.
  */
 export async function recoverInterruptedJobs(): Promise<number> {
-  let { count: failed } = await prisma.job.updateMany({
-    where: { status: JobStatus.RUNNING },
-    data: { status: JobStatus.FAILED, error: JOB_MESSAGES.interrupted, finishedAt: new Date() },
-  });
-  const waiting = await prisma.job.findMany({ where: { status: JobStatus.QUEUED }, orderBy: { createdAt: "asc" }, select: { id: true, type: true } });
+  const { failed, waiting } = await runAsEveryone(async () => ({
+    failed: (
+      await prisma.job.updateMany({
+        where: { status: JobStatus.RUNNING },
+        data: { status: JobStatus.FAILED, error: JOB_MESSAGES.interrupted, finishedAt: new Date() },
+      })
+    ).count,
+    waiting: await prisma.job.findMany({ where: { status: JobStatus.QUEUED }, orderBy: { createdAt: "asc" }, select: { id: true, type: true, userId: true } }),
+  }));
   if (waiting.length === 0) return failed;
   await import("./definitions");
   let requeued = 0;
+  let unknown = 0;
   for (const job of waiting) {
     const definition = state.definitions.get(job.type);
     if (!definition) {
       // A job type this version doesn't know: it can't run, so it fails like an interrupted one.
-      await finish(job.id, { status: JobStatus.FAILED, error: JOB_MESSAGES.interrupted });
-      failed++;
+      await runAs(job.userId, () => finish(job.id, { status: JobStatus.FAILED, error: JOB_MESSAGES.interrupted }));
+      unknown++;
       continue;
     }
-    if (definition.beside) besideJobs().add(job.id);
-    enqueue(job.id);
+    enqueue({ id: job.id, userId: job.userId, lane: laneOf(definition) });
     requeued++;
   }
-  return failed + requeued;
+  return failed + unknown + requeued;
 }

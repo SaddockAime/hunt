@@ -42,7 +42,9 @@ import {
   undoMessage,
   updateNote,
 } from "./actions";
-import { ApplicationView, letterPlaces, type ApplicationViewProps } from "./application-view";
+import { ApplicationView } from "./application-view";
+import { letterPlaces } from "./view-helpers";
+import type { ApplicationViewProps } from "./view-props";
 
 vi.mock("./actions", () => ({
   savePostingLink: vi.fn(async ({ url }: { url: string }) => ({ ok: true, data: { url: url ? `https://${url.replace(/^https?:\/\//, "")}` : "" } })),
@@ -80,7 +82,7 @@ vi.mock("./actions", () => ({
   undoEmailRewrite: vi.fn(async () => ({ ok: true, data: null })),
   stopWritingApplication: vi.fn(async () => ({ ok: true, data: null })),
 }));
-vi.mock("../../documents/actions", () => ({ duplicateSet: vi.fn(async () => ({ ok: true, data: "set-2" })), turnIntoApplication: vi.fn(async () => ({ ok: true, data: "app-1" })) }));
+vi.mock("@/app/(app)/settings/actions", () => ({ connectAi: vi.fn() }));
 vi.mock("@/lib/application-actions", () => ({ deleteApplication: vi.fn(async () => ({ ok: true, data: null })), setArchived: vi.fn(async () => ({ ok: true, data: null })) }));
 vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("@/lib/jobs/actions", () => ({ retry: vi.fn(async () => ({ ok: true, data: null })) }));
@@ -524,9 +526,12 @@ describe("editing a unit (E8-3)", () => {
 
     // The save runs in a transition: wait for it to come back.
     await waitFor(() => expect(toast).toHaveBeenCalledWith("This part changed while you were editing it."));
-    expect(screen.getByRole("textbox", { name: "Edit Summary" })).toHaveValue(`${summary.text} More.`);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
-  });
+    const editor = screen.getByRole("textbox", { name: "Edit Summary" });
+    expect(editor).toHaveValue(`${summary.text} More.`);
+    // Polled on the box, which is cheap: a role query on this page is slow on a busy machine.
+    await waitFor(() => expect(editor).toBeEnabled(), { timeout: 10_000 });
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  }, 15_000);
 
   it("glows for a moment after a save", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -813,12 +818,14 @@ describe("the composer (E8-5, E30-10)", () => {
     expect(within(log()).getByText("Thinking…")).toBeInTheDocument();
   });
 
-  it("points to Settings without an AI provider, and keeps what was typed", async () => {
+  it("asks for the AI key without an AI provider, and keeps what was typed", async () => {
     const user = userEvent.setup();
     render(<ApplicationView {...props} aiReady={false} />);
     expect(within(composer()).getByRole("link", { name: "Choose one in Settings" })).toHaveAttribute("href", "/settings?section=ai");
     await user.type(input(), "Shorter{Enter}");
     expect(sendMessage).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog", { name: "Add your AI key" })).getByLabelText("AI key"));
+    await user.keyboard("{Escape}");
     expect(input()).toHaveValue("Shorter");
   });
 });
@@ -1096,8 +1103,6 @@ describe("notes and activity (E8-9)", () => {
         activity={[
           { kind: "record", id: "interview:i1", text: "Interview, round 2", date: "9 Oct", upcoming: true },
           { kind: "record", id: "r1", text: "They replied: an interview invitation", date: "3 Oct", body: "Can you do Thursday at 10?", removable: "r1" },
-          { kind: "email", id: "m1", incoming: true, who: "Dana at Ledgerly", subject: "Your application", date: "2 Oct" },
-          { kind: "email", id: "m2", incoming: false, who: "", subject: " ", date: "2 Oct" },
           { kind: "record", id: "r0", text: "You approved it", date: "1 Oct" },
           { kind: "created", id: "created", date: "28 Sep" },
         ]}
@@ -1106,8 +1111,6 @@ describe("notes and activity (E8-9)", () => {
     expect(within(timeline()).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Interview, round 2 · planned9 Oct",
       "They replied: an interview invitation3 OctCan you do Thursday at 10?Remove",
-      "Email from Dana at Ledgerly: Your application2 Oct",
-      "You sent an email2 Oct",
       "You approved it1 Oct",
       "Created28 Sep",
     ]);
@@ -1217,14 +1220,12 @@ describe("the Email tab", () => {
     expect(within(article).getByRole("group", { name: "Message" })).toHaveTextContent("I'd love to bring calm to Ledgerly's payments.");
   });
 
-  it("points to Settings without an AI provider", async () => {
+  it("asks for the AI key without an AI provider", async () => {
     const user = userEvent.setup();
     render(<ApplicationView {...props} initialTab="email" aiReady={false} />);
     await user.click(screen.getByRole("button", { name: "Write the email" }));
     expect(startWritingEmail).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenLastCalledWith("That needs an AI provider. Choose one in Settings → AI provider.", {
-      action: expect.objectContaining({ label: "Open Settings" }),
-    });
+    expect(screen.getByRole("dialog", { name: "Add your AI key" })).toBeInTheDocument();
   });
 
   it("keeps writing one started before a reload", () => {
@@ -1433,7 +1434,7 @@ describe("the Interview column (E30-6)", () => {
 });
 
 describe("the Offer column and drafted messages (E30-7, E30-8)", () => {
-  const offer = { salary: "€82,500", decideBy: "2026-11-20", startDate: "2027-02-01", holidays: "27 days", office: "Hybrid, 3 days", fromEmail: true };
+  const offer = { salary: "€82,500", decideBy: "2026-11-20", startDate: "2027-02-01", holidays: "27 days", office: "Hybrid, 3 days" };
   const open = (extra: Partial<ApplicationViewProps> = {}) =>
     render(<ApplicationView {...props} application={{ ...props.application, status: "OFFER", salary: "€75,000–€90,000" }} offer={offer} {...extra} />);
   const column = () => screen.getByRole("complementary", { name: "How you fit" });
@@ -1448,10 +1449,9 @@ describe("the Offer column and drafted messages (E30-7, E30-8)", () => {
     expect(within(column()).getByText("€82,500")).toBeInTheDocument();
     expect(within(column()).getByRole("img", { name: "Posted range €75,000–€90,000; the offer is 50% of the way up" })).toBeInTheDocument();
     expect(within(column()).getByText("27 days")).toBeInTheDocument();
-    expect(within(column()).getByText(/read from their email/)).toBeInTheDocument();
   });
 
-  it("drafts an answer on its click, with the email when there's no Gmail thread", async () => {
+  it("drafts an answer on its click, and shows it with the email", async () => {
     const user = userEvent.setup();
     open();
     await user.click(within(column()).getByRole("button", { name: "Draft an acceptance" }));
@@ -1468,15 +1468,6 @@ describe("the Offer column and drafted messages (E30-7, E30-8)", () => {
     expect(within(card).getByRole("link", { name: "Open in mail app" })).toHaveAttribute("href", expect.stringMatching(/^mailto:careers@ledgerly\.example\?/));
     await user.click(within(card).getByRole("button", { name: "I sent it" }));
     expect(markMessageSent).toHaveBeenCalledWith({ id: "app-1" });
-  });
-
-  it("offers Send reply instead when it can go out in the Gmail thread", () => {
-    const messageDraft = { kind: "accept" as const, to: "", subject: "Re: Offer", body: "Yes!", writtenWith: "write-message@2", at: "2026-11-17T10:00:00.000Z" };
-    const gmail = { sender: { from: "jane@gmail.com" }, sentBefore: true, emails: [], moveTo: [], reading: true };
-    open({ messageDraft, initialTab: "conversation", threadReady: true, gmail });
-    const card = screen.getByRole("region", { name: "Your acceptance" });
-    expect(within(card).getByRole("button", { name: "Send reply" })).toBeInTheDocument();
-    expect(within(card).queryByRole("button", { name: "I sent it" })).not.toBeInTheDocument();
   });
 });
 
@@ -1509,6 +1500,7 @@ describe("a follow-up (E30-8)", () => {
     await user.click(screen.getByRole("button", { name: "Draft a follow-up" }));
     expect(draftFollowUpFromTemplate).toHaveBeenCalledWith({ id: "app-1" });
     expect(startWritingMessage).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Drafted from your template. Read it through before it goes."));
     expect(router.refresh).toHaveBeenCalled();
     expect(screen.getByRole("tab", { name: /^Email/ })).toHaveAttribute("aria-selected", "true");
@@ -1566,7 +1558,7 @@ describe("writing a new application's documents (E31-5)", () => {
       { requirement: requirements[2].text, result: "gap" as const, skill: null, experienceIds: [], note: null, mustHave: true },
     ],
   };
-  const writing = { jobId: "write-1", write: "both" as const, notifies: true };
+  const writing = { jobId: "write-1", write: "both" as const };
   const step = (name: string) => report({ id: "write-1", type: "write-application", step: name });
   const column = () => screen.getByRole("complementary", { name: "How you fit" });
 
@@ -1581,17 +1573,12 @@ describe("writing a new application's documents (E31-5)", () => {
     expect(screen.getByRole("status", { name: "Writing" })).toHaveTextContent("Writing your resumeStep 3 of 5");
     expect(screen.getByText("Writing the resume").closest("li")).toHaveAttribute("aria-current", "step");
     expect(screen.getByText("Your tailored resume is being written.")).toBeInTheDocument();
-    expect(screen.getByText("You can leave this page. It shows as a Draft on the board, and I'll let you know when it's done.")).toBeInTheDocument();
+    expect(screen.getByText("You can leave this page. It shows as a Draft on the board, and keeps writing.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Writing…" })).toHaveAttribute("aria-disabled", "true");
     // Nothing to ask for while it writes.
     expect(screen.queryByRole("textbox", { name: "Ask for a change" })).not.toBeInTheDocument();
     expect(within(column()).getAllByText("Not used yet")).toHaveLength(2);
     expect(within(column()).getByText("For the letter, next")).toBeInTheDocument();
-  });
-
-  it("doesn't promise a notification no channel will send", () => {
-    render(<ApplicationView {...props} resume={null} letter={null} writingApplication={{ ...writing, notifies: false }} />);
-    expect(screen.getByText("You can leave this page. It shows as a Draft on the board, and keeps writing.")).toBeInTheDocument();
   });
 
   it("brings each document in as it lands, and marks what the resume uses", () => {
@@ -1643,37 +1630,5 @@ describe("writing a new application's documents (E31-5)", () => {
     render(<ApplicationView {...props} resume={null} letter={null} writingApplication={writing} />);
     report({ id: "write-1", type: "write-application", status: "FAILED", error: "The model took too long to answer." });
     expect(toast).toHaveBeenCalledWith("The model took too long to answer. What's written stays: write the rest from here.");
-  });
-});
-
-describe("a set of documents (the Documents screen)", () => {
-  const set: ApplicationViewProps = { ...props, documentsOnly: true, application: { ...props.application, title: "Programme officer", role: "Programme officer", company: "" } };
-
-  it("has only the resume and the cover letter, and no status, fit or sending", () => {
-    render(<ApplicationView {...set} />);
-    expect(within(screen.getByRole("tablist", { name: "Application" })).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Resume", "Cover letter"]);
-    expect(screen.queryByRole("button", { name: /^Status:/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Review and send/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Ready to send/)).not.toBeInTheDocument();
-    // Named by its title, under Documents, with its own actions.
-    expect(screen.getByRole("heading", { level: 1, name: "Programme officer" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Documents" })).toHaveAttribute("href", "/documents");
-    expect(screen.getByRole("button", { name: "Use for an application" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "More actions" })).toBeInTheDocument();
-  });
-
-  it("still edits and refines its documents like an application's", async () => {
-    render(<ApplicationView {...set} />);
-    expect(screen.getByRole("textbox", { name: "Ask for a change" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Download the tailored resume as a PDF" })).toBeInTheDocument();
-  });
-
-  it("says where it's kept while it's being written, and that nothing is sent", async () => {
-    const writing = { jobId: "write-1", write: "both" as const, notifies: false };
-    render(<ApplicationView {...set} resume={null} letter={null} writingApplication={writing} />);
-    expect(screen.getByText(/It's saved in Documents/)).toBeInTheDocument();
-    expect(screen.queryByText(/shows as a Draft on the board/)).not.toBeInTheDocument();
-    report({ id: "write-1", type: "write-application", status: "DONE", step: "Checking every line against your profile" });
-    expect(toast).toHaveBeenCalledWith("Your documents are ready. Nothing is sent from here.");
   });
 });

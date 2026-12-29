@@ -8,13 +8,13 @@ import { loadProfileSettings, profileIdOr } from "@/lib/profiles";
 
 /** The profile's name, "" without one: for the sidebar, the sign-in greeting and file names. */
 export async function loadProfileName(): Promise<string> {
-  const field = await prisma.profileField.findUnique({ where: { key: "name" } });
+  const field = await prisma.profileField.findFirst({ where: { key: "name" } });
   return field?.value ?? "";
 }
 
 /** The profile's country as written, for the setup guide's job search step (E22-9). */
 export async function loadProfileCountry(): Promise<string> {
-  const field = await prisma.profileField.findUnique({ where: { key: "country" } });
+  const field = await prisma.profileField.findFirst({ where: { key: "country" } });
   return field?.value ?? "";
 }
 

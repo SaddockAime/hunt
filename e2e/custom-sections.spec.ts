@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./test";
 import { extractText, getDocumentProxy } from "unpdf";
 
-import { resetData, setProfileSetting, sql } from "./support";
+import { FIRST_PROFILE, resetData, setProfileSetting, sql } from "./support";
 
 // A resume's sections (#297, #298): reordered and removed on the Base resume
 // with a live preview, sections made and filled in under Profile (#338), and
@@ -32,7 +32,10 @@ test("moves and removes sections on the Base resume, and it stays that way", asy
   await page.getByRole("button", { name: "Remove Projects" }).click();
   await expect.poll(() => titles(page)).not.toContain("Projects");
 
-  await page.waitForLoadState("networkidle");
+  // The saves go one after another: leave only once the last is in.
+  await expect
+    .poll(async () => (await sql<{ saved: string }>(`SELECT settings->>'resumeSections' AS saved FROM "Profile" WHERE id = ${FIRST_PROFILE}`))[0].saved, { timeout: 30_000 })
+    .toMatch(/off\W+projects/);
   await page.goto("/resume?panel=sections");
   expect(await titles(page)).not.toContain("Projects");
   expect((await titles(page)).indexOf("Skills")).toBeLessThan((await titles(page)).indexOf("Experience"));

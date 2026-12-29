@@ -2,20 +2,16 @@
 
 import { useRouter } from "next/navigation";
 
-import { changeStatus, toastWithUndo } from "@/components/change-status";
-import { toast } from "@/components/toast";
+import { changeStatus } from "@/components/change-status";
 import { buttonClassName } from "@/components/ui/button";
 import { ApplicationStatus } from "@/generated/prisma/enums";
 import { useSafeTransition } from "@/hooks/use-safe-transition";
-import { applySuggestedStatus } from "@/lib/google/actions";
 import type { ApplicationRow } from "@/lib/applications-data";
 import { cn } from "@/lib/cn";
-import { statusInfo } from "@/lib/status";
 
 /**
- * What hunt offers for an application, on its card and in its row: move it
- * where the employer's mail points (the AI's reading, so it asks), or close
- * it after a long silence. One click, with Undo; nothing happens without it.
+ * What hunt offers for an application, on its card and in its row: close it
+ * after a long silence. One click, with Undo; nothing happens without it.
  */
 export function SuggestionChip({ row, className }: { row: Pick<ApplicationRow, "id" | "role" | "company" | "suggestion">; className?: string }) {
   const router = useRouter();
@@ -28,33 +24,11 @@ export function SuggestionChip({ row, className }: { row: Pick<ApplicationRow, "
   const grab = { onMouseDown: stay, onTouchStart: stay, onKeyDown: stay };
   const button = "relative z-10 flex-none";
 
-  const answer = (accept: boolean) =>
-    startTransition(async () => {
-      if (suggestion.kind !== "mail") return;
-      const result = await applySuggestedStatus({ emailId: suggestion.emailId, accept });
-      if (!result.ok) return void toast(result.error);
-      toastWithUndo(result.toast, result.data.eventId);
-      router.refresh();
-    });
   const close = () =>
     startTransition(async () => {
       if (await changeStatus(row.id, ApplicationStatus.REJECTED)) router.refresh();
     });
 
-  if (suggestion.kind === "mail") {
-    const label = statusInfo(suggestion.status).label;
-    return (
-      <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-[8px] bg-track px-2.5 py-2 text-xs", className)}>
-        <span className="min-w-0 flex-1 basis-24 text-pretty">Their mail suggests {label}.</span>
-        <button type="button" disabled={pending} {...grab} onClick={() => answer(true)} className={buttonClassName("secondary", "sm", button)}>
-          Move to {label} <span className="sr-only">for {what}</span>
-        </button>
-        <button type="button" disabled={pending} {...grab} onClick={() => answer(false)} className={buttonClassName("text", "sm", button)}>
-          Not now <span className="sr-only">for {what}</span>
-        </button>
-      </div>
-    );
-  }
   return (
     <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-[8px] bg-track px-2.5 py-2 text-xs", className)}>
       <span className="min-w-0 flex-1 basis-24 text-pretty">No news for {suggestion.days} days.</span>

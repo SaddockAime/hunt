@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { AgentCandidateStatus } from "@/generated/prisma/enums";
 import { AiError, failsEveryCall, FAILURES_IN_A_ROW } from "@/lib/ai/errors";
-import { dayOf } from "@/lib/calendar-view";
+import { dayOf } from "@/lib/zoned-time";
 import { companyKey } from "@/lib/dedupe";
 import { credentialsFor, enabledPortals, loadJobSearchConfig, type JobSearchConfig } from "@/lib/job-search/config";
 import { countryName } from "@/lib/job-search/countries";
@@ -16,9 +16,8 @@ import { isStale, postingKey, type FoundPosting, type JobSource, type SearchPort
 import { sourceCovers, sourceInfo } from "@/lib/job-search/sources";
 import { startJob, type JobContext } from "@/lib/jobs/runner";
 import { portalsOf, postingsOfSearch } from "@/lib/library";
+import { mailNewJobs } from "@/lib/notices";
 import { logServerError, logServerWarning } from "@/lib/log";
-import type { EventData } from "@/lib/notifications/events";
-import { emit } from "@/lib/notifications/notify";
 import { runPortals } from "@/lib/posting-searches";
 import { byBestFit, coverageOf, coversLine, passes, type Covers } from "@/lib/posting-coverage";
 import { isAiConfigured } from "@/lib/ai/config";
@@ -31,7 +30,7 @@ import { checkPosting } from "@/lib/safety/rules";
 import { inBatches } from "@/lib/query-batches";
 import { levelsProblem, listProfiles, profileIdOr, type LevelsProblem } from "@/lib/profiles";
 import { breakdownOf, type PostingFit } from "@/lib/fit";
-import { loadPostingScorer, loadScoringProfile, scoringProblem } from "@/lib/scoring";
+import { loadPostingScorer, loadScoringProfile } from "@/lib/scoring";
 import type { ScoringProfile } from "@/lib/scoring/questions";
 import { loadSettings } from "@/lib/settings-data";
 import { agentCoversOf, type SettingsData, type AgentSearchRun } from "@/lib/settings";
@@ -50,8 +49,8 @@ import { agentSearchSetupProblem, type SavedAgentSearch } from "./search";
 // new postings under shared score/draft limits. It never sends anything.
 // Adapted from avinashbatchala's fork of Dossier. Since E22-8 (#394) each
 // search asks every portal switched on that covers its country, as a search
-// in Positions does, and what it finds lands in the library, "Found by the
-// agent". The Bundesagentur für Arbeit is never asked (#223).
+// in Jobs does, and what it finds lands in the library, "Found by the
+// agent".
 
 export const agentScanResultSchema = z.object({
   /** Postings the source returned. */
@@ -64,7 +63,7 @@ export const agentScanResultSchema = z.object({
   skipped: z.number().int().min(0),
   /** What to tell the user. */
   message: z.string(),
-  /** Why scoring didn't work out (a refused key, no credit), when it didn't: a scheduled run sends it in its message. */
+  /** Why scoring didn't work out (a refused key, no credit), when it didn't. */
   problem: z.string().optional(),
 });
 export type AgentScanResult = z.infer<typeof agentScanResultSchema>;
@@ -91,13 +90,9 @@ function portalProblem(config: JobSearchConfig, id: JobSource): string | null {
   }
 }
 
-/**
- * The portals the agent asks: those switched on, with what they need saved,
- * except the Bundesagentur für Arbeit, whose terms forbid searching on one's
- * own most clearly (#223).
- */
+/** The portals the agent asks: those switched on, with what they need saved. */
 export function agentPortals(config: JobSearchConfig): JobSource[] {
-  return enabledPortals(config).filter((id) => id !== "ARBEITSAGENTUR" && portalProblem(config, id) === null);
+  return enabledPortals(config).filter((id) => portalProblem(config, id) === null);
 }
 
 /** Each enabled search with the portals it goes to: the agent's that cover its country. */
@@ -118,19 +113,13 @@ export async function agentSlots(): Promise<JobSource[]> {
 async function setupProblemFor(searches: readonly SavedAgentSearch[], config: JobSearchConfig): Promise<string | null> {
   const searchProblem = agentSearchSetupProblem(searches);
   if (searchProblem) return searchProblem;
-  // Scoring is what a run does; drafts ask the AI provider when there are any.
-  const scoring = await scoringProblem();
-  if (scoring) return scoring;
   const enabled = enabledPortals(config);
-  if (enabled.length === 0) return "Switch on a portal in Settings → Job search first.";
-  // It searches on its own, which the BA's terms forbid most clearly (#223).
-  const allowed = enabled.filter((id) => id !== "ARBEITSAGENTUR");
-  if (allowed.length === 0) return "The job agent doesn't search the Bundesagentur für Arbeit. Switch on JSearch, Adzuna or FreeHire in Settings → Job search for it.";
-  if (agentPortals(config).length === 0) return portalProblem(config, allowed[0]);
+  if (enabled.length === 0) return "No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job sources.";
+  if (agentPortals(config).length === 0) return portalProblem(config, enabled[0]);
   const plan = agentPlan(searches, config);
   if (planSlots(plan).length === 0) {
     const countries = [...new Set(plan.map((entry) => countryName(entry.search.query.country)))].join(", ");
-    return `None of the portals switched on for the job agent lists jobs in ${countries}. Switch on one that does in Settings → Job search.`;
+    return `None of the portals switched on for the job agent lists jobs in ${countries}. Switch on one that does in Settings → Job sources.`;
   }
   return null;
 }
@@ -181,7 +170,7 @@ export async function runAgentScan({ manual }: { manual: boolean }, context: Job
 
 async function scan(manual: boolean, context: JobContext, now: Date, requestNow: () => Date): Promise<AgentScanResult> {
   const settings = await loadSettings();
-  if (!settings.agentEnabled && !manual) return stopped("The job agent is off.");
+  if (!settings.agentEnabled && !manual) return stopped("The daily search is off.");
   // Two scheduler checks can queue work before either starts (and the local
   // AI runner may serialize those jobs). Recheck the day under scan ownership.
   if (!manual) {
@@ -195,7 +184,8 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
   if (setup) return stopped(setup);
   const plan = agentPlan(allSearches, config);
   const searches = plan.map((entry) => entry.search);
-  const allowed = enabledPortals(config).filter((id) => id !== "ARBEITSAGENTUR");
+  const allowed = enabledPortals(config);
+  const startedAt = new Date();
   const run = await reserveRun(now, manual, planSlots(plan), await lastKnownTimeZone());
   if (typeof run === "string") return stopped(run);
   const results: AgentSearchRun[] = [];
@@ -206,7 +196,7 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
       if (context.signal.aborted) break;
       await context.step(searches.length === 1 ? "Searching for new postings" : `Searching ${search.name}`);
       if (context.signal.aborted) break;
-      // Kept as a search, so what it finds is in Positions, "Found by the agent · <name>" (E22-8).
+      // Kept as a search, so what it finds is in Jobs, "Found by the agent · <name>" (E22-8).
       const country = countryName(search.query.country);
       const skipped = (id: JobSource, message: string): SearchPortal => ({ id, status: "skipped", found: 0, next: null, message });
       const asked: SearchPortal[] = [
@@ -246,7 +236,7 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
       freshPages.push(fresh);
       results[i].fresh = fresh.length;
     }
-    // What the user already had in Positions waits under Skipped (E32-5), saying why.
+    // What the user already had in Jobs waits under Skipped (E32-5), saying why.
     await skipKnown(pages.flat());
     const ordered = roundRobinPostings(freshPages, searches.map((search) => search.query), now);
     // Each posting is scored with the profile of the first search that found it (E24-6), or every profile (E25-5).
@@ -264,65 +254,13 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
     const failures = results.filter((search) => search.error);
     if (failures.length) result.message += ` ${failures.map((search) => `${search.searchName}: ${search.error}`).join(" ")}`;
     await recordRunEnd(run, result.message, results);
-    // One message per scheduled run (E26-4); Run now and Positions' searches never send one.
-    if (!manual && !context.signal.aborted) await emit("agent.run.finished", { ...(await runSummary(results, freshPages)), ...(result.problem ? { problem: result.problem } : {}) });
+    // Run now is pressed by someone looking at the screen; the daily run tells them by mail.
+    if (!manual) await mailNewJobs(startedAt).catch((error: unknown) => logServerError("new jobs mail", error));
     return result;
   } catch (error) {
     await recordRunEnd(run, "The agent scan was interrupted. Try again.", results);
-    // A scheduled run that fails says so, with the cause in words; nobody is watching it (Run now shows the error itself).
-    if (!manual && !context.signal.aborted) {
-      const why = error instanceof AiError ? error.message : "It stopped unexpectedly. The server's log has the details.";
-      await emit("agent.run.finished", { newCount: 0, searches: [], failed: [], postings: [], path: "/agent", problem: why }).catch((emitted: unknown) => logServerError("job agent notification", emitted));
-    }
     throw error;
   }
-}
-
-/**
- * What a run's message says (E26-4, N2, N3): how many are new, each
- * search's new ones with its best, the portals that failed and why, and for
- * webhooks every new posting with the portals that found it and its scores
- * per profile. Never a posting's text.
- */
-async function runSummary(results: readonly AgentSearchRun[], freshPages: readonly (readonly FoundPosting[])[]): Promise<EventData["agent.run.finished"]> {
-  const unique = [...new Map(freshPages.flat().map((posting) => [postingKey(posting), posting])).values()];
-  const [states, profiles] = await Promise.all([postingStates(unique), listProfiles()]);
-  const profileName = (id: string) => profiles.find((profile) => profile.id === id)?.name ?? "";
-  const several = profiles.length > 1;
-  const best = (page: readonly FoundPosting[]) =>
-    page
-      .map((posting) => ({ posting, fit: states.get(postingKey(posting))?.score ?? null }))
-      .filter((entry) => entry.fit !== null)
-      .map((entry) => ({ ...entry, coverage: coverageOf(entry.fit), at: 0 }))
-      .sort(byBestFit)[0];
-  const failed = new Map<string, string>();
-  for (const search of results) for (const portal of search.portals ?? []) if (portal.status === "failed" && !failed.has(portal.id)) failed.set(portal.id, portal.message ?? "It didn't answer.");
-  const ran = results.flatMap((search) => search.postingSearchId ?? []);
-  return {
-    newCount: unique.length,
-    searches: results.map((search, index) => {
-      const top = best(freshPages[index] ?? []);
-      return {
-        name: search.searchName,
-        newCount: freshPages[index]?.length ?? 0,
-        best: top ? { title: top.posting.title, company: top.posting.company, coverage: top.coverage.total > 0 ? { hit: top.coverage.hit, total: top.coverage.total } : null, profile: several ? profileName(top.fit!.profileId) : "" } : null,
-      };
-    }),
-    failed: [...failed].map(([id, why]) => ({ portal: sourceInfo(id).name, why })),
-    postings: unique.map((posting) => {
-      const state = states.get(postingKey(posting));
-      return {
-        title: posting.title,
-        company: posting.company,
-        place: posting.place,
-        url: posting.url,
-        portals: (state?.foundOn ?? [{ portal: posting.source, url: posting.url }]).map((entry) => sourceInfo(entry.portal).name),
-        scores: (state?.scores ?? []).map((fit) => ({ profile: profileName(fit.profileId), score: fit.score })),
-      };
-    }),
-    // Positions, filtered to the run: its search, or its searches together, best first.
-    path: ran.length > 0 ? `/jobs?found=${ran.join(",")}` : "/jobs?found=agent",
-  };
 }
 
 /**
@@ -387,7 +325,7 @@ export function roundRobinPostings(
 
 /**
  * Evaluate one ordered collection with shared score/draft caps. No source
- * calls. One scored before (Score in Positions) keeps its score and costs
+ * calls. One scored before (Score in Jobs) keeps its score and costs
  * nothing; the rest are scored up to agentMaxScores, and those past it stay
  * in the library unscored.
  */
@@ -463,7 +401,7 @@ async function evaluateAgentPostings(
       for (const id of targetsOf(posting)) {
         const answer = known.get(scoreKey(posting, id)) ?? (await score(posting, await profileData(id), context.signal));
         if (context.signal.aborted) break;
-        // Positions shows it too (#208).
+        // Jobs shows it too (#208).
         if (!known.has(scoreKey(posting, id))) await saveScore(posting, answer.data, answer.scoredWith, id);
         // The best coverage (E32-2), as Best fit orders it.
         if (!best || byBestFit({ coverage: coverageOf(answer.data), at: 0 }, { coverage: coverageOf(best.data), at: 0 }) < 0) best = answer;
@@ -520,7 +458,7 @@ async function evaluateAgentPostings(
       .sort(byBestFit)
       .slice(0, settings.agentMaxDrafts);
     // Drafts it prepares on its own say so when they're ready (E26-6).
-    for (const { id } of best) await startJob(agentDraftJob, { candidateId: id, auto: true }, { key: draftJobKey(id) });
+    for (const { id } of best) await startJob(agentDraftJob, { candidateId: id }, { key: draftJobKey(id) });
     drafted = best.length;
   }
 

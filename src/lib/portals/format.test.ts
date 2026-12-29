@@ -12,7 +12,7 @@ describe("portal configs", () => {
   it("reads one of each kind, with the defaults filled in", () => {
     for (const sample of [jsonSample, feedSample, jobPostingSample]) expect(problems(sample)).toEqual([]);
     const config = portalConfigSchema.parse(feedSample);
-    expect(config).toMatchObject({ fields: [], quota: null, consent: null, timeoutSeconds: 120, minGapSeconds: 0, maps: {}, keyUrl: null });
+    expect(config).toMatchObject({ fields: [], quota: null, timeoutSeconds: 120, minGapSeconds: 0, maps: {}, keyUrl: null });
     expect(config.search).toMatchObject({ headers: {}, params: [], paging: { type: "none" }, itemsMayBeMissing: false });
   });
 

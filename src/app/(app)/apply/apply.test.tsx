@@ -8,18 +8,16 @@ import { changeStatus } from "@/components/change-status";
 import type { ApplyItem, ApplyQueue } from "@/lib/apply-queue";
 import { answerFormQuestions, checkPostingOpen, saveDeadline } from "@/lib/apply-actions";
 import { copyText } from "@/lib/copy-text";
-import { sendWithGmail } from "@/lib/google/actions";
 import type { Basics } from "@/lib/profile";
 
 import { approveAgentDraft } from "../agent/actions";
 import { ApplyScreen } from "./apply-screen";
-import { ApplySession, recordedLine, sentLine } from "./apply-session";
+import { ApplySession, recordedLine } from "./apply-session";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/apply" }));
 vi.mock("next/link", () => ({ default: ({ href, ...props }: ComponentProps<"a">) => <a href={href} {...props} /> }));
-vi.mock("@/components/change-status", () => ({ changeStatus: vi.fn(async () => true), toastWithUndo: vi.fn() }));
-vi.mock("@/lib/google/actions", () => ({ sendWithGmail: vi.fn(async () => ({ ok: true, toast: "Sent.", data: { eventId: "e1" } })) }));
+vi.mock("@/components/change-status", () => ({ changeStatus: vi.fn(async () => true) }));
 vi.mock("@/components/application-lifecycle", () => ({ archiveApplication: vi.fn(async () => true) }));
 vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: { ok: boolean }) => result }));
 vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => true) }));
@@ -105,7 +103,7 @@ describe("the apply session (hunt)", () => {
     const mail = item("m", { company: "Mail Co", apply: { way: "EMAIL", email: "hr@mailco.rw", url: "https://ledgerly.example/jobs/1", said: false } });
     const { unmount } = render(<ApplySession items={[mail]} onClose={vi.fn()} />);
     let card = screen.getByRole("article", { name: /Mail Co/ });
-    expect(within(screen.getByRole("dialog", { name: "Apply" })).getByText(/send it from here or from your mail app. Nothing goes out until you press Send/)).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog", { name: "Apply" })).getByText(/open it in your mail app and send it there, then press “I applied”/)).toBeInTheDocument();
     expect(within(card).getByText("Send it by email")).toBeInTheDocument();
     expect(within(card).getByText("hr@mailco.rw")).toBeInTheDocument();
     // Not written yet: the Email tab opens in a new tab, so the session keeps its place.
@@ -124,40 +122,17 @@ describe("the apply session (hunt)", () => {
     expect(within(card).getByRole("button", { name: "Their site" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("sends a written email from the connected mailbox after its confirmation, then moves on and says what went (hunt)", async () => {
-    const user = userEvent.setup();
-    const mail = item("m", {
-      company: "Mail Co",
-      apply: { way: "EMAIL", email: "hr@mailco.rw", url: "", said: true },
-      email: { to: "hr@mailco.rw", subject: "Application: Designer", body: "Hello,\n\nPlease find my resume attached." },
-    });
-    render(<ApplySession items={[mail, item("b", { company: "Next Co" })]} senders={{ m: { from: "Jane Doe <jane@example.com>", via: "imap" } }} onClose={vi.fn()} />);
-    const card = screen.getByRole("article", { name: /Mail Co/ });
-    expect(within(card).getByText("Application: Designer")).toBeInTheDocument();
-    expect(within(card).getByLabelText("The email's message")).toHaveTextContent("Please find my resume attached.");
-    expect(within(card).getByRole("link", { name: "Open in mail app" })).toHaveAttribute("href", expect.stringMatching(/^mailto:hr@mailco\.rw\?subject=/));
-    await user.click(within(card).getByRole("button", { name: "Send from your mailbox" }));
-    // The confirmation says what goes where, with both PDFs, before anything is sent.
-    const confirm = screen.getByRole("alertdialog", { name: "Send this application?" });
-    expect(confirm).toHaveTextContent("Jane Doe – Ledgerly – Resume.pdf, Jane Doe – Ledgerly – Cover letter.pdf");
-    expect(sendWithGmail).not.toHaveBeenCalled();
-    await user.click(within(confirm).getByRole("button", { name: "Send now" }));
-    expect(sendWithGmail).toHaveBeenCalledWith({ id: "m" });
-    expect(await screen.findByText(sentLine("Mail Co"))).toBeInTheDocument();
-    expect(screen.getByRole("article", { name: /Next Co/ })).toBeInTheDocument();
-  });
-
-  it("without a connected mailbox, says how to send it from the mail app, attachments and all (hunt)", () => {
-    const mail = item("m", { apply: { way: "EMAIL", email: "hr@mailco.rw", url: "", said: true }, email: { to: "", subject: "Hi", body: "Hello" } });
+  it("shows a written email to send from the user's own mail app, attachments and all, and sends nothing itself (hunt)", () => {
+    const mail = item("m", { apply: { way: "EMAIL", email: "hr@mailco.rw", url: "", said: true }, email: { to: "", subject: "Hi", body: "Hello,\n\nPlease find my resume attached." } });
     render(<ApplySession items={[mail]} onClose={vi.fn()} />);
     const card = screen.getByRole("article", { name: /Ledgerly/ });
+    expect(within(card).getByLabelText("The email's message")).toHaveTextContent("Please find my resume attached.");
     expect(within(card).queryByRole("button", { name: /Send/ })).not.toBeInTheDocument();
     // The posting's address stands in for an email written without one.
-    expect(within(card).getByRole("link", { name: "Open in mail app" })).toHaveAttribute("href", "mailto:hr@mailco.rw?subject=Hi&body=Hello");
+    expect(within(card).getByRole("link", { name: "Open in mail app" })).toHaveAttribute("href", expect.stringMatching(/^mailto:hr@mailco\.rw\?subject=Hi&body=Hello/));
     const steps = within(card).getByRole("list", { name: "Sending it from your mail app" });
     expect(steps).toHaveTextContent("Attach your PDFs");
     expect(steps).toHaveTextContent("press “I applied”");
-    expect(within(card).getByRole("link", { name: "connect your mailbox in Settings" })).toHaveAttribute("href", "/settings?section=mailbox");
   });
 
   it("says what to expect on the employer's site, and copies every detail at once (hunt)", async () => {
@@ -330,7 +305,7 @@ describe("less typing in the apply session (hunt)", () => {
   });
 });
 
-describe("To apply (hunt)", () => {
+describe("Ready to send (hunt)", () => {
   const queue: ApplyQueue = {
     answers: [],
     ready: [item("a", { deadlineSoon: true, approvedOn: "3 Oct" }), item("b", { company: "Kestrel Maps", role: "Mobile Designer", deadline: null, fit: null, safety: scam })],
@@ -338,10 +313,10 @@ describe("To apply (hunt)", () => {
     unwritten: 2,
   };
 
-  it("lists the drafts ready to go out, the job agent's waiting for a yes, and says who sends", () => {
+  it("lists the drafts ready to go out, the daily search's waiting for a yes, and says who sends", () => {
     render(<ApplyScreen queue={queue} />);
-    expect(screen.getByRole("heading", { level: 1, name: "To apply" })).toBeInTheDocument();
-    expect(screen.getByText(/Nothing goes out without your click/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ready to send" })).toBeInTheDocument();
+    expect(screen.getByText(/hunt sends nothing\./)).toBeInTheDocument();
 
     const ready = screen.getByRole("region", { name: "Ready to apply" });
     const [first, second] = within(ready).getAllByRole("listitem");
@@ -360,7 +335,7 @@ describe("To apply (hunt)", () => {
     expect(within(waiting).getByRole("link", { name: "Review Northwind, Data Analyst" })).toHaveAttribute("href", "/applications/agent-app");
   });
 
-  it("approves a job agent draft on the user's click", async () => {
+  it("approves a daily search draft on the user's click", async () => {
     const user = userEvent.setup();
     render(<ApplyScreen queue={queue} />);
     await user.click(screen.getByRole("button", { name: "Approve Northwind, Data Analyst" }));
@@ -386,7 +361,7 @@ describe("To apply (hunt)", () => {
     const user = userEvent.setup();
     render(<ApplyScreen queue={{ answers: [], ready: [], waiting: [], unwritten: 0 }} />);
     expect(screen.getByText(/Nothing is waiting to go out/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Positions" })).toHaveAttribute("href", "/jobs");
+    expect(screen.getByRole("link", { name: "Jobs" })).toHaveAttribute("href", "/jobs");
     expect(screen.queryByRole("region", { name: "Waiting for your yes" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start applying" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

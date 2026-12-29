@@ -1,6 +1,6 @@
 import { ApplicationStatus, FunnelStage, type SentVia } from "@/generated/prisma/enums";
-import { applicationFlag, daysQuiet, flagInLine } from "@/lib/application-flag";
-import { dayOf } from "@/lib/calendar-view";
+import { applicationFlag, flagInLine } from "@/lib/application-flag";
+import { dayOf } from "@/lib/zoned-time";
 import { daysBetween, formatDay, formatShortCalendarDate } from "@/lib/dates";
 import { FUNNEL_STAGES, STATUSES } from "@/lib/status";
 
@@ -22,13 +22,11 @@ export type DashboardApplication = {
   sentAt: Date | null;
   /** The next interview, while in Interview (E9-9). */
   nextInterviewAt: Date | null;
-  /** Its latest email, either way (E29-7), or "I sent it" (E30-8); null without one. */
+  /** When "I sent it" was last said (E30-8); null without one. */
   lastContactAt?: Date | null;
   /** The offer's Decide by (E30-7), at UTC midnight. */
   decideBy?: Date | null;
-  /** hunt: an app connected to hunt says it was sent, and the user hasn't answered. */
-  sentSuggested?: boolean;
-  /** hunt: where its job was found, as "What's working" names it: a portal's name, "Startups", or "Added by hand". */
+  /** hunt: where its job was found, as "What's working" names it: a portal's name, or "Added by hand". */
   source?: string;
   /** hunt: the job agent prepared it; otherwise the user started it. */
   byAgent?: boolean;
@@ -64,16 +62,14 @@ export type NeedsYouItem = {
   company: string;
   role: string;
   status: ApplicationStatus;
-  /** What it's about: "Still a draft.", "Interview.", "A reply is waiting: …". */
+  /** What it's about: "Still a draft.", "Interview.". */
   reason: string;
   /** When it's due, as the row says it: "apply by Thu 1 Oct", "tomorrow at 09:30", "quiet for 14 days"; null when it has no date. */
   due: string | null;
   /** Due this week or overdue: drawn in the warning colour, and counted in "N things need you this week". */
   soon: boolean;
   /** The row's button. */
-  action: "Answer" | "Review offer" | "Prepare" | "Finish draft" | "Follow up" | "Update" | "Add the date" | "Confirm";
-  /** Where the button opens, when not the application's first tab. */
-  tab?: "conversation";
+  action: "Review offer" | "Prepare" | "Finish draft" | "Follow up" | "Update" | "Add the date" | "Confirm";
 };
 
 /** hunt: one line of "What's working": the applications sent from one place, by one hand or one way, and how they did. */
@@ -153,8 +149,6 @@ export type DashboardOptions = {
   period?: DashboardPeriod;
   /** Days without news before Needs you suggests a follow-up. */
   quietDays?: number;
-  /** Per application, replies from Gmail waiting for an answer (E15-3). */
-  replies?: ReadonlyMap<string, { count: number; summary: string }>;
   /** The user's time zone, for interview dates; the server's when not given. */
   timeZone?: string;
 };
@@ -178,7 +172,7 @@ function outcome({ status, archived }: DashboardApplication): FunnelOutcome {
 export function dashboardFigures(
   all: readonly DashboardApplication[],
   now = new Date(),
-  { period = "all", quietDays = DEFAULT_QUIET_DAYS, timeZone, replies }: DashboardOptions = {},
+  { period = "all", quietDays = DEFAULT_QUIET_DAYS, timeZone }: DashboardOptions = {},
 ): DashboardFigures {
   const days = DASHBOARD_PERIODS.find((entry) => entry.value === period)?.days ?? null;
   const since = days === null ? null : now.getTime() - days * DAY_MS;
@@ -208,7 +202,7 @@ export function dashboardFigures(
     heardBack,
     heardBackPercent: sent > 0 ? Math.round((heardBack / sent) * 100) : null,
     reachedInterview: reached(FunnelStage.INTERVIEW),
-    needsYou: needsYou(all.filter((application) => !application.archived), now, { quietDays, timeZone, replies }),
+    needsYou: needsYou(all.filter((application) => !application.archived), now, { quietDays, timeZone }),
     overall: {
       sent: all.filter((application) => rank(application.furthestStage) >= rank(FunnelStage.SENT)).length,
       heardBack: all.filter((application) => rank(application.furthestStage) >= rank(FunnelStage.SCREENING)).length,
@@ -243,7 +237,7 @@ function whatsWorking(applications: readonly DashboardApplication[]): Working {
   };
   return {
     bySource: group((application) => application.source?.trim() || HAND_SOURCE),
-    byOrigin: group((application) => (application.byAgent ? "Prepared by the job agent" : "Started by you")),
+    byOrigin: group((application) => (application.byAgent ? "Prepared by the daily search" : "Started by you")),
     byWay: group((application) => (application.sentVia ? WAY_LABELS[application.sentVia] : "Not said")),
   };
 }
@@ -286,21 +280,6 @@ function weeklyActivity(applications: readonly DashboardApplication[], now: Date
   return recent;
 }
 
-/** Days since an application last changed, or was sent: the same count as its flag's "Quiet for" (E27-2). */
-const silence = (application: DashboardApplication, now: Date) => daysQuiet(application, now);
-
-/**
- * Sent or in Screening with no news for `quietDays` or more, the longest
- * silence first: the dashboard's follow-up suggestions, and the "A follow-up
- * is due" notification (E26-7).
- */
-export function quietApplications(applications: readonly DashboardApplication[], now: Date, quietDays: number): { application: DashboardApplication; days: number }[] {
-  return applications
-    .filter((application) => (application.status === ApplicationStatus.SENT || application.status === ApplicationStatus.SCREENING) && silence(application, now) >= quietDays)
-    .map((application) => ({ application, days: silence(application, now) }))
-    .sort((a, b) => b.days - a.days);
-}
-
 /** Undated items, in this order after the dated ones. */
 const UNDATED_ORDER: ApplicationStatus[] = [ApplicationStatus.OFFER, ApplicationStatus.INTERVIEW, ApplicationStatus.DRAFT];
 
@@ -315,7 +294,7 @@ const UNDATED_ORDER: ApplicationStatus[] = [ApplicationStatus.OFFER, Application
 function needsYou(
   applications: readonly DashboardApplication[],
   now: Date,
-  { quietDays, timeZone, replies }: { quietDays: number; timeZone?: string; replies?: DashboardOptions["replies"] },
+  { quietDays, timeZone }: { quietDays: number; timeZone?: string },
 ): NeedsYouItem[] {
   const dated: { at: number; item: NeedsYouItem }[] = [];
   const undated: { updated: number; item: NeedsYouItem }[] = [];
@@ -323,24 +302,12 @@ function needsYou(
   for (const application of applications) {
     const { id, company, role, status } = application;
     const base = { id, company, role, status };
-    const waiting = replies?.get(id);
-    const flag = applicationFlag({ ...application, waitingReplies: waiting?.count ?? 0 }, { now, quietDays, timeZone });
+    const flag = applicationFlag(application, { now, quietDays, timeZone });
     const due = (item: Omit<NeedsYouItem, keyof typeof base | "soon" | "due">, text: string | null = flag ? flagInLine(flag.text) : null) =>
       dated.push({ at: flag?.due?.getTime() ?? -Infinity, item: { ...base, ...item, due: text, soon: true } });
     const later = (item: Omit<NeedsYouItem, keyof typeof base | "soon" | "due">) =>
       undated.push({ updated: application.updatedAt.getTime(), item: { ...base, ...item, due: null, soon: false } });
 
-    if (flag?.kind === "reply" && waiting) {
-      // A reply waiting for an answer comes first, in place of the application's other item (E15-3).
-      const reason = waiting.count === 1 ? `A reply is waiting: ${waiting.summary}` : `${waiting.count} replies are waiting. ${waiting.summary}`;
-      due({ reason, action: "Answer", tab: "conversation" }, null);
-      continue;
-    }
-    // hunt: an app says it was sent. Only the user can say so, and until they answer nothing else about it is right.
-    if (application.sentSuggested && application.sentAt === null) {
-      dated.push({ at: -Infinity, item: { ...base, reason: "An app connected to hunt says you sent this. Did you?", action: "Confirm", due: null, soon: true } });
-      continue;
-    }
     // Due later than a week: not yet.
     if (flag && !flag.soon) continue;
 

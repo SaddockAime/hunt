@@ -20,7 +20,7 @@ export type AiErrorKind =
 
 const MESSAGES: Record<Exclude<AiErrorKind, "model" | "config">, string> = {
   unreachable: "Couldn't reach the server. Check the address and that it's running.",
-  auth: "The server didn't accept the API key, or the key isn't allowed to do this. Check it in Settings → AI provider.",
+  auth: "The server didn't accept the API key, or the key isn't allowed to do this. Check it in Settings → AI key.",
   "rate-limited": "The AI provider is limiting requests right now. Wait a minute and try again.",
   quota: "The AI provider says this account is out of credit or over its spending limit. Add credit or raise the limit with the provider, then try again.",
   busy: "The AI provider is overloaded right now. Try again in a moment.",
@@ -28,7 +28,7 @@ const MESSAGES: Record<Exclude<AiErrorKind, "model" | "config">, string> = {
   "too-long": "That's more text than the model can take in at once. Try a shorter posting, or a model with a larger context.",
   cancelled: "Cancelled.",
   "invalid-output": "The model's answer didn't come back in the expected shape. Try again.",
-  "cut-off": "The model's answer was cut off before it was finished. Try again, or pick another model in Settings → AI provider.",
+  "cut-off": "The model's answer was cut off before it was finished. Try again, or pick another model in Settings → AI key.",
   provider: "The AI provider ran into a problem. Try again in a moment.",
   "not-posting": "That text doesn't look like a job posting: only a cookie notice, menus or a form came through. Paste the posting itself.",
 };
@@ -57,7 +57,7 @@ export class AiError extends Error {
   }
 
   static unknownModel(model: string, detail?: string): AiError {
-    return new AiError("model", `The server doesn't have the model “${model}”. Pick another one in Settings → AI provider, or check the server address.`, detail);
+    return new AiError("model", `The server doesn't have the model “${model}”. Pick another one in Settings → AI key, or check the server address.`, detail);
   }
 
   static config(message: string): AiError {
@@ -87,7 +87,7 @@ const TIMEOUT_CODES = new Set(["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"
  * credit: OpenAI answers 429 with `insufficient_quota`, Anthropic a 400 with
  * "credit balance is too low". Retrying can't help until the account is topped up.
  */
-export const OUT_OF_CREDIT = /insufficient[_ ]quota|credit balance|billing|payment required|exceeded your current quota|out of credit/i;
+const OUT_OF_CREDIT = /insufficient[_ ]quota|credit balance|billing|payment required|exceeded your current quota|out of credit/i;
 
 /** Whether a message from a provider says the input didn't fit the model's context. */
 export const TOO_LONG = /context|too long|too many tokens|maximum.*tokens|token limit|exceeds/i;

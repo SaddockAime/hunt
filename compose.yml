@@ -73,17 +73,6 @@ services:
     init: true
     command: sh -c "node docker/studio-proxy.mjs & exec node_modules/.bin/prisma studio --port 5555 --browser none"
 
-  # A local model for trying the AI features. Not started by `docker compose
-  # up`: run `docker compose up -d ollama`, then pull a model with
-  # `docker compose exec ollama ollama pull qwen2.5:3b`. The app reaches it at
-  # http://ollama:11434; models are kept in the ollama volume.
-  ollama:
-    profiles: [ai]
-    image: ollama/ollama:0.40.16
-    volumes:
-      - ollama:/root/.ollama
-
 volumes:
   pgdata:
   node_modules:
-  ollama:

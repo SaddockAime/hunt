@@ -1,16 +1,16 @@
 import "server-only";
 
-import { Agent, fetch as undiciFetch } from "undici";
 
 import { closingDay } from "@/lib/closing-date";
 import { cached, remember } from "@/lib/job-search/cache";
+import { takeUse } from "@/lib/rate-window";
 import { jobSearchError, JobSearchError, type ErrorInfo } from "@/lib/job-search/errors";
 import { logServerWarning } from "@/lib/log";
 import { readLimited, requestFailure, retryRead, statusFailure } from "@/lib/job-search/http";
 import { workableFrom } from "@/lib/job-search/regions";
 import { EMPTY_QUERY, experienceAskedFor, experienceRangeAskedFor, POSTED_WITHIN, safeLink, type FoundPosting, type SearchPage, type SearchQuery } from "@/lib/job-search/search";
-import { fetchPosting, guardedLookup } from "@/lib/posting-fetch";
-import { robotsAllowed, robotsAnswered } from "@/lib/startups/robots";
+import { fetchPosting } from "@/lib/posting-fetch";
+import { robotsAllowed, robotsAnswered } from "@/lib/web/robots";
 
 import { hostListed, type PortalConfig, type PostingSpec } from "./format";
 import { JOBPOSTING_SPEC, jobPostingsIn } from "./jobposting";
@@ -89,19 +89,12 @@ type Reach = {
   hosts: Set<string>;
   /** Hosts the user named themselves (a server field) or the tests did: these may answer over plain http. */
   ownHosts: Set<string>;
-  /** A portal the user added (E23-3): its hosts are only reached when they're on the public internet. */
-  guarded: boolean;
 };
-
-/** Connections that refuse private and local addresses, checked when connecting, so DNS can't point a config's host inside the network. */
-let guardedAgent: Agent | undefined;
-const guardedFetch = (url: URL, init: RequestInit): Promise<Response> =>
-  undiciFetch(url, { ...(init as object), dispatcher: (guardedAgent ??= new Agent({ connect: { lookup: guardedLookup } })) }) as unknown as Promise<Response>;
 
 const hostOf = (address: string | undefined) => (address && URL.canParse(address) ? new URL(address).hostname : null);
 
 /** The hosts this portal may reach right now: the config's, and a server field's or the tests'. */
-function reachOf(config: PortalConfig, fields: PortalFields, context: PortalContext, guarded: boolean): Reach {
+function reachOf(config: PortalConfig, fields: PortalFields, context: PortalContext): Reach {
   const hosts = new Set(config.hosts);
   const ownHosts = new Set<string>();
   const server = config.fields.find((field) => field.type === "server");
@@ -110,7 +103,7 @@ function reachOf(config: PortalConfig, fields: PortalFields, context: PortalCont
     hosts.add(host);
     ownHosts.add(host);
   }
-  return { hosts, ownHosts, guarded };
+  return { hosts, ownHosts };
 }
 
 function queryValues(query: SearchQuery): Record<string, string> {
@@ -160,11 +153,16 @@ const lastRequest = ((globalThis as { __dossierPortalLastRequest?: Map<string, n
 /** Waits for the portal's minimum gap between requests. */
 async function paced(config: PortalConfig, signal?: AbortSignal): Promise<void> {
   if (config.minGapSeconds <= 0) return;
-  const wait = (lastRequest.get(config.id) ?? 0) + config.minGapSeconds * 1000 - Date.now();
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait).unref?.());
+  // The turn is taken before waiting, so searches asking at once go one after another.
+  const now = Date.now();
+  const turn = Math.max(now, (lastRequest.get(config.id) ?? -Infinity) + config.minGapSeconds * 1000);
+  lastRequest.set(config.id, turn);
+  if (turn > now) await new Promise((resolve) => setTimeout(resolve, turn - now).unref?.());
   signal?.throwIfAborted();
-  lastRequest.set(config.id, Date.now());
 }
+
+/** hunt: requests to one portal in 24 hours, for everyone on this copy together. ReliefWeb's own daily limit. */
+const REQUESTS_PER_DAY = 1000;
 
 /**
  * One request's answer as text. Every failure becomes a JobSearchError
@@ -176,7 +174,7 @@ function answerOf(config: PortalConfig, start: URL, headers: Record<string, stri
   return retryRead(() => answerOnce(config, start, headers, reach, context), context.signal);
 }
 
-async function answerOnce(config: PortalConfig, start: URL, headers: Record<string, string>, { hosts, ownHosts, guarded }: Reach, context: PortalContext): Promise<{ text: string; url: URL }> {
+async function answerOnce(config: PortalConfig, start: URL, headers: Record<string, string>, { hosts, ownHosts }: Reach, context: PortalContext): Promise<{ text: string; url: URL }> {
   const info = errorInfo(config);
   const fail = (problem: Parameters<typeof jobSearchError>[0], detail: string) => jobSearchError(problem, config.id, { detail, info });
   // Without a key of the user's, a refusal is the portal's doing, not a wrong key.
@@ -189,13 +187,14 @@ async function answerOnce(config: PortalConfig, start: URL, headers: Record<stri
     if (config.kind !== "json" && !(await robotsAllowed(url.href))) {
       throw (await robotsAnswered(url.href)) ? fail("robots", `${url.pathname}: robots.txt asks programs not to read it`) : fail("unavailable", `${url.pathname}: robots.txt couldn't be read`);
     }
+    const wait = takeUse(`portal:${config.id}`, REQUESTS_PER_DAY, 24 * 60 * 60_000);
+    if (wait > 0) throw jobSearchError("rate-limited", config.id, { detail: `${url.pathname}: ${REQUESTS_PER_DAY} requests in 24 hours`, info, retryAfterMs: wait });
     await paced(config, context.signal);
     const timeout = AbortSignal.timeout(config.timeoutSeconds * 1000);
     let response: Response;
     // A host the user or the tests named is theirs to reach; an added config's own hosts must be public.
-    const send = guarded && !ownHosts.has(url.hostname) ? guardedFetch : fetch;
-    try {
-      response = await send(url, {
+        try {
+      response = await fetch(url, {
         headers: { accept: ACCEPT[config.kind], ...headers },
         signal: context.signal ? AbortSignal.any([context.signal, timeout]) : timeout,
         redirect: "manual",
@@ -379,16 +378,13 @@ function namesOf(names: readonly string[]): string {
   return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : (shown[0] ?? "");
 }
 
-/**
- * The adapter for a config. `guarded`, for a portal the user added (E23-3):
- * its hosts are reached only when they resolve to the public internet.
- */
-export function portalAdapter(config: PortalConfig, { guarded = false }: { guarded?: boolean } = {}): PortalAdapter {
+/** The adapter for a config. */
+export function portalAdapter(config: PortalConfig): PortalAdapter {
   const info = errorInfo(config);
 
   /** One answer's postings, read whole, and the page after it. */
   async function ask(url: URL, headers: Record<string, string>, values: TemplateValues, fields: PortalFields, context: PortalContext): Promise<SearchPage> {
-    const answer = await answerOf(config, url, headers, reachOf(config, fields, context, guarded), context);
+    const answer = await answerOf(config, url, headers, reachOf(config, fields, context), context);
     const data = parsed(config, answer.text, answer.url);
 
     const found = (config.kind === "jobposting" && !config.search.items) || config.search.items === "$" ? data : at(data, config.search.items!);
@@ -467,7 +463,7 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
     if (unread.length === entries.length) {
       // Every one answered "not here": the names are wrong, not the portal. Like a wrong key, it's the
       // user's to fix, so it isn't logged (the names are theirs).
-      if (errors.every((error) => error.problem === "changed")) throw new JobSearchError("key", `${config.name} couldn't read ${namesOf(unread)}. Check ${unread.length === 1 ? "it" : "them"} in Settings → Job search.`);
+      if (errors.every((error) => error.problem === "changed")) throw new JobSearchError("key", `${config.name} couldn't read ${namesOf(unread)}. Check ${unread.length === 1 ? "it" : "them"} in Settings → Job sources.`);
       throw errors.find((error) => error.problem !== "changed") ?? errors[0];
     }
     const seen = new Set<string>();
@@ -489,7 +485,7 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
       const values = { ...fieldValues(config, fields), base: baseOf(config, fields, context), id: posting.externalId };
       try {
         const { url, headers } = requestFor(config, how, values, fields);
-        const answer = await answerOf(config, url, headers, reachOf(config, fields, context, guarded), context);
+        const answer = await answerOf(config, url, headers, reachOf(config, fields, context), context);
         const text = textOf(read(parsed(config, answer.text, answer.url), how.description, { tables: config.maps, values }), 100_000);
         if (text) return text;
       } catch (error) {

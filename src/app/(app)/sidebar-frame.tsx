@@ -10,20 +10,15 @@ import { cn } from "@/lib/cn";
 import { isCurrent, NAV } from "@/lib/nav";
 import { APPLICATION_SIDEBAR_COOKIE, rememberPreference, SIDEBAR_COOKIE } from "@/lib/ui-preferences";
 
-const CollapsedContext = createContext<{ collapsed: boolean; expand: () => void }>({ collapsed: false, expand: () => {} });
+const CollapsedContext = createContext(false);
 
 /** Whether the sidebar is collapsed to its icons, for the parts that need more than CSS. */
 export function useSidebarCollapsed(): boolean {
-  return use(CollapsedContext).collapsed;
-}
-
-/** Opens a collapsed sidebar, for a part that needs its full width (the update notice). */
-export function useExpandSidebar(): () => void {
-  return use(CollapsedContext).expand;
+  return use(CollapsedContext);
 }
 
 /** hunt: the places a phone's tab bar keeps in reach; the rest are in the menu. */
-const TAB_HREFS = ["/", "/apply", "/jobs", "/applications"];
+const TAB_HREFS = ["/", "/jobs", "/applications", "/profile"];
 const TABS = TAB_HREFS.map((href) => NAV.flatMap((group) => group.items).find((item) => item.href === href)!);
 
 /** Below this width (Tailwind's lg), the sidebar is a menu that slides in, and a tab bar sits at the bottom. */
@@ -108,7 +103,7 @@ export function SidebarFrame({
   const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
   return (
-    <CollapsedContext value={{ collapsed, expand: () => change(false) }}>
+    <CollapsedContext value={collapsed}>
       <aside
         ref={aside}
         id="sidebar"

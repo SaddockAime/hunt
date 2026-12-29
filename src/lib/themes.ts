@@ -141,18 +141,11 @@ export function contrastRatio(a: string, b: string): number {
 /** Whether an accent is dark enough for small text on white (4.5:1). */
 export const readableOnWhite = (accent: string) => contrastRatio(accent, "#ffffff") >= 4.5;
 
-/** A colour's name: an accent swatch's, Minimal's grey, or else its hex value. */
-export function accentName(accent: string): string {
-  const value = accent.toLowerCase();
-  if (value === "#6f6a62") return "Stone";
-  return ACCENTS.find((entry) => entry.value === value)?.name ?? value;
-}
-
 /**
  * Section titles: underlined, small caps or plain, or small caps after an
  * accent bar or on a pale band of the accent (document.module.css draws those two).
  */
-export const HEADING_STYLES: Record<
+const HEADING_STYLES: Record<
   HeadingStyle,
   {
     label: string;
@@ -212,13 +205,6 @@ export function squeeze(density: DensityMetrics, level: number): DensityMetrics 
   };
 }
 
-export const LAYOUTS: Record<ThemeLayout, { label: string }> = {
-  [ThemeLayout.SINGLE]: { label: "Single column" },
-  [ThemeLayout.SIDE_HEADINGS]: { label: "Side headings" },
-  [ThemeLayout.SPLIT]: { label: "Sidebar left" },
-  [ThemeLayout.SPLIT_END]: { label: "Sidebar right" },
-};
-
 /** Whether a layout has a sidebar. */
 export const hasSidebar = (layout: ThemeLayout) => layout === ThemeLayout.SPLIT || layout === ThemeLayout.SPLIT_END;
 
@@ -227,26 +213,6 @@ export const hasSidebar = (layout: ThemeLayout) => layout === ThemeLayout.SPLIT 
  * resume's, unless it follows the theme's layout (APP-4). Other layouts stay.
  */
 export const withoutSidebar = (layout: ThemeLayout) => (hasSidebar(layout) ? ThemeLayout.SINGLE : layout);
-
-export const ALIGNMENTS: Record<ThemeAlign, { label: string }> = {
-  [ThemeAlign.LEFT]: { label: "Left" },
-  [ThemeAlign.CENTER]: { label: "Centered" },
-};
-
-export const HEADER_STYLES: Record<HeaderStyle, { label: string }> = {
-  [HeaderStyle.PLAIN]: { label: "Plain" },
-  [HeaderStyle.BANNER]: { label: "Banner" },
-};
-
-export const SIDEBAR_STYLES: Record<SidebarStyle, { label: string }> = {
-  [SidebarStyle.PLAIN]: { label: "Plain" },
-  [SidebarStyle.TINTED]: { label: "Tinted" },
-};
-
-export const DATE_STYLES: Record<DateStyle, { label: string }> = {
-  [DateStyle.INLINE]: { label: "Beside the title" },
-  [DateStyle.TIMELINE]: { label: "Timeline" },
-};
 
 /**
  * Photo shapes (#224), with their size in page units in the header and in the
@@ -257,13 +223,6 @@ export const PHOTO_SHAPES: Record<PhotoShape, { label: string; header: { width: 
   [PhotoShape.ROUNDED]: { label: "Rounded square", header: { width: 80, height: 80 }, sidebar: { width: 104, height: 104 } },
   [PhotoShape.SQUARE]: { label: "Square", header: { width: 80, height: 80 }, sidebar: { width: 104, height: 104 } },
   [PhotoShape.PORTRAIT]: { label: "Portrait", header: { width: 72, height: 96 }, sidebar: { width: 96, height: 128 } },
-};
-
-export const PHOTO_POSITIONS: Record<PhotoPosition, { label: string }> = {
-  [PhotoPosition.HEADER_END]: { label: "End of the header" },
-  [PhotoPosition.HEADER_START]: { label: "Start of the header" },
-  [PhotoPosition.ABOVE_NAME]: { label: "Above the name" },
-  [PhotoPosition.SIDEBAR]: { label: "Top of the sidebar" },
 };
 
 /** The sidebar layout's column width and the gap next to it. */

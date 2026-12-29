@@ -4,9 +4,9 @@ import { formatShortDate } from "@/lib/dates";
 // An application's notes and history (E8-9, APP-14): private notes merged
 // with its status changes and when it was created, newest first. Dates are
 // formatted here, on the server. hunt: with its record (ApplicationEvent):
-// what the user approved and sent themselves, what an app only suggested,
-// the replies and follow-ups they logged by hand; and its mail from Gmail,
-// its interviews and its offer, so the whole journey is in one list.
+// what the user approved and sent themselves, and the replies and follow-ups
+// they logged by hand; and its interviews and its offer, so the whole journey
+// is in one list.
 
 export type ActivityEntry =
   | { kind: "note"; id: string; body: string; date: string; edited: boolean }
@@ -23,18 +23,15 @@ export type ActivityEntry =
       /** Still to come: an interview that's planned. */
       upcoming?: boolean;
     }
-  | { kind: "email"; id: string; incoming: boolean; who: string; subject: string; date: string }
   | { kind: "created"; id: "created"; date: string };
 
 /** One line of an application's record, as the page read it (application-events.ts). */
 export type RecordLine =
   | { id: string; kind: "APPROVED"; at: Date }
   | { id: string; kind: "SAFETY_ACKNOWLEDGED"; at: Date }
-  | { id: string; kind: "SENT_CONFIRMED"; at: Date; via: SentVia | null; by?: "autopilot" }
-  | { id: string; kind: "SENT_SUGGESTED"; at: Date }
+  | { id: string; kind: "SENT_CONFIRMED"; at: Date; via: SentVia | null }
   | { id: string; kind: "REPLY_LOGGED"; at: Date; reply: ReplyKind; text: string; summary: string }
-  | { id: string; kind: "FOLLOW_UP_SENT"; at: Date }
-  | { id: string; kind: "AUTOPILOT_ALLOWED"; at: Date };
+  | { id: string; kind: "FOLLOW_UP_SENT"; at: Date };
 
 /** What each kind of reply is called, wherever one is logged or shown. */
 export const REPLY_LABELS: Record<ReplyKind, string> = {
@@ -62,22 +59,12 @@ const SENT_HOW: Record<SentVia, string> = {
   OTHER: "You said you sent it another way. hunt sent nothing",
 };
 
-const AUTOPILOT_SENT_HOW: Record<SentVia, string> = {
-  GMAIL: "Autopilot sent it with Gmail, after you approved it",
-  EMAIL: "Autopilot sent it from your mailbox, after you approved it",
-  PORTAL: "Autopilot sent it on their site, after you approved it",
-  OTHER: "Autopilot sent it, after you approved it",
-};
-
 /** What a line of the record says. */
 export function recordText(line: RecordLine): string {
   if (line.kind === "APPROVED") return "You approved it";
   if (line.kind === "SAFETY_ACKNOWLEDGED") return "You marked it as sent after the scam warning";
-  if (line.kind === "SENT_SUGGESTED") return "An app connected to hunt said you sent it. Waiting for your answer";
   if (line.kind === "REPLY_LOGGED") return REPLY_LINES[line.reply];
   if (line.kind === "FOLLOW_UP_SENT") return "You followed up";
-  if (line.kind === "AUTOPILOT_ALLOWED") return "You let autopilot send it";
-  if (line.by === "autopilot") return AUTOPILOT_SENT_HOW[line.via ?? "OTHER"];
   return line.via ? SENT_HOW[line.via] : "You said you sent it. hunt sent nothing";
 }
 
@@ -96,7 +83,6 @@ export function activityTimeline({
   notes,
   events,
   record = [],
-  emails = [],
   interviews = [],
   offer = null,
   createdAt,
@@ -105,8 +91,6 @@ export function activityTimeline({
   notes: { id: string; body: string; createdAt: Date; updatedAt: Date }[];
   events: { id: string; to: ApplicationStatus; at: Date }[];
   record?: RecordLine[];
-  /** Its mail from Gmail, either way. */
-  emails?: { id: string; incoming: boolean; who: string; subject: string; sentAt: Date }[];
   /** Its interview rounds that have a date. */
   interviews?: { id: string; round: number; at: Date }[];
   /** When the offer was written down, and what it pays when that's known. */
@@ -139,10 +123,6 @@ export function activityTimeline({
         ...(line.kind === "REPLY_LOGGED" && replyBody(line) ? { body: replyBody(line) } : {}),
         ...(line.kind === "REPLY_LOGGED" || line.kind === "FOLLOW_UP_SENT" ? { removable: line.id } : {}),
       },
-    })),
-    ...emails.map((email) => ({
-      at: email.sentAt,
-      entry: { kind: "email" as const, id: email.id, incoming: email.incoming, who: email.who, subject: email.subject, date: formatShortDate(email.sentAt, now) },
     })),
     ...interviews.map((interview) => ({
       at: interview.at,

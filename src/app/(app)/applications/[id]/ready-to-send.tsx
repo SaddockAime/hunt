@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { useSafeTransition } from "@/hooks/use-safe-transition";
 
-import { AutopilotLine } from "@/components/autopilot-line";
 import { DownloadPdfButton } from "@/components/documents/download-pdf-button";
 import { EmployerCheck } from "@/components/employer-check";
 import { SafetyNotice } from "@/components/safety-notice";
@@ -15,7 +14,6 @@ import { Input } from "@/components/ui/input";
 import type { AnswerItem } from "@/lib/answers";
 import { attachedNames, mailtoHref, type EmailFiles, type EmailParts } from "@/lib/application-email";
 import type { AppliedBefore } from "@/lib/applied-before";
-import type { AutopilotState } from "@/lib/autopilot/data";
 import type { ApplyHow } from "@/lib/apply-way";
 import { copyText } from "@/lib/copy-text";
 import type { Basics } from "@/lib/profile";
@@ -25,14 +23,13 @@ import type { SafetyCheck } from "@/lib/safety/rules";
 import { saveApplyWay, savePostingLink } from "./actions";
 import { AppliedBeforeNotice, ApplyBy, CopyChip, FormQuestions, StillOpenNotice, type ApplyByDay } from "./apply-helpers";
 import { MailAppSteps } from "./mail-app-steps";
-import { SendWithGmail, type GmailSender } from "./send-with-gmail";
 import { MarkAsSent } from "./status-control";
 
 // Ready to send (hunt, C9): everything a Draft needs to go out, in one
 // place, for the employer's own form or email: their page, the PDFs, and
-// what forms ask for, a click to copy each. Nothing goes out without the
-// user's click: an email only on "Send now" in its confirmation, a form only
-// by the user on the employer's site. Mark as sent says the user did.
+// what forms ask for, a click to copy each. hunt sends and submits nothing:
+// the user sends the email from their own mail app and the form on the
+// employer's site, and Mark as sent says they did.
 
 /** What application forms ask for most, in the order they ask, from the profile's basics. */
 const FIELDS: readonly { key: keyof Basics; label: string }[] = [
@@ -65,9 +62,6 @@ export function ReadyToSend({
   aiReady = false,
   email = null,
   files = { resume: null, letter: null },
-  sender = null,
-  onEmailSent,
-  autopilot = null,
 }: {
   applicationId: string;
   /** The saved link to the posting, or "". */
@@ -98,12 +92,6 @@ export function ReadyToSend({
   email?: EmailParts | null;
   /** In the session: the PDFs' file names, which a sent email attaches. */
   files?: EmailFiles;
-  /** In the session: who the email goes out from when a mailbox or Gmail can send; null when only the mail app can. */
-  sender?: GmailSender | null;
-  /** In the session: the email went out on the user's "Send now". */
-  onEmailSent?: () => void;
-  /** hunt: where it stands with autopilot, on the application's page; null when autopilot has nothing of it. */
-  autopilot?: AutopilotState | null;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   // The way the user chose here shows at once; the server's answer follows when the page is read again.
@@ -135,11 +123,10 @@ export function ReadyToSend({
           </h2>
           <p className="text-meta text-muted">
             {byEmail ? "This posting asks for an email. Send it with these." : "Apply on the employer's page with these."}
-            {autopilot ? "" : " hunt never sends anything for you."}
+            {" "}hunt never sends anything for you.
           </p>
         </div>
       )}
-      {!inSession && autopilot && <AutopilotLine applicationId={applicationId} state={autopilot} />}
 
       {/* Before anything goes out: what to look at first, when there's something. */}
       {inSession && <StillOpenNotice applicationId={applicationId} hasLink={Boolean(postingUrl)} />}
@@ -155,8 +142,6 @@ export function ReadyToSend({
               address={how.email}
               email={email}
               files={files}
-              sender={sender}
-              onSent={onEmailSent}
               copy={copy}
               copied={copied}
             />
@@ -196,7 +181,7 @@ export function ReadyToSend({
                 </DownloadPdfButton>
               )}
             </div>
-            <p className="text-meta text-muted">{downloadHint(byEmail, inSession && Boolean(sender?.from))}</p>
+            <p className="text-meta text-muted">{downloadHint(byEmail)}</p>
           </Step>
         )}
 
@@ -271,11 +256,10 @@ export function ReadyToSend({
 }
 
 /** Where the downloaded PDFs go, and what to do with them. */
-function downloadHint(byEmail: boolean, sendsFromHere: boolean): string {
+function downloadHint(byEmail: boolean): string {
   if (!byEmail) {
     return "They save to your Downloads folder. On their site, choose the resume where the form asks for a resume or CV, and the letter where it asks for a cover letter, or paste the letter's text with the button below.";
   }
-  if (sendsFromHere) return "Sending from here attaches them by itself. For your mail app, download them first: they save to your Downloads folder.";
   return "Download them, they save to your Downloads folder, then attach them to the email.";
 }
 
@@ -291,8 +275,8 @@ function EmailTabLink({ applicationId, children }: { applicationId: string; chil
 
 /**
  * Step 1 in the session when the posting asks for an email: the email itself,
- * to send from the connected mailbox (after its confirmation) or from the
- * user's own mail app, so the session never has to be left for it. Before
+ * to send from the user's own mail app, so the session never has to be left
+ * for it. Before
  * it's written, the Email tab opens in a new tab, which keeps the session.
  */
 function SessionEmail({
@@ -300,8 +284,6 @@ function SessionEmail({
   address,
   email,
   files,
-  sender,
-  onSent,
   copy,
   copied,
 }: {
@@ -310,8 +292,6 @@ function SessionEmail({
   address: string;
   email: EmailParts | null;
   files: EmailFiles;
-  sender: GmailSender | null;
-  onSent?: () => void;
   copy: (key: string, label: string, value: string) => Promise<void>;
   copied: string | null;
 }) {
@@ -354,28 +334,12 @@ function SessionEmail({
         {email.body}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {sender?.from && (
-          <SendWithGmail applicationId={applicationId} sender={sender} to={to} subject={email.subject} attachments={attachments} sentBefore={false} onSent={onSent} undoable={false} />
-        )}
         <CopyChip label="Message" title="The email's text, to paste into your mail app" done={copied === "body"} onClick={() => void copy("body", "The message", email.body)} />
         <a href={mailtoHref({ ...email, to: shown })} className={buttonClassName("secondary", "sm")}>
           Open in mail app
         </a>
       </div>
-      {sender?.from ? (
-        <p className="text-meta text-muted">“Send” shows what goes out and asks once more. It attaches your PDFs itself and moves this application to Sent.</p>
-      ) : (
-        <>
-          <MailAppSteps hasFiles={attachments.length > 0} done="I applied" />
-          <p className="text-meta text-muted">
-            To send straight from hunt next time, with the PDFs attached for you,{" "}
-            <a href="/settings?section=mailbox" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">
-              connect your mailbox in Settings
-            </a>
-            .
-          </p>
-        </>
-      )}
+      <MailAppSteps hasFiles={attachments.length > 0} done="I applied" />
       <EmailTabLink applicationId={applicationId}>Change the email</EmailTabLink>
     </div>
   );

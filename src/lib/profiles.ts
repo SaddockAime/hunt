@@ -77,19 +77,6 @@ export async function loadSidebarProfiles(db: Db = prisma): Promise<SidebarProfi
 }
 
 /**
- * The profile a connector tool asked for (E24-6), by its id or its name
- * (any case), or the first when none was given; an error naming them all
- * when it's unknown.
- */
-export async function profileNamed(asked: string | undefined, db: Db = prisma): Promise<ProfileSummary | { error: string }> {
-  const profiles = await listProfiles(db);
-  const wanted = asked?.trim();
-  if (!wanted) return profiles[0];
-  const found = profiles.find((profile) => profile.id === wanted) ?? profiles.find((profile) => profile.name.trim().toLowerCase() === wanted.toLowerCase());
-  return found ?? { error: `There's no profile called "${wanted}". The profiles are: ${profiles.map((profile) => `"${profile.name}"`).join(", ")}.` };
-}
-
-/**
  * A profile's settings (its Base resume and entry orders). Nothing in the
  * database ties the theme to its row, so a deleted custom theme reads as
  * Editorial here.

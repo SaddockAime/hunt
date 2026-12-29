@@ -11,8 +11,8 @@ test.afterAll(async () => {
 test("the dashboard's Get started list links to each step and hides for good", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/");
   const list = page.getByRole("region", { name: "Get started" });
-  await expect(list).toContainText(/\d of 8 done\./);
-  await list.getByRole("link", { name: /^Turn on the job agent/ }).click();
+  await expect(list).toContainText(/\d of 6 done\./);
+  await list.getByRole("link", { name: /^Turn on the daily search/ }).click();
   await expect(page).toHaveURL("/settings?section=agent");
 
   await page.goto("/");
@@ -28,8 +28,8 @@ test("Help is in the sidebar, with each part linked from the top", async ({ page
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Help" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Help" })).toBeVisible();
   const contents = page.getByRole("navigation", { name: "On this page" });
-  await expect(contents.getByRole("link")).toHaveCount(9);
+  await expect(contents.getByRole("link")).toHaveCount(8);
   await contents.getByRole("link", { name: "Words hunt uses" }).click();
   await expect(page).toHaveURL(/#words$/);
-  await expect(page.getByRole("region", { name: "Words hunt uses" }).getByRole("term")).toContainText(["Score", "Coverage", "Job agent"]);
+  await expect(page.getByRole("region", { name: "Words hunt uses" }).getByRole("term")).toContainText(["Score", "Coverage", "Daily search"]);
 });

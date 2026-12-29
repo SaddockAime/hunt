@@ -53,12 +53,6 @@ describe("applicationFlag (E27-2)", () => {
     expect(flag({ status: ApplicationStatus.SCREENING, lastStatusChange: daysAgo(11) })?.text).toBe("Quiet for 11 days");
   });
 
-  it("puts a waiting reply first", () => {
-    expect(flag({ status: ApplicationStatus.SENT, sentAt: daysAgo(14), waitingReplies: 1 })).toEqual({ kind: "reply", text: "A reply is waiting", due: null, soon: true });
-    expect(flag({ status: ApplicationStatus.INTERVIEW, waitingReplies: 2 })?.text).toBe("2 replies are waiting");
-    expect(flag({ status: ApplicationStatus.REJECTED, waitingReplies: 1 })).toBeNull();
-  });
-
   it("gives the next interview's time and round, and asks after one that's passed", () => {
     const at = new Date("2026-11-19T13:00:00Z");
     expect(flag({ status: ApplicationStatus.INTERVIEW, nextInterviewAt: at, round: 2 })).toEqual({
@@ -95,8 +89,8 @@ describe("daysQuiet", () => {
   });
 });
 
-describe("mail restarts the quiet (E29-7)", () => {
-  it("counts from the latest email, in or out, when that's after the last change", () => {
+describe("contact restarts the quiet (E29-7)", () => {
+  it("counts from the latest contact, when that's after the last change", () => {
     const fields = { lastStatusChange: daysAgo(12), sentAt: daysAgo(12), updatedAt: daysAgo(12) };
     expect(daysQuiet({ ...fields, lastContactAt: daysAgo(3) }, now)).toBe(3);
     expect(quietSince({ ...fields, lastContactAt: daysAgo(20) })).toEqual(daysAgo(12));

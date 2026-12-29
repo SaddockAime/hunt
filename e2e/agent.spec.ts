@@ -2,7 +2,7 @@ import { expect, test } from "./test";
 
 import { fakeJobSearches, resetData, sql } from "./support";
 
-// The job agent end to end (E16, E22-8): turned on in Settings, run now
+// The daily search end to end (E16, E22-8): turned on in Settings, run now
 // against the fake JSearch and the fake AI, what it found in Positions, a
 // draft prepared there and approved on the Agent screen, a posting
 // dismissed, and a second run that brings none of them back.
@@ -22,13 +22,14 @@ test("finds, scores, drafts and dismisses, and never brings a posting back", { t
   await page.getByLabel("Country").selectOption("nl");
   await page.getByRole("button", { name: "Save search" }).click();
   await expect(page.getByRole("switch", { name: "Design roles" })).toBeVisible();
-  await page.getByRole("switch", { name: "Run the job agent" }).click();
-  await expect(page.getByRole("switch", { name: "Run the job agent" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("switch", { name: "Run the daily search" }).click();
+  await expect(page.getByRole("switch", { name: "Run the daily search" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("All changes saved")).toBeVisible();
 
   // Run now: one search, three postings scored, two in the queue.
   const searches = await fakeJobSearches();
-  await page.getByRole("link", { name: "Agent", exact: true }).click();
+  await page.goto("/jobs");
+  await page.getByRole("link", { name: /^See what it found/ }).click();
   await expect(page).toHaveURL("/agent");
   await page.getByRole("button", { name: "Run all now" }).click();
   await expect(page.getByText("2 new postings are waiting for a look.").first()).toBeVisible({ timeout: 30_000 });
@@ -59,7 +60,7 @@ test("finds, scores, drafts and dismisses, and never brings a posting back", { t
   await page.goto("/applications?view=table");
   await expect(page.locator(`a[href="/applications/${draft.id}"]`)).toHaveCount(0);
   await page.goto(`/applications/${draft.id}`);
-  await expect(page.getByRole("link", { name: "From the job agent · waiting for review" })).toHaveAttribute("href", "/agent");
+  await expect(page.getByRole("link", { name: "From the daily search · waiting for review" })).toHaveAttribute("href", "/agent");
 
   // Approve it: a normal Draft application now, still unsent.
   await page.goto("/agent");

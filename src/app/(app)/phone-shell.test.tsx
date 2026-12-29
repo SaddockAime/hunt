@@ -42,14 +42,14 @@ describe("the phone's tab bar", () => {
   it("keeps the places used most in reach, the current one marked", () => {
     pathname = "/jobs";
     renderShell();
-    expect(within(tabs()).getAllByRole("link").map((link) => link.textContent)).toEqual(["Dashboard", "To apply", "Positions", "Applications"]);
-    expect(within(tabs()).getByRole("link", { name: "Positions" })).toHaveAttribute("aria-current", "page");
-    expect(within(tabs()).getByRole("link", { name: "Dashboard" })).not.toHaveAttribute("aria-current");
+    expect(within(tabs()).getAllByRole("link").map((link) => link.textContent)).toEqual(["Home", "Jobs", "Applications", "Profile"]);
+    expect(within(tabs()).getByRole("link", { name: "Jobs" })).toHaveAttribute("aria-current", "page");
+    expect(within(tabs()).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   });
 
-  it("says how many drafts wait to go out", () => {
-    renderShell({ "/apply": 3 });
-    expect(within(tabs()).getByRole("link", { name: "To apply 3 waiting" })).toBeInTheDocument();
+  it("says how many wait, on the place they wait at", () => {
+    renderShell({ "/applications": 3 });
+    expect(within(tabs()).getByRole("link", { name: "Applications 3 waiting" })).toBeInTheDocument();
   });
 
   it("isn't there on a wide window, where the sidebar is", () => {

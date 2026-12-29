@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "./test";
 
-import { resetData, sql } from "./support";
+import { DEMO_USER, resetData, sql } from "./support";
 
 // What employers ask for on the Profile page (E33-3): counted from saved
 // postings scored for the profile, with Add and "I don't have this".
@@ -16,7 +16,7 @@ async function expectAccessible(page: Page) {
 
 /** A saved posting scored for the profile, asking for these skills. */
 async function scored(id: string, company: string, skills: [string, boolean][]) {
-  await sql(`INSERT INTO "Posting" (id, source, "externalId", company, title, "savedAt", "updatedAt") VALUES ($1, 'JSEARCH', $1, $2, 'Product Designer', now(), now())`, [id, company]);
+  await sql(`INSERT INTO "Posting" ("userId", id, source, "externalId", company, title, "savedAt", "updatedAt") VALUES (${DEMO_USER}, $1, 'JSEARCH', $1, $2, 'Product Designer', now(), now())`, [id, company]);
   const [{ id: profileId }] = await sql<{ id: string }>(`SELECT id FROM "Profile" ORDER BY sort, "createdAt" LIMIT 1`);
   const requirements = skills.map(([skill, covered], index) => ({ text: `Line ${index}`, mustHave: true, covered, evidence: null, skill }));
   await sql(

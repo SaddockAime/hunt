@@ -162,7 +162,7 @@ export function factorText(line: FactorLine): string {
   return line.max === 0 ? `${label}: ${line.reason}` : `${label} ${Math.round(line.points)}/${line.max}: ${line.reason}`;
 }
 
-/** The breakdown as score-posting's reasons and red flags, for screens and stores that keep plain lines (the agent's drafts, the connector). */
+/** The breakdown as score-posting's reasons and red flags, for screens and stores that keep plain lines (the agent's drafts). */
 export function fitLines(breakdown: Breakdown): { reasons: string[]; redFlags: string[] } {
   const missing = breakdown.requirements.filter((requirement) => requirement.mustHave && !requirement.covered);
   return {

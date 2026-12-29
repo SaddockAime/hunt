@@ -1,7 +1,7 @@
 import "server-only";
 
-import { getSitePage } from "@/lib/startups/http";
-import { robotsAllowed } from "@/lib/startups/robots";
+import { getSitePage } from "@/lib/web/http";
+import { robotsAllowed } from "@/lib/web/robots";
 
 // hunt: "Still open?". Before the user spends time on an application, one
 // polite request to the posting's own page: a page that's gone, or that says

@@ -2,13 +2,15 @@ name: Release notes
 
 # A release's notes are written in this repository, in docs/releases/<tag>.md
 # (v1.17.0.md), so they're reviewed and kept like the rest of the docs. Pushing
-# a changed notes file to main puts it on that tag's GitHub release. A tag's
-# release gets its notes from the same file when desktop.yml creates it.
-# Nothing else about a release changes: not the tag, the image or the downloads.
+# a changed notes file to main puts it on that tag's GitHub release, making the
+# release if the tag exists without one; so does pushing the tag afterwards.
+# The tag and the image don't change.
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
+    # Not looked at for a tag.
     paths: ["docs/releases/v*.md"]
 
 permissions:
@@ -36,7 +38,11 @@ jobs:
           AFTER: ${{ github.sha }}
         run: |
           set -eu
-          changed=$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- 'docs/releases/v*.md')
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            changed=$(ls "docs/releases/$GITHUB_REF_NAME.md" 2>/dev/null || true)
+          else
+            changed=$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- 'docs/releases/v*.md')
+          fi
           [ -n "$changed" ] || { echo "No notes changed."; exit 0; }
           status=0
           for file in $changed; do
@@ -47,9 +53,10 @@ jobs:
             tag=$(basename "$file" .md)
             if gh release view "$tag" >/dev/null 2>&1; then
               gh release edit "$tag" --notes-file "$file" && echo "Updated the notes of $tag."
+            elif git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              gh release create "$tag" --title "$tag" --notes-file "$file" --verify-tag && echo "Released $tag."
             else
-              # The tag's release doesn't exist yet: desktop.yml uses this file when it makes it.
-              echo "No release for $tag yet; nothing to update."
+              echo "No tag $tag yet; nothing to update."
             fi
           done
           exit $status

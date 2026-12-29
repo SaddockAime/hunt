@@ -10,7 +10,6 @@ export { tailorResume } from "./tailor-resume";
 export { writeCoverLetter } from "./write-cover-letter";
 export { writeEmail } from "./write-email";
 export { classifyReply } from "./classify-reply";
-export { draftReply } from "./draft-reply";
 export { scorePosting } from "./score-posting";
 export { answerQuestion } from "./answer-question";
 export { answerForm } from "./answer-form";

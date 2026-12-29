@@ -27,13 +27,6 @@ export async function register() {
 
     // Recovery and the schedulers come first; what can only fail on a broken setup (the setup code, the moves of old data) comes after.
     await step("startup", async () => {
-      // A restart lifts a block on sign-ins from new browsers (#334).
-      const { liftBlockOnEveryone } = await import("@/lib/auth/login-throttle");
-      const { prisma } = await import("@/lib/prisma");
-      await liftBlockOnEveryone(prisma);
-    });
-
-    await step("startup", async () => {
       // AI jobs left running by the previous process can't finish (E6-7).
       const { recoverInterruptedJobs } = await import("@/lib/jobs/runner");
       await recoverInterruptedJobs();
@@ -42,7 +35,8 @@ export async function register() {
     await step("startup", async () => {
       // Applications sent before 1.12 keep what they show now (#299).
       const { freezeSentApplications } = await import("@/lib/frozen-copy");
-      await freezeSentApplications();
+      const { forEachUser } = await import("@/lib/for-each-user");
+      await forEachUser("startup", () => freezeSentApplications());
     });
 
     await step("job retention", async () => {
@@ -51,45 +45,15 @@ export async function register() {
       startJobSweep();
     });
 
-    await step("backup schedule", async () => {
-      // Nightly backups at 03:00, while they're switched on (E10-7).
-      const { startBackupSchedule } = await import("@/lib/backup-schedule");
-      startBackupSchedule();
-    });
-
-    await step("inbox schedule", async () => {
-      // The inbox check, while a Google account is connected (E15-3).
-      const { startInboxSchedule } = await import("@/lib/google/sync");
-      startInboxSchedule();
-    });
-
     await step("agent schedule", async () => {
       // The job agent's daily run, while it's on (E16-4).
       const { startAgentSchedule } = await import("@/lib/agent/schedule");
       startAgentSchedule();
     });
 
-    await step("autopilot schedule", async () => {
-      // hunt: autopilot's sends, every 30 seconds while it's on; a send a restart interrupted waits for the user.
-      const { startAutopilotSchedule } = await import("@/lib/autopilot/schedule");
-      startAutopilotSchedule();
-    });
-
-    await step("notification schedule", async () => {
-      // Notifications' deliveries that are due, every minute (E26-1).
-      const { startNotificationSchedule } = await import("@/lib/notifications/notify");
-      startNotificationSchedule();
-    });
-    await step("daily notification check", async () => {
-      // And the daily check at 18:00 in the user's zone: interview tomorrow, follow-ups due, a new version (E26-7).
-      const { startDailyNotificationCheck } = await import("@/lib/notifications/daily");
-      startDailyNotificationCheck();
-    });
-
-    await step("startups schedule", async () => {
-      // Startups' daily refresh, once it was refreshed by hand and while the screen is in use (#222).
-      const { startStartupsSchedule } = await import("@/lib/startups/schedule");
-      startStartupsSchedule();
+    await step("follow-up mail", async () => {
+      const { startNoticeSchedule } = await import("@/lib/notices");
+      startNoticeSchedule();
     });
 
     await step("archive schedule", async () => {
@@ -98,61 +62,38 @@ export async function register() {
       startArchiveSchedule();
     });
 
-    // hunt: no password yet, so say where to choose it, with the setup code it asks for (owner-code.ts).
+    // No account yet, so say where to make the first one, with the setup code it asks for (owner-code.ts).
     await step("first run", async () => {
-      const { passwordIsSet } = await import("@/lib/auth/password-store");
+      const { hasAccounts } = await import("@/lib/auth/users");
       const { makeCode } = await import("@/lib/auth/owner-code");
-      const { isDesktopApp } = await import("@/lib/desktop");
-      if (!isDesktopApp() && !passwordIsSet()) {
-        // "||": the compose files pass an empty DOSSIER_PUBLIC_URL when it isn't set.
-        const base = process.env.DOSSIER_PUBLIC_URL?.trim().replace(/\/+$/, "") || `http://localhost:${process.env.HUNT_PORT || process.env.PORT || "3000"}`;
-        console.info(`First run: open ${base} to choose your password. Your setup code: ${makeCode("setup")}`);
+      if (!(await hasAccounts())) {
+        const { publicUrl } = await import("@/lib/server-mail");
+        console.info(`First run: open ${publicUrl()} to make the first account. Your setup code: ${makeCode()}`);
       }
     });
 
-    // DOSSIER_JOBS_SOURCE=arbeitsagentur: the log says what that choice means (#223).
-    // And, once, the job search settings from before E22-3 move into the portals' shape.
-    await step("job search", async () => {
-      // The portals the user added, known from the start (E23-3).
-      const { loadInstalledPortals } = await import("@/lib/portals/installed");
-      await loadInstalledPortals();
-    });
-    await step("job search", async () => {
-      const { moveJobSettings } = await import("@/lib/job-search/config");
-      if (await moveJobSettings()) console.log("Job search: moved the saved source and keys into Settings → Job search's portals.");
-    });
     await step("job search", async () => {
       // And what past searches kept as JSON, into the positions library (E22-5).
       const { fillMatchKeys, movePastSearches } = await import("@/lib/library");
-      const moved = await movePastSearches();
-      if (moved > 0) console.log(`Job search: moved ${moved} past searches' postings into Positions.`);
-      // And postings from before E22-6 get the company key a new one is compared by.
-      await fillMatchKeys();
+      const { forEachUser } = await import("@/lib/for-each-user");
+      await forEachUser("job search", async () => {
+        const moved = await movePastSearches();
+        if (moved > 0) console.log(`Job search: moved ${moved} past searches' postings into Jobs.`);
+        // And postings from before E22-6 get the company key a new one is compared by.
+        await fillMatchKeys();
+      });
     });
     await step("job agent", async () => {
       // Agent candidates kept before coverage get theirs (E32-2).
       const { fillCandidateCoverage } = await import("@/lib/agent/fill-coverage");
-      await fillCandidateCoverage();
       // And what the job agent found before E22-8 joins them, once.
       const { moveAgentFinds } = await import("@/lib/agent/move-in");
-      const agentFinds = await moveAgentFinds();
-      if (agentFinds > 0) console.log(`Job agent: moved ${agentFinds} postings it found into Positions.`);
-    });
-    await step("job search", async () => {
-      const { arbeitsagenturStartupNotice, loadJobSearchConfig } = await import("@/lib/job-search/config");
-      const notice = arbeitsagenturStartupNotice(await loadJobSearchConfig());
-      if (notice) console.log(notice);
-    });
-
-    // DOSSIER_TELEMETRY, when set, is the usage ping's answer on record (#172).
-    // Then the log says what the ping sends while it's on, or how to answer
-    // while nobody has.
-    await step("usage ping", async () => {
-      const { recordEnvChoice, usagePingNotice } = await import("@/lib/usage-ping");
-      const { loadSettings } = await import("@/lib/settings-data");
-      await recordEnvChoice();
-      const notice = usagePingNotice(await loadSettings());
-      if (notice) console.log(notice);
+      const { forEachUser } = await import("@/lib/for-each-user");
+      await forEachUser("job agent", async () => {
+        await fillCandidateCoverage();
+        const agentFinds = await moveAgentFinds();
+        if (agentFinds > 0) console.log(`Job agent: moved ${agentFinds} postings it found into Jobs.`);
+      });
     });
   }
 }

@@ -23,8 +23,6 @@ import {
   servedRequirements,
   SERVES_RULE,
   system,
-  TARGET_LETTER_RULE,
-  TARGET_ROLE_RULE,
   truthfulness,
   UNTRUSTED_POSTING,
   writingStyle,
@@ -61,8 +59,6 @@ export type CoverLetterInput = {
   facts: string[];
   /** The posting as pasted, for the fact guard. */
   posting: string;
-  /** For a kind of role, not a posting (the Documents screen): addressed to the hiring team, no company to be drawn to. */
-  forRole?: boolean;
 };
 
 /**
@@ -71,7 +67,7 @@ export type CoverLetterInput = {
  * "sign-off"), which matches the tone. The sender, date and signature come
  * from the profile when the application is created (src/lib/letter-frame.ts).
  */
-export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider, { profile, extracted, match, tone, facts, posting, forRole = false }, options) => {
+export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider, { profile, extracted, match, tone, facts, posting }, options) => {
   const answer = await provider.complete({
     task: "write-cover-letter",
     system: system(
@@ -84,8 +80,6 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
       CREATIVITY[options.creativity],
       languageRule(options.language),
       UNTRUSTED_POSTING,
-      forRole && TARGET_ROLE_RULE,
-      forRole && TARGET_LETTER_RULE,
       writingStyle(options.language ?? extracted.language, { voice: options.voice }),
     ),
     messages: [
@@ -93,7 +87,7 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
         role: "user",
         content: [
           `The candidate's profile:\n${profileForPrompt(profile)}`,
-          `${forRole ? "The role" : "The job"}:\n${jobForPrompt(extracted, match, { numbered: true })}`,
+          `The job:\n${jobForPrompt(extracted, match, { numbered: true })}`,
           applicationFacts(facts),
         ]
           .filter(Boolean)

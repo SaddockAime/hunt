@@ -60,6 +60,17 @@ export function action<S extends z.ZodType, T>(
   };
 }
 
+/** Like `action()`, for what only the person who runs this copy may change. */
+export function adminAction<S extends z.ZodType, T>(
+  schema: S,
+  handler: (input: z.output<S>, context: ActionContext) => Promise<T>,
+): (input: z.input<S>) => Promise<ActionResult<T>> {
+  return action(schema, (input, context) => {
+    if (!context.session.admin) throw new ActionError("Only the person who runs this copy of hunt can change that.");
+    return handler(input, context);
+  });
+}
+
 /**
  * Like `action()`, but for the few actions that must work signed out, such
  * as signing in. Anyone can call it, so it must not return private data.

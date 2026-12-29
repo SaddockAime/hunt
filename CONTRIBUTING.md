@@ -8,7 +8,7 @@ Please read the four rules below before you start. I'll close a pull request tha
 
 Generating code with AI is easy. The hard part is keeping the product the way it should be. Nowadays anyone can code, but building something that brings value is hard. Therefore, discussion is more important than ever.
 
-I've decided that I no longer accept any pull request that adds a feature without first discussing why it's needed and why it's good for people. A new feature, or a change to how something already works, starts as an issue, not as a pull request: say what you need it for, and wait until we've agreed on whether it fits and on a clear path for it before you write code. Some of hunt's limits and defaults are there on purpose, such as the job agent's limit of ten requests to each job source a day, which keeps people within JSearch's free plan.
+I've decided that I no longer accept any pull request that adds a feature without first discussing why it's needed and why it's good for people. A new feature, or a change to how something already works, starts as an issue, not as a pull request: say what you need it for, and wait until we've agreed on whether it fits and on a clear path for it before you write code. Some of hunt's limits and defaults are there on purpose, such as the daily search's limit of ten requests to each job source a day.
 
 If a pull request that adds a feature doesn't link an issue in which the feature has been discussed and a clear path for it given, it will be closed, no matter how good the feature is.
 
@@ -18,18 +18,18 @@ Bug fixes don't need an issue first, and neither do small corrections to text or
 
 Many AI services speak OpenAI's API, and hunt's **OpenAI-compatible** provider works with any of them: you enter the server's address, your API key and the model. OpenRouter, DeepSeek, Ollama's cloud, vLLM and Azure OpenAI are all used this way. So try the service with OpenAI-compatible first.
 
-- **It works:** there's nothing to add. If the setup guide doesn't name it, open an issue and it can be added.
+- **It works:** there's nothing to add. If Settings → AI key doesn't name it, open an issue and it can be added.
 - **It almost works,** because the server differs in a small way (its API is at another path, it needs a header, every request needs a field): add an entry in [`src/lib/ai/providers/servers.ts`](src/lib/ai/providers/servers.ts) and a test in `servers.test.ts`, not a provider of its own. The AI provider section of DEVELOPMENT.md explains how.
-- **It can't work:** only then add a provider. That means the service's API isn't OpenAI's, as with Anthropic, or a feature needs the server's own API, as with LM Studio loading a model with enough context. Say in its issue what you tried with OpenAI-compatible and what failed.
+- **It can't work:** only then add a provider. That means the service's API isn't OpenAI's, as with Anthropic, or a feature needs the server's own API. Say in its issue what you tried with OpenAI-compatible and what failed.
 
 ## 3. Before adding a job source, check what it does with the user's data
 
-A job source receives a search from the user's server and nothing more: the keywords, place, country, radius and filters, never anything from the profile ([PRIVACY.md](PRIVACY.md)). A new source has to keep to that.
+A job source receives a search from hunt's server and nothing more: the keywords, place, country, radius and filters, never anything from the profile ([PRIVACY.md](PRIVACY.md)). A new source has to keep to that.
 
 - **Send only what the search needs.** No name, email, profile, resume or applications, and nothing that ties searches to a person beyond the key the source itself requires.
 - **Check the source before writing code.** Read its privacy policy and terms. It mustn't gather information about the people searching or build profiles of them. Link both in its issue, and say what it collects.
-- **Keep it on the server.** Searches go from hunt's server to the source's own address. The browser never talks to a job source, so it can't be tracked there.
-- **Update PRIVACY.md.** Its table says who receives what, and a new source adds itself there.
+- **Keep it on the server.** Searches go to the source's own address. The browser never talks to a job source, so it can't be tracked there.
+- **Update PRIVACY.md.** Its table says who receives what, and a new source adds its name there.
 
 ## 4. AI-written code is welcome, but review it yourself first
 

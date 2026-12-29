@@ -4,9 +4,10 @@ import path from "node:path";
 
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { runAsEveryone } from "@/lib/current-user";
 import { buildExport } from "@/lib/data-export";
 import { importExport, parseExport } from "@/lib/data-import";
-import { createTestClient, resetDatabase, TEST_PROFILE_ID } from "@/test/db";
+import { createTestClient, resetDatabase, TEST_PROFILE_ID, TEST_USER_ID } from "@/test/db";
 
 import { seedBuiltIns } from "../../../../prisma/seed/built-ins";
 import { seedDemo } from "../../../../prisma/seed/demo";
@@ -20,7 +21,7 @@ vi.mock("@/lib/prisma", async () => {
   return { prisma: db.client };
 });
 vi.mock("@/lib/auth/session", () => ({
-  getSession: async () => ({ persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) }),
+  getSession: async () => ({ userId: "owner", email: "owner@example.org", admin: true, persistent: false, issuedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const redirected = vi.hoisted(() => ({ to: "" }));
@@ -40,13 +41,27 @@ const prisma = () => db.client!;
 const now = new Date(2026, 8, 28, 12);
 const snapshot = async () => JSON.stringify({ ...(await buildExport(prisma(), { now })), exportedAt: null });
 
+/** The snapshot with each row's id, and each mention of it, replaced by the order it first appears in. */
+function numbered(exported: string): string {
+  // The record is ordered by time and then id, so lines made at the same moment are put in their kind's order.
+  const data = JSON.parse(exported) as { applications: { record: { at: string; kind: string }[] }[] };
+  for (const application of data.applications) application.record.sort((a, b) => a.at.localeCompare(b.at) || a.kind.localeCompare(b.kind));
+  const json = JSON.stringify(data);
+  // The rows' own ids, not the names of a document's parts such as "summary".
+  const ids = [...new Set([...json.matchAll(/"id":"([\w-]{20,}|first|mine)"/g)].map((match) => match[1]))];
+  const number = new Map(ids.map((id, index) => [id, `#${index}`]));
+  return json.replace(/(?<=["\\:])[\w-]+(?=["\\])/g, (word) => number.get(word) ?? word);
+}
+
 beforeEach(async () => {
   dataDir.path = await mkdtemp(path.join(tmpdir(), "dossier-delete-"));
-  await mkdir(path.join(dataDir.path, "backups"));
-  await writeFile(path.join(dataDir.path, "backups", "dossier-backup-nightly-2026-09-27-030000.json"), "{}");
+  for (const owner of [TEST_USER_ID, "other"]) {
+    await mkdir(path.join(dataDir.path, "downloads", owner), { recursive: true });
+    await writeFile(path.join(dataDir.path, "downloads", owner, "pdfs.zip"), "zip");
+  }
   redirected.to = "";
   await resetDatabase(prisma());
-  await seedBuiltIns(prisma());
+  await runAsEveryone(() => seedBuiltIns(prisma()));
   await seedDemo(prisma(), { now });
   await prisma().theme.create({ data: { id: "mine", name: "Mine", headFont: "GEIST", bodyFont: "GEIST", accent: "#224466" } });
   await prisma().setting.create({ data: { key: "paper", value: "LETTER" } });
@@ -58,7 +73,7 @@ afterAll(async () => {
 });
 
 describe("deleteEverything (E10-8)", () => {
-  it("wipes all user data and the backups, keeps the built-in themes, and lands on the dashboard", async () => {
+  it("wipes all their data and downloads, keeps the built-in themes, and lands on the dashboard", async () => {
     // A saved posting from Find jobs goes too (E14-9).
     await prisma().posting.create({ data: { source: "JSEARCH", externalId: "job-1", savedAt: new Date() } });
     await prisma().postingSearch.create({ data: { source: "JSEARCH", query: {}, postings: [] } });
@@ -67,18 +82,10 @@ describe("deleteEverything (E10-8)", () => {
     const search = await prisma().agentSearch.create({ data: { name: "Design", query: {} } });
     await prisma().agentCandidateSearch.create({ data: { candidateId: candidate.id, searchId: search.id, searchName: "Design" } });
     await prisma().postingScore.create({ data: { source: "JSEARCH", externalId: "job-1", profileId: TEST_PROFILE_ID, score: 80, reasons: [], redFlags: [], scoredWith: "score-posting@1" } });
-    // And Startups, with the fingerprints of ones removed for good (#222).
-    await prisma().startup.create({ data: { source: "HN", externalId: "1", company: "Acme", roles: [], emails: [], links: [], reasons: [] } });
-    await prisma().startupBlock.create({ data: { hash: "a".repeat(64) } });
     // hunt: the companies never shown, and what was found about employers.
     await prisma().blockedCompany.create({ data: { companyKey: "shady deals", name: "Shady Deals" } });
     await prisma().employerCheck.create({ data: { companyKey: "acme", findings: {}, checkedWith: "hunt-employer@1" } });
     await prisma().answer.create({ data: { question: "Salary expectation", answer: "RWF 1,200,000 a month" } });
-    // A posting pasted for Claude chat, and the connector, which goes off (#221).
-    await prisma().claudePaste.create({ data: { text: "A posting", expiresAt: new Date(Date.now() + 60_000) } });
-    await prisma().setting.create({ data: { key: "connectorEnabledAt", value: "2026-10-23T09:00:00.000Z" } });
-    // And the tokens AI requests used (#290).
-    await prisma().aiUsage.create({ data: { task: "extract-posting", provider: "ANTHROPIC", model: "claude-sonnet-5", inputTokens: 900, outputTokens: 300 } });
     // And the sections the user made (#298).
     await prisma().customSection.create({ data: { profileId: TEST_PROFILE_ID, title: "Awards", items: { create: { title: "Best Paper" } } } });
     await expect(deleteEverything({ confirm: "DELETE" })).rejects.toThrow("NEXT_REDIRECT");
@@ -88,11 +95,8 @@ describe("deleteEverything (E10-8)", () => {
       prisma().postingSearch.count(),
       prisma().agentCandidate.count(),
       prisma().postingScore.count(),
-      prisma().startup.count(),
-      prisma().startupBlock.count(),
       prisma().blockedCompany.count(),
       prisma().employerCheck.count(),
-      prisma().claudePaste.count(),
       prisma().application.count(),
       prisma().document.count(),
       prisma().skill.count(),
@@ -105,16 +109,16 @@ describe("deleteEverything (E10-8)", () => {
       prisma().profileField.count(),
       prisma().setting.count(),
       prisma().job.count(),
-      prisma().aiUsage.count(),
       prisma().theme.count({ where: { builtIn: false } }),
     ]);
-    expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(counts).toEqual(counts.map(() => 0));
     expect(await prisma().agentSearch.count()).toBe(0);
     expect(await prisma().agentCandidateSearch.count()).toBe(0);
     // hunt: the saved answers for forms.
     expect(await prisma().answer.count()).toBe(0);
     expect(await prisma().theme.count({ where: { builtIn: true } })).toBe(12);
-    expect(await readdir(dataDir.path)).toEqual([]);
+    // Only their own downloads: the other person's stay.
+    expect(await readdir(path.join(dataDir.path, "downloads"))).toEqual(["other"]);
   });
 
   it("does nothing without DELETE typed exactly", async () => {
@@ -130,6 +134,7 @@ describe("deleteEverything (E10-8)", () => {
 
     if (!file.ok) throw new Error(file.error);
     await importExport(prisma(), file.data);
-    expect(await snapshot()).toBe(before);
+    // Every row comes back under a new id, so the two are compared with the ids numbered as they appear.
+    expect(numbered(await snapshot())).toBe(numbered(before));
   });
 });

@@ -4,7 +4,6 @@ import OpenAI from "openai";
 import { zodResponseFormat } from "openai/helpers/zod";
 import type { ReasoningEffort } from "openai/resources/shared";
 
-import type { UsageSink } from "@/lib/usage";
 
 import { AiError, TOO_LONG } from "../errors";
 import { BaseProvider, SCHEMA_REFUSED, withJsonSchema, type ChatAnswer, type ChatCall } from "../provider";
@@ -82,14 +81,13 @@ export class OpenAICompatibleProvider extends BaseProvider {
   private readonly server: Server | undefined;
 
   constructor(
-    readonly kind: "OPENAI" | "LOCAL" | "MISTRAL" | "LMSTUDIO",
+    readonly kind: "OPENAI" | "MISTRAL",
     baseURL: string,
     apiKey: string | null,
     model: string | null,
     timeoutMs: number,
-    onUsage?: UsageSink,
   ) {
-    super(model, timeoutMs, onUsage);
+    super(model, timeoutMs);
     this.baseURL = apiAddress(baseURL);
     this.server = serverAt(this.baseURL);
     // Local servers often need no key, but the SDK insists on one. It isn't
@@ -100,8 +98,8 @@ export class OpenAICompatibleProvider extends BaseProvider {
       timeout: timeoutMs,
       maxRetries: 1,
       defaultHeaders: { ...(apiKey ? {} : { Authorization: null }), ...this.server?.headers?.() },
-      // With a key attached, no redirects to other hosts (E11-5).
-      fetch: apiKey ? keyGuardedFetch(timedFetch(timeoutMs)) : timedFetch(timeoutMs),
+      // No redirects to other hosts, which would carry the key or what's asked along (E11-5).
+      fetch: keyGuardedFetch(timedFetch(timeoutMs)),
     });
   }
 
@@ -215,8 +213,6 @@ export class OpenAICompatibleProvider extends BaseProvider {
       },
       { signal: call.signal },
     );
-    // Thinking is in the completion tokens. Not every server sends a usage.
-    call.used({ input: completion.usage?.prompt_tokens ?? null, output: completion.usage?.completion_tokens ?? null });
     const choice = completion.choices[0];
     // Mistral says `model_length` when the context ran out instead.
     const finish: string | undefined = choice?.finish_reason;

@@ -16,7 +16,7 @@ import { addNote, deleteNote, restoreNote, updateNote } from "./actions";
  * The Notes tab (E8-9, APP-14): private notes, each dated, with the
  * application's status changes and creation in one timeline, newest first.
  * hunt: its whole journey is in it: what the user approved and sent, replies
- * and follow-ups, its mail, interviews and offer. Notes never go to the AI.
+ * and follow-ups, its interviews and offer. Notes never go to the AI.
  */
 export function NotesTab({ applicationId, activity }: { applicationId: string; activity: ActivityEntry[] }) {
   const [draft, setDraft] = useState("");
@@ -103,8 +103,6 @@ export function NotesTab({ applicationId, activity }: { applicationId: string; a
                   <span className="size-2 rounded-full border border-faint" />
                 ) : entry.kind === "record" ? (
                   <span className={entry.upcoming ? "size-2 rounded-sm border border-primary" : "size-2 rounded-sm bg-primary"} />
-                ) : entry.kind === "email" ? (
-                  <span className="size-2 rotate-45 bg-muted" />
                 ) : (
                   <span className="size-2 rounded-full bg-ink" />
                 )}
@@ -190,11 +188,7 @@ export function NotesTab({ applicationId, activity }: { applicationId: string; a
               ) : (
                 <p className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3 text-sm">
                   <span className="min-w-0 break-words">
-                    {entry.kind === "status"
-                      ? `Moved to ${statusInfo(entry.status).label}`
-                      : entry.kind === "email"
-                        ? `${entry.incoming ? `Email from ${entry.who}` : "You sent an email"}${entry.subject.trim() ? `: ${entry.subject.trim()}` : ""}`
-                        : "Created"}
+                    {entry.kind === "status" ? `Moved to ${statusInfo(entry.status).label}` : "Created"}
                   </span>
                   <span className="text-label text-muted">{entry.date}</span>
                 </p>

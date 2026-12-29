@@ -7,32 +7,32 @@ import { useEffect, type ReactNode } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { nextSetupStep, previousSetupStep, SETUP_RAIL, SETUP_STEPS, setupHref, type SetupStep } from "@/lib/setup-guide";
+import { SETUP_RAIL, SETUP_STEPS, setupHref, type SetupStep } from "@/lib/setup-guide";
 
 import { saveSetupGuide } from "./actions";
 
 /**
- * The setup guide's page (E21): the steps, the step on screen, and Back and
- * Continue. Continue says Skip until the step is done. Each step is
- * remembered as it opens, and Done or "Leave setup" finishes the guide.
+ * The setup guide's page: the steps, the step on screen, and on the CV step a
+ * way on. Each step is remembered as it opens; "Leave setup" finishes the
+ * guide.
  */
 export function SetupFrame({
   step,
   title,
   lead,
-  complete,
+  complete = false,
   children,
 }: {
   step: SetupStep;
   title: string;
   lead?: ReactNode;
-  /** The step is set up, so the guide can go on rather than skip it. */
-  complete: boolean;
+  /** The CV step has a name, so the guide can go on rather than skip it. */
+  complete?: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
   useEffect(() => {
-    void saveSetupGuide({ step, finished: step === "done" });
+    void saveSetupGuide({ step, finished: false });
   }, [step]);
 
   const leave = async () => {
@@ -40,7 +40,6 @@ export function SetupFrame({
     router.push("/");
   };
   const at = SETUP_STEPS.indexOf(step);
-  const next = nextSetupStep(step);
 
   return (
     <div className="mx-auto flex max-w-[820px] flex-col gap-8 px-4 py-8 sm:px-8">
@@ -49,43 +48,38 @@ export function SetupFrame({
           <BrandMark className="size-8" />
           <span className="font-serif text-[22px] font-medium">hunt</span>
         </div>
-        {step !== "done" && (
-          <Button variant="text" size="sm" onClick={() => void leave()}>
-            Leave setup
-          </Button>
-        )}
+        <Button variant="text" size="sm" onClick={() => void leave()}>
+          Leave setup
+        </Button>
       </header>
 
-      {step !== "start" && step !== "done" && (
+      {step !== "start" && (
         <nav aria-label="Setup steps">
           <ol className="flex flex-wrap gap-x-1 gap-y-2">
-            {SETUP_RAIL.map((entry, index) => {
-              const position = SETUP_STEPS.indexOf(entry.step);
-              return (
-                <li key={entry.step}>
-                  <Link
-                    href={setupHref(entry.step)}
-                    aria-current={entry.step === step ? "step" : undefined}
+            {SETUP_RAIL.map((entry, index) => (
+              <li key={entry.step}>
+                <Link
+                  href={setupHref(entry.step)}
+                  aria-current={entry.step === step ? "step" : undefined}
+                  className={cn(
+                    "flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 text-meta text-muted hover:bg-hover hover:text-ink",
+                    entry.step === step && "bg-selected font-medium text-ink hover:bg-selected",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
                     className={cn(
-                      "flex items-center gap-2 rounded-full py-1.5 pr-3.5 pl-1.5 text-meta text-muted hover:bg-hover hover:text-ink",
-                      entry.step === step && "bg-selected font-medium text-ink hover:bg-selected",
+                      "grid size-6 place-items-center rounded-full border border-line-strong text-xs tabular-nums",
+                      SETUP_STEPS.indexOf(entry.step) < at && "border-primary bg-primary text-on-primary",
+                      entry.step === step && "border-ink",
                     )}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "grid size-6 place-items-center rounded-full border border-line-strong text-xs tabular-nums",
-                        position < at && "border-primary bg-primary text-on-primary",
-                        entry.step === step && "border-ink",
-                      )}
-                    >
-                      {index + 1}
-                    </span>
-                    {entry.name}
-                  </Link>
-                </li>
-              );
-            })}
+                    {index + 1}
+                  </span>
+                  {entry.name}
+                </Link>
+              </li>
+            ))}
           </ol>
         </nav>
       )}
@@ -98,21 +92,11 @@ export function SetupFrame({
         {children}
       </main>
 
-      {step !== "start" && step !== "done" && (
-        <footer className="flex items-center justify-between gap-3 border-t border-line pt-5">
-          <Link href={setupHref(previousSetupStep(step))} className={buttonClassName("text")}>
-            ← Back
+      {step === "profile" && (
+        <footer className="flex items-center justify-end border-t border-line pt-5">
+          <Link href={setupHref("jobs")} className={buttonClassName(complete ? "primary" : "secondary", "md", complete ? "hover:text-on-primary" : "")}>
+            {complete ? "Continue →" : "Skip this step →"}
           </Link>
-          {complete ? (
-            <Link href={setupHref(next)} className={buttonClassName("primary", "md", "hover:text-on-primary")}>
-              Continue →
-            </Link>
-          ) : (
-            <Link href={setupHref(next)} className={buttonClassName("secondary")}>
-              {/* hunt: AI is optional; say what skipping it means. */}
-              {step === "ai" ? "Continue without AI →" : "Skip this step →"}
-            </Link>
-          )}
         </footer>
       )}
     </div>

@@ -8,12 +8,10 @@ import { demoProfile } from "@/lib/demo-profile";
 import { DEFAULT_SECTION_LAYOUT } from "@/lib/resume-sections";
 import { BUILT_IN_THEMES } from "@/lib/themes";
 
-import { themeFile } from "@/lib/theme-file";
-
-import { deleteTheme, duplicateTheme, importTheme, saveResumeSections, saveTheme, setBaseResumeLanguage, setBaseTheme, setFitBaseResume } from "./actions";
+import { deleteTheme, saveResumeSections, setBaseResumeLanguage, setBaseTheme, setFitBaseResume } from "./actions";
 import { ResumeWorkspace, type ResumeWorkspaceProps } from "./resume-workspace";
 
-vi.mock("./actions", () => ({ setBaseTheme: vi.fn(), saveTheme: vi.fn(), duplicateTheme: vi.fn(), deleteTheme: vi.fn(), importTheme: vi.fn(), saveResumeSections: vi.fn(), setFitBaseResume: vi.fn(), setBaseResumeLanguage: vi.fn() }));
+vi.mock("./actions", () => ({ setBaseTheme: vi.fn(), deleteTheme: vi.fn(), saveResumeSections: vi.fn(), setFitBaseResume: vi.fn(), setBaseResumeLanguage: vi.fn() }));
 vi.mock("../profile/profiles-actions", () => ({ newProfile: vi.fn(), renameProfileAction: vi.fn(), deleteProfileAction: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/components/toast", () => {
@@ -161,48 +159,6 @@ describe("ResumeWorkspace", () => {
     expect(toast).toHaveBeenCalledWith("That theme doesn't exist anymore.");
   });
 
-  it("previews the draft while you customise, and discards it on Cancel (RES-3)", async () => {
-    render(<ResumeWorkspace {...props} />);
-    await userEvent.click(screen.getByRole("tab", { name: "Customize" }));
-    expect(previewLabel()).toBe("My theme");
-    await userEvent.click(within(screen.getByRole("radiogroup", { name: "Accent" })).getByRole("radio", { name: "Plum" }));
-    const page = screen.getByRole("article", { name: "Resume" });
-    expect(page.style.getPropertyValue("--accent")).toBe("#6b4f8a");
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("tab", { name: "Themes", selected: true })).toBeInTheDocument();
-    expect(previewLabel()).toBe("Modern");
-    expect(page.style.getPropertyValue("--accent")).toBe("#2f5d8a");
-  });
-
-  it("saves the draft as your base theme (RES-4)", async () => {
-    vi.mocked(saveTheme).mockImplementation(async ({ id, ...draft }) => ({
-      ok: true,
-      data: { ...draft, id: id ?? "c1", builtIn: false },
-      toast: `Saved “${draft.name}”. It's now your base resume theme.`,
-    }));
-    render(<ResumeWorkspace {...props} />);
-    await userEvent.click(screen.getByRole("button", { name: /Make your own theme/ }));
-    await userEvent.clear(screen.getByLabelText("Theme name"));
-    await userEvent.type(screen.getByLabelText("Theme name"), "Blue airy");
-    await userEvent.click(within(screen.getByRole("radiogroup", { name: "Spacing" })).getByRole("radio", { name: "Airy" }));
-    await userEvent.click(screen.getByRole("button", { name: "Save theme" }));
-
-    expect(saveTheme).toHaveBeenCalledWith(
-      expect.objectContaining({ id: null, name: "Blue airy", headFont: "GEIST", density: "AIRY" }),
-    );
-    expect(toast).toHaveBeenCalledWith("Saved “Blue airy”. It's now your base resume theme.");
-    expect(await screen.findByRole("button", { name: "Blue airy theme, in use" })).toBeInTheDocument();
-    expect(previewLabel()).toBe("Blue airy");
-  });
-
-  it("keeps the draft when saving fails", async () => {
-    vi.mocked(saveTheme).mockResolvedValue({ ok: false, error: "Something went wrong." });
-    render(<ResumeWorkspace {...props} />);
-    await userEvent.click(screen.getByRole("tab", { name: "Customize" }));
-    await userEvent.click(screen.getByRole("button", { name: "Save theme" }));
-    expect(toast).toHaveBeenCalledWith("Something went wrong.");
-    expect(screen.getByLabelText("Theme name")).toHaveValue("My theme");
-  });
 });
 
 describe("managing themes (E5-7)", () => {
@@ -210,16 +166,9 @@ describe("managing themes (E5-7)", () => {
 
   beforeEach(() => vi.mocked(toast).mockReset());
 
-  it("duplicates the theme in use, which becomes the one in use", async () => {
-    const user = userEvent.setup();
-    vi.mocked(duplicateTheme).mockResolvedValueOnce({ ok: true, data: { ...BUILT_IN_THEMES[1], id: "c2", name: "Modern copy", builtIn: false } });
+  it("keeps built-in themes, which can't be deleted", () => {
     render(<ResumeWorkspace {...props} />);
-    expect(screen.getByText("In use:")).toHaveTextContent("In use: Modern");
-    // Built-in themes can't be deleted.
     expect(screen.queryByRole("button", { name: /^Delete/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Duplicate Modern" }));
-    expect(duplicateTheme).toHaveBeenCalledWith({ profileId: "p1", id: "modern" });
-    expect(screen.getByRole("button", { name: "Modern copy theme, in use" })).toBeInTheDocument();
   });
 
   it("asks before deleting, says how many applications use the theme, then falls back", async () => {
@@ -235,34 +184,14 @@ describe("managing themes (E5-7)", () => {
     expect(screen.getByRole("button", { name: "Editorial theme, in use" })).toBeInTheDocument();
   });
 
-  it("exports the theme in use as a file", async () => {
+  it("keeps the theme when deleting it fails", async () => {
     const user = userEvent.setup();
-    const createObjectURL = vi.fn(() => "blob:theme");
-    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      expect(this.download).toBe("Modern.dossier-theme.json");
-    });
-    render(<ResumeWorkspace {...props} />);
-    await user.click(screen.getByRole("button", { name: "Export Modern" }));
-    expect(click).toHaveBeenCalled();
-    const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
-    expect(JSON.parse(await blob.text())).toEqual(themeFile(BUILT_IN_THEMES.find((theme) => theme.id === "modern")!));
-    click.mockRestore();
-  });
-
-  it("imports a theme file, and explains one it can't use", async () => {
-    const user = userEvent.setup();
-    const file = themeFile({ ...BUILT_IN_THEMES[0], name: "Shared" });
-    vi.mocked(importTheme).mockResolvedValueOnce({ ok: true, data: { ...BUILT_IN_THEMES[0], id: "c3", name: "Shared", builtIn: false } });
-    const { container } = render(<ResumeWorkspace {...props} />);
-    const input = container.querySelector<HTMLInputElement>("input[type=file]")!;
-    await user.upload(input, new File([JSON.stringify(file)], "Shared.dossier-theme.json", { type: "application/json" }));
-    expect(importTheme).toHaveBeenCalledWith({ profileId: "p1", file });
-    expect(screen.getByRole("button", { name: "Shared theme, in use" })).toBeInTheDocument();
-
-    await user.upload(input, new File(["{\"hello\":1}"], "other.json", { type: "application/json" }));
-    expect(toast).toHaveBeenCalledWith("That file isn't a hunt theme.");
-    expect(importTheme).toHaveBeenCalledTimes(1);
+    vi.mocked(deleteTheme).mockResolvedValueOnce({ ok: false, error: "That theme doesn't exist anymore." });
+    render(<ResumeWorkspace {...props} themes={[...BUILT_IN_THEMES, custom]} baseThemeId="c1" />);
+    await user.click(screen.getByRole("button", { name: "Delete Quiet green…" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete theme" }));
+    expect(toast).toHaveBeenCalledWith("That theme doesn't exist anymore.");
+    expect(screen.getByRole("button", { name: "Quiet green theme, in use" })).toBeInTheDocument();
   });
 });
 

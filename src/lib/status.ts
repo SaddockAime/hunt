@@ -127,3 +127,15 @@ export function undoChange(event: {
     sentAt: event.previousSentAt,
   };
 }
+
+const RANK: Record<ApplicationStatus, number> = { DRAFT: 0, SENT: 1, SCREENING: 2, INTERVIEW: 3, OFFER: 4, ACCEPTED: 5, REJECTED: 5, DECLINED: 5 };
+
+/**
+ * Whether a reply's status is worth suggesting: it moves the application
+ * forward, or a rejection closes one still in progress. Never backwards.
+ */
+export function worthSuggesting(current: ApplicationStatus, suggested: ApplicationStatus | null): boolean {
+  if (!suggested || suggested === current) return false;
+  if (suggested === ApplicationStatus.REJECTED) return isInProgress(current);
+  return isInProgress(current) && RANK[suggested] > RANK[current];
+}

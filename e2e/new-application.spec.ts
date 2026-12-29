@@ -66,16 +66,6 @@ test("adds an application sent before Dossier, without documents (public #129)",
   await expect(page.getByRole("button", { name: "Status: Screening" })).toBeVisible();
 });
 
-test("counts the tokens it used on the Usage screen (#290)", async ({ page }) => {
-  await page.goto("/usage");
-  await expect(page.getByRole("heading", { level: 1, name: "Usage" })).toBeVisible();
-  // One reading of the posting, as the fake AI server counts every answer.
-  const reading = page.getByRole("row", { name: /^Reading postings/ });
-  await expect(reading.getByRole("cell")).toHaveText(["1", "1,200", "300", "1,500"]);
-  await expect(page.getByRole("row", { name: /^Writing resumes/ }).getByRole("cell").first()).toHaveText("1");
-  await expect(page.getByText(/^Counting since/)).toBeVisible();
-});
-
 test("won't fetch a posting from the server's own network (E7-8)", async ({ page }) => {
   await page.goto("/new?fresh=1");
   // Filled until it holds: the page may still be coming live, or clearing the draft ?fresh=1 asks for.

@@ -1,15 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import type { UsageEntry } from "@/lib/usage";
-
 import { AiError } from "./errors";
 import { AnthropicProvider, ANTHROPIC_FALLBACK_MODELS } from "./providers/anthropic";
-import { LMSTUDIO_UNREACHABLE, LmStudioProvider } from "./providers/lmstudio";
-import { LocalProvider } from "./providers/local";
 import { MISTRAL_FALLBACK_MODELS, MistralProvider } from "./providers/mistral";
 import { MockProvider } from "./providers/mock";
-import { OllamaProvider } from "./providers/ollama";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
 import { hang, json, refused, stubFetch } from "./test-http";
 
@@ -28,7 +23,6 @@ async function failure(promise: Promise<unknown>): Promise<AiError> {
   return error as AiError;
 }
 
-const ollamaChat = (content: string) => json({ model: "qwen2.5:3b", message: { role: "assistant", content }, done: true });
 const openaiChat = (content: string, finish_reason = "stop") =>
   json({ id: "c1", object: "chat.completion", created: 0, model: "gpt", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason }] });
 const thinkingChat = (content: string, finish_reason = "stop") =>
@@ -53,47 +47,6 @@ const anthropicModel = (id: string, effort: boolean) => {
     capabilities: { effort: { supported: effort, low: level, medium: level, high: level, max: level, xhigh: null } },
   });
 };
-
-describe("OllamaProvider", () => {
-  it("chats through /api/chat with the system prompt first, the creativity as temperature and a roomy context", async () => {
-    const requests = stubFetch(() => ollamaChat("Hello!"));
-    const provider = new OllamaProvider("http://ollama:11434", "qwen2.5:3b", 60_000);
-    expect(await provider.complete({ ...ask, creativity: "FAITHFUL" })).toBe("Hello!");
-    expect(requests[0].url.href).toBe("http://ollama:11434/api/chat");
-    expect(requests[0].body).toMatchObject({
-      model: "qwen2.5:3b",
-      stream: false,
-      messages: [{ role: "system", content: "Be brief." }, { role: "user", content: "Hi" }],
-      options: { temperature: 0.2, num_ctx: 16_384, num_predict: 4096 },
-    });
-  });
-
-  it("never lets the model think, and puts the schema in the instructions for JSON", async () => {
-    const requests = stubFetch(() => ollamaChat('{"name":"Jane","years":9}'));
-    const provider = new OllamaProvider("http://ollama:11434", "qwen3.5:4b", 60_000);
-    await provider.complete({ ...ask, schema: Person });
-    expect(requests[0].body).toMatchObject({ think: false, format: { type: "object" } });
-    expect((requests[0].body as { messages: { content: string }[] }).messages[0].content).toMatch(/^Be brief\.\n\nReply with only a JSON object[\s\S]*"years"/);
-  });
-
-  it("asks for JSON with the schema and validates the answer", async () => {
-    const requests = stubFetch(() => ollamaChat('{"name":"Jane","years":9}'));
-    const provider = new OllamaProvider("http://ollama:11434", "qwen2.5:3b", 60_000);
-    expect(await provider.complete({ ...ask, schema: Person })).toEqual({ name: "Jane", years: 9 });
-    expect(requests[0].body).toMatchObject({ format: { type: "object", required: ["name", "years"] } });
-  });
-
-  it("lists installed models", async () => {
-    stubFetch(() => json({ models: [{ name: "qwen2.5:3b" }, { name: "llama3.1:8b" }] }));
-    expect(await new OllamaProvider("http://ollama:11434", null, 60_000).listModels()).toEqual(["llama3.1:8b", "qwen2.5:3b"]);
-  });
-
-  it("says which model is missing", async () => {
-    stubFetch(() => json({ error: "model 'nope' not found, try pulling it first" }, { status: 404 }));
-    const error = await failure(new OllamaProvider("http://ollama:11434", "nope", 60_000).complete(ask));
-    expect(error).toMatchObject({ kind: "model", message: expect.stringContaining("“nope”") });
-  });
-});
 
 describe("OpenAICompatibleProvider", () => {
   it("chats through /chat/completions with a key and temperature", async () => {
@@ -471,7 +424,7 @@ describe("MistralProvider", () => {
     stubFetch(() => json({ object: "error", message: "This model is not available in your subscription tier", type: "invalid_request_error" }, { status: 403 }));
     expect(await failure(mistral("https://api.mistral.ai/v1").complete(ask))).toMatchObject({
       kind: "model",
-      message: "Your Mistral plan doesn't include “mistral-medium-latest”. Pick another model in Settings → AI provider.",
+      message: "Your Mistral plan doesn't include “mistral-medium-latest”. Pick another model in Settings → AI key.",
     });
   });
 
@@ -504,166 +457,25 @@ describe("MistralProvider", () => {
   });
 });
 
-describe("LmStudioProvider", () => {
-  type Instance = { id: string; config: { context_length: number } };
-  const llm = (key: string, max: number, loaded: Instance[] = []) => ({ type: "llm", key, max_context_length: max, loaded_instances: loaded });
-  const embedding = { type: "embedding", key: "text-embedding-nomic-embed-text-v1.5", max_context_length: 2048, loaded_instances: [] };
-
-  /** A fake LM Studio 0.4 that loads models when asked. */
-  function lmStudio(models: ReturnType<typeof llm>[]) {
-    return stubFetch(({ url, body }) => {
-      if (url.pathname === "/api/v1/models") return json({ models: [...models, embedding] });
-      if (url.pathname === "/api/v1/models/load") {
-        const { model, context_length } = body as { model: string; context_length: number };
-        models.find((entry) => entry.key === model)!.loaded_instances.push({ id: model, config: { context_length } });
-        return json({ type: "llm", instance_id: model, status: "loaded", load_time_seconds: 1 });
-      }
-      return openaiChat('{"name":"Jane","years":9}');
-    });
-  }
-  const make = (model: string, key: string | null = null) => new LmStudioProvider("http://lmstudio:1234/v1/", key, model, 60_000);
-
-  it("loads a model that isn't loaded with 16,384 tokens of context, once for calls at the same time", async () => {
-    const requests = lmStudio([llm("google/gemma-4-e4b", 131_072)]);
-    const provider = make("google/gemma-4-e4b");
-    await Promise.all([provider.complete({ ...ask, schema: Person }), provider.complete({ ...ask, schema: Person })]);
-    const loads = requests.filter((request) => request.url.pathname === "/api/v1/models/load");
-    expect(loads.map((request) => request.body)).toEqual([{ model: "google/gemma-4-e4b", context_length: 16_384 }]);
-    expect(requests.filter((request) => request.url.pathname === "/v1/chat/completions")).toHaveLength(2);
-  });
-
-  it("loads a model with its whole context when that's less", async () => {
-    const requests = lmStudio([llm("small/model", 8_192)]);
-    await make("small/model").complete(ask);
-    expect(requests.find((request) => request.url.pathname === "/api/v1/models/load")?.body).toEqual({ model: "small/model", context_length: 8_192 });
-  });
-
-  it("uses a model loaded with enough context as it is, and says how to fix one with too little", async () => {
-    const requests = lmStudio([
-      llm("roomy/model", 131_072, [{ id: "roomy/model", config: { context_length: 24_064 } }]),
-      llm("tight/model", 131_072, [{ id: "tight/model", config: { context_length: 4_096 } }]),
-    ]);
-    await make("roomy/model").complete(ask);
-    const error = await failure(make("tight/model").complete(ask));
-    expect(error).toMatchObject({ kind: "config", message: expect.stringContaining("loaded with 4,096 tokens of context, and hunt needs 16,384") });
-    expect(requests.some((request) => request.url.pathname === "/api/v1/models/load")).toBe(false);
-    expect(requests.filter((request) => request.url.pathname === "/v1/chat/completions")).toHaveLength(1);
-  });
-
-  it("refuses a model it doesn't have, which LM Studio would answer with another one", async () => {
-    const requests = lmStudio([llm("google/gemma-4-e4b", 131_072)]);
-    expect(await failure(make("no-such-model").complete(ask))).toMatchObject({ kind: "model", message: expect.stringContaining("“no-such-model”") });
-    expect(await failure(make(embedding.key).complete(ask))).toMatchObject({ kind: "model" });
-    expect(requests.some((request) => request.url.pathname === "/v1/chat/completions")).toBe(false);
-  });
-
-  it("turns thinking off for reading tasks, and leaves room for it otherwise", async () => {
-    const requests = lmStudio([llm("thinker", 131_072, [{ id: "thinker", config: { context_length: 32_768 } }])]);
-    await make("thinker").complete({ ...ask, effort: "low" });
-    await make("thinker").complete(ask);
-    const chats = requests.filter((request) => request.url.pathname === "/v1/chat/completions").map((request) => request.body);
-    expect(chats[0]).toMatchObject({ reasoning_effort: "none", max_tokens: 4096 });
-    expect(chats[1]).toMatchObject({ max_tokens: 8192 });
-    expect(chats[1]).not.toHaveProperty("reasoning_effort");
-  });
-
-  it("leaves thinking only its own room, which fits the context it loads", async () => {
-    const models = [llm("thinker", 131_072, [{ id: "thinker", config: { context_length: 16_384 } }])];
-    const requests = stubFetch(({ url }) => (url.pathname === "/api/v1/models" ? json({ models }) : thinkingChat("", "length")));
-    expect(await failure(make("thinker").complete({ ...ask, schema: Person }))).toMatchObject({ kind: "cut-off" });
-    const chats = requests.filter((request) => request.url.pathname === "/v1/chat/completions");
-    expect(chats.map((request) => (request.body as { max_tokens: number }).max_tokens)).toEqual([8192, 4096]);
-  });
-
-  it("asks once more without thinking when the thinking left the answer no room (public #182)", async () => {
-    const models = [llm("thinker", 131_072, [{ id: "thinker", config: { context_length: 16_384 } }])];
-    const requests = stubFetch(({ url, body }) =>
-      url.pathname === "/api/v1/models"
-        ? json({ models })
-        : (body as { reasoning_effort?: string }).reasoning_effort === "none"
-          ? openaiChat('{"name":"Jane","years":9}')
-          : thinkingChat("", "length"),
-    );
-    expect(await make("thinker").complete({ ...ask, schema: Person })).toEqual({ name: "Jane", years: 9 });
-    const chats = requests.filter((request) => request.url.pathname === "/v1/chat/completions").map((request) => request.body);
-    expect(chats).toEqual([expect.not.objectContaining({ reasoning_effort: expect.anything() }), expect.objectContaining({ reasoning_effort: "none", max_tokens: 4096 })]);
-  });
-
-  it("doesn't ask again when an answer without thinking was cut off", async () => {
-    const models = [llm("plain", 131_072, [{ id: "plain", config: { context_length: 16_384 } }])];
-    const requests = stubFetch(({ url }) => (url.pathname === "/api/v1/models" ? json({ models }) : openaiChat("{", "length")));
-    expect(await failure(make("plain").complete({ ...ask, schema: Person }))).toMatchObject({ kind: "cut-off" });
-    expect(requests.filter((request) => request.url.pathname === "/v1/chat/completions")).toHaveLength(1);
-  });
-
-  it("lists chat models only, and sends the token to both APIs", async () => {
-    const requests = lmStudio([llm("nvidia/nemotron-3-nano-4b", 1_048_576), llm("google/gemma-4-e4b", 131_072)]);
-    const provider = make("google/gemma-4-e4b", "lm-token");
-    expect(await provider.listModels()).toEqual(["google/gemma-4-e4b", "nvidia/nemotron-3-nano-4b"]);
-    await provider.complete(ask);
-    expect(requests.map((request) => request.headers.get("authorization"))).toEqual(Array(requests.length).fill("Bearer lm-token"));
-  });
-
-  it("works with LM Studio before 0.4, which has only the OpenAI API", async () => {
-    const requests = stubFetch(({ url }) =>
-      url.pathname === "/api/v1/models"
-        ? json({ error: "Unexpected endpoint or method. (GET /api/v1/models)" })
-        : url.pathname === "/v1/models"
-          ? json({ object: "list", data: [{ id: "old-model", object: "model" }] })
-          : openaiChat("Hello!"),
-    );
-    expect(await make("old-model").listModels()).toEqual(["old-model"]);
-    expect(await make("old-model").complete(ask)).toBe("Hello!");
-    expect(requests.some((request) => request.url.pathname === "/api/v1/models/load")).toBe(false);
-  });
-
-  it("says how to reach LM Studio when nothing listens", async () => {
-    stubFetch(refused);
-    expect(await failure(make("google/gemma-4-e4b").complete(ask))).toMatchObject({ kind: "unreachable", message: LMSTUDIO_UNREACHABLE });
-    expect(await failure(make("google/gemma-4-e4b").listModels())).toMatchObject({ kind: "unreachable", message: LMSTUDIO_UNREACHABLE });
-  });
-});
-
-describe("LocalProvider", () => {
-  it("uses Ollama's own API when the server is Ollama", async () => {
-    const requests = stubFetch(({ url }) => (url.pathname === "/api/version" ? json({ version: "0.34.4" }) : ollamaChat("Hi")));
-    expect(await new LocalProvider("http://ollama-a:11434/", "qwen2.5:3b", 60_000).complete(ask)).toBe("Hi");
-    expect(requests.map((request) => request.url.pathname)).toEqual(["/api/version", "/api/chat"]);
-  });
-
-  it("uses the OpenAI-compatible endpoint for llama.cpp and the like", async () => {
-    const requests = stubFetch(({ url }) => (url.pathname === "/api/version" ? new Response("Not Found", { status: 404 }) : openaiChat("Hi")));
-    expect(await new LocalProvider("http://llamacpp:8080", "local", 60_000).complete(ask)).toBe("Hi");
-    expect(requests.map((request) => request.url.pathname)).toEqual(["/api/version", "/v1/chat/completions"]);
-  });
-
-  it("isn't fooled by LM Studio, which answers /api/version with a 200 and an error", async () => {
-    const requests = stubFetch(({ url }) =>
-      url.pathname === "/api/version" ? json({ error: "Unexpected endpoint or method. (GET /api/version)" }) : openaiChat("Hi"),
-    );
-    expect(await new LocalProvider("http://lmstudio:1234", "google/gemma-4-e4b", 60_000).complete(ask)).toBe("Hi");
-    expect(requests.map((request) => request.url.pathname)).toEqual(["/api/version", "/v1/chat/completions"]);
-  });
-
-  it("says when nothing is listening", async () => {
-    stubFetch(refused);
-    const error = await failure(new LocalProvider("http://nothing:11434", "qwen2.5:3b", 60_000).complete(ask));
-    expect(error).toMatchObject({ kind: "unreachable", retryable: true });
-    expect(error.message).toBe("Couldn't reach the server. Check the address and that it's running.");
+describe("a server that can't be reached", () => {
+  it("says so, and that it's worth trying again", async () => {
+    stubFetch(() => refused());
+    const error = await failure(new OpenAICompatibleProvider("OPENAI", "https://nothing.example/v1", "sk", "gpt-x", 60_000).complete(ask));
+    expect(error).toMatchObject({ kind: "unreachable", retryable: true, message: "Couldn't reach the server. Check the address and that it's running." });
   });
 });
 
 describe("timeouts and cancelling", () => {
   it("gives up after the provider's timeout", async () => {
     stubFetch(hang);
-    const error = await failure(new OllamaProvider("http://ollama:11434", "slow", 50).complete(ask));
+    const error = await failure(new OpenAICompatibleProvider("OPENAI", "https://slow.example/v1", "sk", "slow", 50).complete(ask));
     expect(error.kind).toBe("timeout");
   });
 
   it("stops when the caller cancels", async () => {
     stubFetch(hang);
     const controller = new AbortController();
-    const pending = new OllamaProvider("http://ollama:11434", "slow", 60_000).complete({ ...ask, signal: controller.signal });
+    const pending = new OpenAICompatibleProvider("OPENAI", "https://slow.example/v1", "sk", "slow", 60_000).complete({ ...ask, signal: controller.signal });
     controller.abort();
     expect(await failure(pending)).toMatchObject({ kind: "cancelled", retryable: false });
   });
@@ -678,7 +490,7 @@ describe("test()", () => {
   it("needs a model", async () => {
     expect(await failure(new MockProvider({ model: null }).test())).toMatchObject({
       kind: "config",
-      message: "Choose a model in Settings → AI provider first.",
+      message: "Choose a model in Settings → AI key first.",
     });
   });
 });
@@ -691,117 +503,5 @@ describe("MockProvider", () => {
     expect(provider.calls).toHaveLength(2);
     const wrong = new MockProvider({ reply: () => ({ name: "Jane" }) });
     expect(await failure(wrong.complete({ ...ask, schema: Person }))).toMatchObject({ kind: "invalid-output" });
-  });
-});
-
-describe("token counts (#290)", () => {
-  /** A sink that keeps what it's given. */
-  const counted = () => {
-    const entries: UsageEntry[] = [];
-    return { entries, sink: (entry: UsageEntry) => void entries.push(entry) };
-  };
-  const completion = (content: string, usage?: unknown, finish_reason = "stop", reasoning?: string) =>
-    json({
-      id: "c1",
-      object: "chat.completion",
-      created: 0,
-      model: "gpt",
-      choices: [{ index: 0, message: { role: "assistant", content, ...(reasoning ? { reasoning_content: reasoning } : {}) }, finish_reason }],
-      ...(usage ? { usage } : {}),
-    });
-
-  it("passes Ollama's counts on with the task, the provider and the model", async () => {
-    stubFetch(() => json({ model: "qwen2.5:3b", message: { role: "assistant", content: "Hi" }, done: true, prompt_eval_count: 120, eval_count: 8 }));
-    const { entries, sink } = counted();
-    await new OllamaProvider("http://ollama:11434", "qwen2.5:3b", 60_000, sink).complete({ ...ask, task: "write-email" });
-    expect(entries).toEqual([{ task: "write-email", provider: "LOCAL", model: "qwen2.5:3b", input: 120, output: 8 }]);
-  });
-
-  it("reads an OpenAI-compatible server's usage, and nothing from one that sends none", async () => {
-    let call = 0;
-    stubFetch(() => (call++ === 0 ? completion("Hi", { prompt_tokens: 50, completion_tokens: 900, total_tokens: 950, completion_tokens_details: { reasoning_tokens: 880 } }) : completion("Hi")));
-    const { entries, sink } = counted();
-    const provider = new OpenAICompatibleProvider("OPENAI", "https://usage.example/v1", "sk", "gpt-x", 60_000, sink);
-    await provider.complete(ask);
-    await provider.complete(ask);
-    expect(entries).toEqual([
-      // The thinking is in the completion tokens.
-      { task: "connection-check", provider: "OPENAI", model: "gpt-x", input: 50, output: 900 },
-      { task: "connection-check", provider: "OPENAI", model: "gpt-x", input: null, output: null },
-    ]);
-  });
-
-  it("counts an answer cut off while thinking as well as the one asked again with room", async () => {
-    stubFetch(({ body }) =>
-      (body as { max_tokens: number }).max_tokens > 4096
-        ? completion('{"name":"Jane","years":9}', { prompt_tokens: 60, completion_tokens: 5_000 }, "stop", "Hmm…")
-        : completion("", { prompt_tokens: 60, completion_tokens: 4_096 }, "length", "Hmm…"),
-    );
-    const { entries, sink } = counted();
-    await new OpenAICompatibleProvider("OPENAI", "https://usage-thinker.example/v1", "sk", "glm-5", 60_000, sink).complete({ ...ask, schema: Person });
-    expect(entries.map(({ input, output }) => [input, output])).toEqual([
-      [60, 4_096],
-      [60, 5_000],
-    ]);
-  });
-
-  it("counts both answers when the first didn't match the schema, and still counts answers that end in an error", async () => {
-    const answers = ['{"name":"Jane"}', '{"name":"Jane","years":9}'];
-    stubFetch(() => completion(answers.shift() ?? "", { prompt_tokens: 40, completion_tokens: 10 }));
-    const { entries, sink } = counted();
-    const provider = new OpenAICompatibleProvider("OPENAI", "https://usage-retry.example/v1", "sk", "gpt-x", 60_000, sink);
-    expect(await provider.complete({ ...ask, schema: Person })).toEqual({ name: "Jane", years: 9 });
-    expect(entries).toHaveLength(2);
-    // Wrong twice: an error, after two answers that used tokens.
-    expect(await failure(provider.complete({ ...ask, schema: Person }))).toMatchObject({ kind: "invalid-output" });
-    expect(entries).toHaveLength(4);
-  });
-
-  it("counts nothing for a request the server turns down", async () => {
-    stubFetch(() => json({ error: { message: "Invalid API key" } }, { status: 401 }));
-    const { entries, sink } = counted();
-    await failure(new OpenAICompatibleProvider("OPENAI", "https://usage-401.example/v1", "sk", "gpt-x", 60_000, sink).complete(ask));
-    expect(entries).toEqual([]);
-  });
-
-  it("adds Anthropic's cached input to the input, and counts an answer the model declined", async () => {
-    const message = (stop_reason: string) =>
-      json({
-        id: "m1",
-        type: "message",
-        role: "assistant",
-        model: "claude-sonnet-5",
-        content: [{ type: "text", text: "Hello!" }],
-        stop_reason,
-        usage: { input_tokens: 10, cache_creation_input_tokens: 200, cache_read_input_tokens: 1_000, output_tokens: 50 },
-      });
-    let call = 0;
-    stubFetch(() => message(call++ === 0 ? "end_turn" : "refusal"));
-    const { entries, sink } = counted();
-    const provider = new AnthropicProvider("https://api.anthropic.com", "sk-ant", "claude-sonnet-5", 60_000, sink);
-    await provider.complete({ ...ask, task: "refine-chat" });
-    await failure(provider.complete({ ...ask, task: "refine-chat" }));
-    expect(entries).toEqual([
-      { task: "refine-chat", provider: "ANTHROPIC", model: "claude-sonnet-5", input: 1_210, output: 50 },
-      { task: "refine-chat", provider: "ANTHROPIC", model: "claude-sonnet-5", input: 1_210, output: 50 },
-    ]);
-  });
-
-  it("names Mistral and a local server as the provider", async () => {
-    stubFetch(({ url }) => (url.pathname === "/api/version" ? json({ version: "0.34.4" }) : url.pathname === "/api/chat" ? ollamaChat("Hi") : completion("Hi", { prompt_tokens: 7, completion_tokens: 3 })));
-    const { entries, sink } = counted();
-    await new MistralProvider("https://api.mistral.ai/v1", "key", "mistral-medium-latest", 60_000, sink).complete(ask);
-    await new LocalProvider("http://ollama-usage:11434", "qwen2.5:3b", 60_000, sink).complete(ask);
-    expect(entries).toEqual([
-      { task: "connection-check", provider: "MISTRAL", model: "mistral-medium-latest", input: 7, output: 3 },
-      // ollamaChat sends no counts.
-      { task: "connection-check", provider: "LOCAL", model: "qwen2.5:3b", input: null, output: null },
-    ]);
-  });
-
-  it("counts Test connection as a connection check", async () => {
-    const { entries, sink } = counted();
-    await new MockProvider({ tokens: { input: 20, output: 1 }, onUsage: sink }).test();
-    expect(entries).toEqual([{ task: "connection-check", provider: "MOCK", model: "mock-model", input: 20, output: 1 }]);
   });
 });

@@ -3,14 +3,11 @@ import { experienceMonths, factTexts, formatDateRange, formatMonthYear, language
 import { levelRangeLabel, type LevelRange } from "@/lib/profile-levels";
 import { REMOTE_OPEN_TO, WORK_MODES, type Workplace } from "@/lib/profile-workplace";
 
-import { LOCATION_FITS, SENIORITY_FITS, type FactorAnswers, type LevelAnswer, type LocationFit, type RequirementAnswer, type SeniorityFit } from "./factors";
-import type { Answer, ChoiceQuestion, NoulQuestion, Question, ScoreQuestion } from "./typesafe";
+import type { LevelAnswer, LocationFit, SeniorityFit } from "./factors";
 
-// The six factors as typed questions (E25-1, #408), the same for every
-// scoring model: a Score on a scale of levels, a Choice, or a yes-or-no
-// (TypeSafe's Noul, OpenAI's predicate). Decision models answer them as they
-// are; the AI model answers them as JSON, with a reason for each. Each factor
-// reads its own part of the profile; the requirements read all of it.
+// The six factors as questions, for the AI model and the basic match: a
+// score on a scale of levels, a choice, or a yes-or-no, each with a reason.
+// Each factor reads its own part of the profile; the requirements read all of it.
 
 /** What a profile is scored with: its sections, the levels it's for and where it wants to work. */
 export type ScoringProfile = { data: ProfileData; levels: LevelRange; workplace: Workplace };
@@ -58,8 +55,6 @@ export const EDUCATION_LEVELS: readonly Level[] = [
   },
 ];
 
-const STEPS = "The levels, lowest first: Internship, Entry level, Mid level, Senior, Lead or director.";
-
 export const SENIORITY_OPTIONS: Record<SeniorityFit, Option> = {
   "far-below": {
     means: "The job's level is two or more steps below the lowest of the candidate's levels, for example an entry-level role for a profile that's Senior to Lead or director.",
@@ -92,35 +87,6 @@ export const LOCATION_OPTIONS: Record<LocationFit, Option> = {
   },
 };
 
-const scoreQuestion = (instructions: string, levels: readonly Level[]): ScoreQuestion => ({ type: "score", instructions, criteria: levels.map((level) => level.means) });
-const choiceQuestion = (instructions: string, options: Record<string, Option>): ChoiceQuestion => ({
-  type: "choice",
-  instructions,
-  criteria: Object.fromEntries(Object.entries(options).map(([value, option]) => [value, option.means])),
-});
-
-const WORK: ScoreQuestion = scoreQuestion(
-  "How close is the paid work in `candidate.workExperience` to the day-to-day work of the job in `posting`?",
-  WORK_LEVELS,
-);
-const EXTRA: ScoreQuestion = scoreQuestion(
-  "How much do the candidate's extra activities in `candidate.extraActivities` (projects, volunteering, certifications, publications and other sections) support them for the job in `posting`?",
-  EXTRA_LEVELS,
-);
-const EDUCATION: ScoreQuestion = scoreQuestion("How well does `candidate.education` meet what `posting` asks for in education?", EDUCATION_LEVELS);
-const SENIORITY: ChoiceQuestion = choiceQuestion(
-  `Where is the level of the job in \`posting\` (its title, seniority, scope and the years it asks for) against \`candidate.seniority.levels\`, the levels the candidate is looking for? ${STEPS} Use the roles' titles and years in \`candidate.seniority\` only to read an unclear posting.`,
-  SENIORITY_OPTIONS,
-);
-const LOCATION: ChoiceQuestion = choiceQuestion(
-  "Can the candidate work where and how the job in `posting` is, by `candidate.location`: where they live, the ways of working they accept, how far they'd go, where they'd work remotely for, whether they'd move, and their facts about work permits?",
-  LOCATION_OPTIONS,
-);
-const THIN: NoulQuestion = {
-  type: "noul",
-  instructions: "Is `posting` too short or too vague to tell what the job requires of applicants?",
-};
-
 export const REQUIREMENT_KINDS = {
   must: {
     means: "A must-have: something applicants must bring, such as a skill, tool, kind or length of experience, degree, certificate, language or work permit the job requires.",
@@ -128,41 +94,6 @@ export const REQUIREMENT_KINDS = {
   nice: { means: "A nice-to-have: something the job would like but doesn't require, for example marked as a plus, a bonus, preferred or ideally." },
   other: { means: "Not asked of applicants: about the company or the team, the job's tasks, benefits, pay, the hiring process or how to apply." },
 } as const;
-type RequirementKind = keyof typeof REQUIREMENT_KINDS;
-
-const lineKind = (line: string): ChoiceQuestion => ({
-  type: "choice",
-  instructions: `This is a line from \`posting\`: "${line}". What is it?`,
-  criteria: Object.fromEntries(Object.entries(REQUIREMENT_KINDS).map(([kind, { means }]) => [kind, means])),
-});
-
-const lineCovered = (line: string): NoulQuestion => ({
-  type: "noul",
-  instructions: `This is a line from \`posting\`: "${line}". Does \`candidate\` show what it asks for, anywhere in the profile: skills, languages, facts, work experience, extra activities or education?`,
-  criteria: {
-    true: "The candidate's profile shows it, directly or clearly.",
-    false: "Nothing in the candidate's profile shows it, or only something loosely related.",
-  },
-});
-
-/** The questions for one request: the posting's lines two by two, then the five factors and whether the posting is too thin. */
-export function engineQuestions(lines: readonly string[]): Record<string, Question> {
-  return {
-    ...Object.fromEntries(
-      lines.flatMap((line, index) => [
-        [`line${index}Kind`, lineKind(line)],
-        [`line${index}Covered`, lineCovered(line)],
-      ]),
-    ),
-    work: WORK,
-    extra: EXTRA,
-    education: EDUCATION,
-    seniority: SENIORITY,
-    location: LOCATION,
-    thin: THIN,
-  };
-}
-
 const lines = (text: string) =>
   text
     .split("\n")
@@ -242,8 +173,8 @@ export function scoringState(posting: ScoringPosting, { data: profile, levels, w
   };
 }
 
-/** The levels a profile is for and where it wants to work, as scoring models read them; the Claude connector's get_profile gives Claude the same. */
-export function seniorityAndLocation({ data: profile, levels, workplace }: ScoringProfile, today = new Date()) {
+/** The levels a profile is for and where it wants to work, as the scorer reads them. */
+function seniorityAndLocation({ data: profile, levels, workplace }: ScoringProfile, today = new Date()) {
   const { basics } = profile;
   return {
     seniority: {
@@ -271,8 +202,6 @@ export function seniorityAndLocation({ data: profile, levels, workplace }: Scori
   };
 }
 
-/** A Score's answer as 0 to 1; Decisions' answers can fall between levels. */
-const levelValue = (score: number, question: ScoreQuestion) => Math.min(1, Math.max(0, (Number.isFinite(score) ? score : 0) / (question.criteria.length - 1)));
 /** What the nearest level says. */
 const levelSays = (value: number, levels: readonly Level[]) => levels[Math.round(value * (levels.length - 1))].says;
 
@@ -280,48 +209,4 @@ const levelSays = (value: number, levels: readonly Level[]) => levels[Math.round
 export function levelAnswer(value: number, levels: readonly Level[], reason?: string | null): LevelAnswer {
   const clamped = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
   return { value: clamped, reason: reason?.trim() || levelSays(clamped, levels) };
-}
-
-/** A yes from a probability. */
-const YES = 0.5;
-
-/**
- * The answers of a decision model to `engineQuestions(lines)`, which give
- * no reasons: each factor's line says what its level means. One answer
- * missing or of the wrong kind means the answer can't be trusted: `fail` says how it fails.
- * Lines in `leftOut` (by index) aren't requirements: the model refused to read them (#516).
- */
-export function answersFromTyped(
-  answers: Record<string, Answer>,
-  postingLines: readonly string[],
-  fail: (detail: string) => Error,
-  leftOut: ReadonlySet<number> = new Set(),
-): FactorAnswers {
-  const answer = <T extends Answer["type"]>(id: string, type: T) => {
-    const found = answers[id];
-    if (found?.type !== type) throw fail(`no ${type} answer for ${id}`);
-    return found as Extract<Answer, { type: T }>;
-  };
-  const choice = <T extends string>(id: string, allowed: readonly T[]): T => {
-    const { choice: value } = answer(id, "choice");
-    if (!(allowed as readonly string[]).includes(value)) throw fail(`unknown choice for ${id}`);
-    return value as T;
-  };
-  const requirements = postingLines.flatMap((text, index): RequirementAnswer[] => {
-    if (leftOut.has(index)) return [];
-    const kind = choice<RequirementKind>(`line${index}Kind`, Object.keys(REQUIREMENT_KINDS) as RequirementKind[]);
-    const covered = answer(`line${index}Covered`, "noul").noul >= YES;
-    return kind === "other" ? [] : [{ text, mustHave: kind === "must", covered, evidence: null }];
-  });
-  const seniority = choice("seniority", SENIORITY_FITS);
-  const location = choice("location", LOCATION_FITS);
-  return {
-    requirements,
-    work: levelAnswer(levelValue(answer("work", "score").score, WORK), WORK_LEVELS),
-    extra: levelAnswer(levelValue(answer("extra", "score").score, EXTRA), EXTRA_LEVELS),
-    education: levelAnswer(levelValue(answer("education", "score").score, EDUCATION), EDUCATION_LEVELS),
-    seniority: { fit: seniority, reason: SENIORITY_OPTIONS[seniority].says },
-    location: { fit: location, reason: LOCATION_OPTIONS[location].says },
-    thin: answer("thin", "noul").noul >= YES,
-  };
 }
