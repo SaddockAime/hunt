@@ -29,7 +29,7 @@ import {
   type Task,
 } from "./prompt-parts";
 
-const WRITE_COVER_LETTER_VERSION = "write-cover-letter@9";
+const WRITE_COVER_LETTER_VERSION = "write-cover-letter@10";
 
 const answerSchema = z.object({
   recipient: z.string(),
@@ -107,7 +107,7 @@ export const writeCoverLetter: Task<CoverLetterInput, Unit[]> = async (provider,
   const units = unitsSchema.parse([
     // Left out when empty: the English ones fill in (src/lib/letter-frame.ts).
     ...(answer.recipient.trim() ? [{ id: "recipient", label: FRAME_LABELS.recipient, text: recipientFromJob(answer.recipient, extracted, posting) }] : []),
-    ...(answer.greeting.trim() ? [{ id: "greeting", label: FRAME_LABELS.greeting, text: answer.greeting.trim() }] : []),
+    ...(answer.greeting.trim() ? [{ id: "greeting", label: FRAME_LABELS.greeting, text: polish(answer.greeting.trim(), language) }] : []),
     ...withoutFrame(answer.paragraphs, signOff)
       .filter((paragraph) => paragraph.text.trim())
       .map((paragraph, index) => {

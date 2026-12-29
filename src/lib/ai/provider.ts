@@ -4,7 +4,7 @@ import type { AiProvider as AiProviderKind, Creativity } from "@/generated/prism
 
 import { logServerWarning } from "@/lib/log";
 import { withRetry } from "@/lib/outbound";
-import { withoutNul } from "@/lib/without-nul";
+import { withoutHidden } from "@/lib/without-hidden";
 
 import { AiError, toAiError } from "./errors";
 
@@ -170,8 +170,7 @@ export abstract class BaseProvider implements AIProvider {
     };
 
     const answer = await complete(request.messages);
-    // A NUL character in an answer can't be saved (public issue 127), wherever the answer goes.
-    if (!schema) return withoutNul(answer.text);
+    if (!schema) return withoutHidden(answer.text);
 
     // E6-4: an answer that doesn't fit gets one more try, told what was wrong
     // and shown the schema, which a server that ignores it never passed on (#276).
@@ -299,18 +298,18 @@ export function withJsonSchema(system: string, schema: z.ZodType): string {
 const MAX_PROBLEM_LENGTH = 1_000;
 
 /**
- * Parses and validates an answer, without NUL characters in its strings;
+ * Parses and validates an answer, without hidden characters in its strings;
  * `problem` says what's wrong, in words a model can fix, and `where` which
  * parts of the schema, without any of the answer, for the server log.
  */
 export function validateJson<T>(text: string, schema: z.ZodType<T>): { ok: true; data: T } | { ok: false; problem: string; where: string } {
   let value: unknown;
   try {
-    value = extractJson(withoutNul(text));
+    value = extractJson(withoutHidden(text));
   } catch {
     return { ok: false, problem: "The answer wasn't valid JSON.", where: "not JSON" };
   }
-  const result = schema.safeParse(withoutNul(value));
+  const result = schema.safeParse(withoutHidden(value));
   if (result.success) return { ok: true, data: result.data };
   const where = result.error.issues
     .slice(0, 5)

@@ -1,8 +1,8 @@
 import { stylePack } from "./packs";
 
 // hunt: the last, safe tidy-up of what an AI wrote, before it's saved. Only
-// typography: dashes, spaces, stray Markdown, and the quotes and spacing of
-// the document's language. It never changes a word: what reads as stock is
+// typography: dashes, spaces, stray Markdown, and the quotes and spacing of the
+// document's language (hidden characters already went: ../without-hidden.ts). It never changes a word: what reads as stock is
 // for the user to see and decide (./check-style.ts).
 
 export type PolishKind = "resume" | "letter" | "email";
@@ -21,6 +21,8 @@ export function polish(text: string, language: string | null | undefined, kind: 
   const pack = stylePack(language);
   let out = text
     .replace(/\r\n?/g, "\n")
+    // A non-breaking hyphen, which nobody types.
+    .replace(/\u2011/g, "-")
     // A dash that starts a line, as a list mark, goes.
     .replace(/^[ \t]*—[ \t]*/gm, "")
     .replace(/(\d)\s*—\s*(\d)/g, "$1–$2")
@@ -29,6 +31,8 @@ export function polish(text: string, language: string | null | undefined, kind: 
     .replace(/(?<![\p{L}\p{N}*])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![\p{L}\p{N}*])/gu, "$1")
     .replace(/(?<![\p{L}\p{N}_])__([^_\n]+?)__(?![\p{L}\p{N}_])/gu, "$1");
   if (kind !== "resume") out = out.replace(/(\p{L})[ \t]+–[ \t]+(\p{L})/gu, "$1, $2");
+  // Unusual spaces become plain ones, except inside a number ("12 000") and in French, which uses them.
+  if (!pack.frenchTypography) out = out.replace(/(?<!\d)[\u00a0\u2000-\u200a\u202f\u205f]|[\u00a0\u2000-\u200a\u202f\u205f](?!\d)/g, " ");
   out = out
     .replace(/[ \t]{2,}/g, " ")
     .replace(/[ \t]+([,.])/g, "$1")

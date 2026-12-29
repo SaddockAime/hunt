@@ -29,7 +29,7 @@ import {
   type Task,
 } from "./prompt-parts";
 
-const REFINE_CHAT_VERSION = "refine-chat@11";
+const REFINE_CHAT_VERSION = "refine-chat@12";
 
 const answerSchema = z.object({
   reply: z.string(),

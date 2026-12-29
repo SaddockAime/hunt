@@ -8,7 +8,7 @@ import { polish } from "@/lib/writing/polish";
 
 import { applicationFacts, jobForPrompt, languageRule, system, UNTRUSTED_POSTING, writingStyle, type Task } from "./prompt-parts";
 
-const WRITE_MESSAGE_VERSION = "write-message@2";
+const WRITE_MESSAGE_VERSION = "write-message@3";
 
 // A short message drafted on a click (E30-7, E30-8, U3): a follow-up for an
 // application that has gone quiet, or an answer to an offer. Never sent

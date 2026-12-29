@@ -192,21 +192,40 @@ export const NO_EM_DASHES = "Never use em-dashes (\u2014). Use a comma, colon, f
 export function writingStyle(language: string | null | undefined, { resume = false, voice = null }: { resume?: boolean; voice?: string | null } = {}): string {
   const pack = stylePack(language);
   const avoidList = pack.avoid.length > 0 && `Leave out these phrases, which read as stock or machine-written: ${pack.avoid.map((entry) => `"${entry.words}"`).join(", ")}.`;
-  // A resume's bullets are short and start alike, with a verb: only the words and the dashes apply.
-  if (resume) return [NO_EM_DASHES, "Where the language is not English, write as a native speaker would, not as a translation of English phrasing.", avoidList].filter(Boolean).join("\n");
+  const theirs = voiceForPrompt(voice);
+  // A resume's bullets are short and start alike, with a verb, so the rules on rhythm don't apply.
+  if (resume) {
+    return [
+      "Write the resume the way a person writes their own:",
+      "- Plain verbs for what was done (built, ran, cut, taught, drove), not grand ones.",
+      "- Keep the candidate's own wording where it's already good.",
+      "- No clause tacked on to a bullet to say why it mattered (\", ensuring…\", \", resulting in…\"). Give a result only when the profile has it.",
+      "- Let bullets differ in how they're built and how long they are. Not every one needs a result.",
+      "- The summary says what the candidate does and has done, with no praise of their own character.",
+      "- Where the language is not English, write as a native speaker would, not as a translation of English phrasing.",
+      `- ${NO_EM_DASHES}`,
+      avoidList,
+      theirs && `For the summary only. ${theirs}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
   return [
     "Write like a capable person writing to another person, not like a brochure or a template:",
     "- Vary sentence length: some short sentences, some longer ones.",
     "- One concrete detail from the profile (a number, a name, a result) does more than three adjectives.",
     "- Plain, common words that people use at work in this language, not inflated ones.",
-    "- No lists of three adjectives or three clauses in a row, no \"not only… but also\", no rhetorical questions, no exclamation marks.",
+    "- No lists of three adjectives or three clauses in a row, no \"not only… but also\" or \"not just… but\", no rhetorical questions, no exclamation marks.",
+    "- No clause tacked on to a sentence to say why it matters (\", ensuring…\", \", which shows…\", \", making me…\").",
+    "- No general praise of the company. Say what in the posting draws the candidate, only where their profile or their facts give a reason.",
+    "- Not every sentence needs a flourish: plain statements are good.",
     "- Don't announce what you're about to say, and don't end by summing up what you said.",
     "- Don't start several sentences in a row the same way, nor most of them with \"I\".",
     "- Where the language is not English, write as a native speaker would, not as a translation of English phrasing.",
     `- ${NO_EM_DASHES}`,
     ...pack.conventions.map((line) => `- ${line}`),
     avoidList,
-    voiceForPrompt(voice),
+    theirs,
   ]
     .filter(Boolean)
     .join("\n");

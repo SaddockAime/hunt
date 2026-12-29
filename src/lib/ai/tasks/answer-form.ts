@@ -7,7 +7,7 @@ import { polish } from "@/lib/writing/polish";
 
 import { applicationFacts, jobForPrompt, languageRule, MAX_POSTING_CHARACTERS, profileForPrompt, system, truthfulness, UNTRUSTED_POSTING, writingStyle, type Task } from "./prompt-parts";
 
-const ANSWER_FORM_VERSION = "answer-form@2";
+const ANSWER_FORM_VERSION = "answer-form@3";
 
 // hunt: "Paste the form's questions". An application form's own questions,
 // pasted by the user, each with a draft answer to copy into the form. From

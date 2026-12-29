@@ -30,6 +30,12 @@ describe("polish (hunt)", () => {
     expect(polish(right, "French")).toBe(right);
   });
 
+  it("makes spaces and hyphens nobody types plain ones, keeping numbers and French spacing", () => {
+    expect(polish("I built\u00a0the\u202ftool\u2003today, a self\u2011service one.", "English")).toBe("I built the tool today, a self-service one.");
+    expect(polish("We saved 12\u00a0000 hours.", "English")).toBe("We saved 12\u00a0000 hours.");
+    expect(polish("Une\u00a0équipe de 12\u202f000.", "French")).toBe("Une\u00a0équipe de 12\u202f000.");
+  });
+
   it("never changes a word", () => {
     const text = "I am passionate about leveraging synergies.";
     expect(polish(text, "English")).toBe(text);

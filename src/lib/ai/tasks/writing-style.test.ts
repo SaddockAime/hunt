@@ -13,11 +13,13 @@ describe("writingStyle (hunt)", () => {
     expect(writingStyle(null)).toContain('"passionate about"');
   });
 
-  it("asks a resume only for the words and the dashes: its bullets start alike, with a verb", () => {
+  it("gives a resume its own rules, without those on rhythm: its bullets start alike, with a verb", () => {
     const resume = writingStyle("English", { resume: true });
     expect(resume).toContain(NO_EM_DASHES);
     expect(resume).toContain('"spearheaded"');
+    expect(resume).toContain('"proven track record"');
     expect(resume).not.toContain("Vary sentence length");
+    expect(writingStyle("English", { resume: true, voice: "I write short." })).toContain("For the summary only.");
   });
 
   it("adds the candidate's own writing to match, without its facts", () => {

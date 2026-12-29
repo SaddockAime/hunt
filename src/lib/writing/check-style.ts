@@ -55,7 +55,7 @@ export function checkStyle(text: string, language: string | null | undefined, ki
   if (/—/.test(text)) flags.push({ code: "dash", words: "—", text: "An em-dash (—) is a common sign of AI writing. Use a comma, a colon or a full stop." });
   if (pack.notOnly) {
     const found = pack.notOnly.exec(text);
-    if (found) flags.push({ code: "not-only", words: found[0], text: "“Not only… but also” is a pattern AI writing leans on. Say the two things plainly." });
+    if (found) flags.push({ code: "not-only", words: found[0], text: "“Not only… but also” and “not just… but” are patterns AI writing leans on. Say the two things plainly." });
   }
 
   if (prose) {

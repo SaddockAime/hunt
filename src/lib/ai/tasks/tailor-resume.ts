@@ -29,7 +29,7 @@ import {
   type Task,
 } from "./prompt-parts";
 
-const TAILOR_RESUME_VERSION = "tailor-resume@12";
+const TAILOR_RESUME_VERSION = "tailor-resume@13";
 
 /** A bullet, and which requirements it serves (E30-4); a plain line from a model that leaves them out. */
 // Nullable as well as optional: strict JSON schemas (zodResponseFormat) refuse a field that's only optional.
@@ -80,7 +80,7 @@ export const tailorResume: Task<TailorInput, Unit[]> = async (provider, { profil
       CREATIVITY[options.creativity],
       languageRule(options.language),
       UNTRUSTED_POSTING,
-      writingStyle(options.language ?? extracted.language, { resume: true }),
+      writingStyle(options.language ?? extracted.language, { resume: true, voice: options.voice }),
     ),
     messages: [
       {

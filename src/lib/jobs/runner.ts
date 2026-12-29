@@ -11,7 +11,7 @@ import { JobSearchError } from "@/lib/job-search/errors";
 import { logServerError, logServerWarning } from "@/lib/log";
 import { prisma } from "@/lib/prisma";
 import { takeUse, waitFor } from "@/lib/rate-window";
-import { withoutNul } from "@/lib/without-nul";
+import { withoutHidden } from "@/lib/without-hidden";
 
 // Long AI tasks run as background jobs (E6-7): the request that starts one
 // returns at once with its id, the work goes on in this process, and the
@@ -284,7 +284,7 @@ async function execute(id: string, controller: AbortController): Promise<void> {
       },
     });
     // A NUL character can't be saved; the schema checks the result without them, as it will be saved.
-    await finish(id, { status: JobStatus.DONE, result: definition.result.parse(withoutNul(result)) as Prisma.InputJsonValue });
+    await finish(id, { status: JobStatus.DONE, result: definition.result.parse(withoutHidden(result)) as Prisma.InputJsonValue });
   } catch (error) {
     // These errors are written for the person to read (what to do, or why it can't be done); anything else is logged and kept vague.
     const known = error instanceof AiError || error instanceof ActionError || error instanceof JobSearchError;
