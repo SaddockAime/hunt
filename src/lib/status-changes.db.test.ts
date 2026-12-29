@@ -46,10 +46,12 @@ describe("applyStatusChange", () => {
       applyStatusChange(db, id, "SENT", t(0)),
       applyStatusChange(db, id, "SCREENING", t(1)),
     ]);
-    const events = await db.statusEvent.findMany({ orderBy: { at: "asc" } });
-    // Whichever ran second saw the first one's result.
+    const events = await db.statusEvent.findMany();
+    // Either can run first; the other one saw its result.
     expect(events).toHaveLength(2);
-    expect(events[1].from).toBe(events[0].to);
+    const first = events.find((event) => event.from === "DRAFT")!;
+    const second = events.find((event) => event !== first)!;
+    expect(second.from).toBe(first.to);
     expect((await fields(id)).furthestStage).toBe("SCREENING");
   });
 });
