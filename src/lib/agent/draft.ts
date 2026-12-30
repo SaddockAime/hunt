@@ -97,6 +97,7 @@ export async function draftCandidateWithoutAi(candidateId: string): Promise<stri
       applyUrl: candidate.applyUrl,
       company: candidate.company,
       role: candidate.title,
+      location: candidate.place,
       template: settings.letterTemplate ?? "",
       profileId: await candidateProfileId(candidate),
     });

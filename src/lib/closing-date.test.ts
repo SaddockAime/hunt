@@ -25,6 +25,8 @@ describe("closingDateInText (hunt)", () => {
 
   it("takes the first such day from today on when the year is missing", () => {
     expect(read("Apply before 15 October")).toBe("2026-10-15");
+    expect(read("Send your CV to jobs@example.org before 15 October.")).toBe("2026-10-15");
+    expect(read("Applications reach us not later than 15th October")).toBe("2026-10-15");
     expect(read("Deadline: 5 January")).toBe("2027-01-05");
     expect(read("Deadline: 1 October")).toBe("2026-10-01");
   });

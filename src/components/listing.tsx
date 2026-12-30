@@ -245,7 +245,7 @@ export function PreviewHeader({
       {sub && <p className="text-sm text-ink/85">{sub}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {actions}
-        {quiet && <span className="ml-auto">{quiet}</span>}
+        {quiet && <span className="ml-auto flex flex-wrap justify-end gap-x-4">{quiet}</span>}
       </div>
     </div>
   );

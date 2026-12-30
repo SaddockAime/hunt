@@ -43,7 +43,7 @@ describe("the cover letter template (hunt)", () => {
     open();
     const box = screen.getByLabelText("Cover letter template");
     expect(box).toHaveValue(DEFAULT_LETTER_TEMPLATE);
-    expect(box).toHaveAccessibleDescription(/without an AI provider.*\{company\}, \{role\}, \{name\}, \{summary\}, \{skills\}/);
+    expect(box).toHaveAccessibleDescription(/without an AI provider.*\{company\}, \{role\}, \{name\}, \{summary\}, \{experience\}, \{skills\}/);
     expect(screen.queryByRole("button", { name: "Back to the default letter" })).not.toBeInTheDocument();
 
     await user.clear(box);

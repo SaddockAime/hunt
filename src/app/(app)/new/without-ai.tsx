@@ -9,6 +9,7 @@ import { controlClassName } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
 import { LETTER_BLANKS } from "@/lib/letter-template";
+import { readPostingDetails } from "@/lib/posting-details";
 
 import { AppliedBeforeLine } from "./applied-before-line";
 import { loadLetterTemplate, makeWithoutAi } from "./actions";
@@ -32,8 +33,14 @@ export function WithoutAi({
   onMade: (applicationId: string) => void;
   onCancel: () => void;
 }) {
-  const [company, setCompany] = useState(initial.company);
-  const [role, setRole] = useState(initial.role);
+  // What the posting plainly says starts the boxes, until something is typed in them.
+  const read = useMemo(() => readPostingDetails(from.posting), [from.posting]);
+  const [typedCompany, setCompany] = useState<string | null>(null);
+  const [typedRole, setRole] = useState<string | null>(null);
+  const [typedLocation, setLocation] = useState<string | null>(null);
+  const company = typedCompany ?? (initial.company || read.company);
+  const role = typedRole ?? (initial.role || read.role);
+  const location = typedLocation ?? read.location;
   const [template, setTemplate] = useState<string | null>(null);
   const [making, setMaking] = useState(false);
 
@@ -50,7 +57,7 @@ export function WithoutAi({
   const make = async () => {
     if (making || !ready) return;
     setMaking(true);
-    const result = toastResult(await makeWithoutAi({ ...from, company, role, template: template ?? "" }));
+    const result = toastResult(await makeWithoutAi({ ...from, company, role, location, template: template ?? "" }));
     setMaking(false);
     if (result.ok) onMade(result.data);
   };
@@ -67,9 +74,10 @@ export function WithoutAi({
       {safety && safety.flags.some((flag) => flag.level !== "good") && <SafetyNotice check={safety} />}
       {safety && <EmployerCheck company={company} url={from.postingUrl} description={from.posting} />}
       <AppliedBeforeLine company={company} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Input label="Company" value={company} onChange={(event) => setCompany(event.target.value)} />
         <Input label="Role" value={role} onChange={(event) => setRole(event.target.value)} />
+        <Input label="Location" value={location} onChange={(event) => setLocation(event.target.value)} />
       </div>
       <div className="flex flex-col gap-[7px]">
         <label htmlFor="letter-template" className="text-label text-muted">

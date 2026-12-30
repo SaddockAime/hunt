@@ -24,8 +24,8 @@ const imported: ImportedProfile = {
   levels: null,
   basics: { name: "John Doe", city: "Utrecht" },
   skills: [
-    { name: "figma", found: true },
-    { name: "User research", found: true },
+    { name: "figma", found: true, group: "" },
+    { name: "User research", found: true, group: "" },
   ],
   languages: [
     { name: "dutch", level: LanguageLevel.NATIVE, levelGiven: true },

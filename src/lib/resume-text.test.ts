@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { docxWith, pdfWith } from "@/test/resume-files";
 
-import { markdownText, MAX_RESUME_CHARACTERS, RESUME_MAX_BYTES, RESUME_MESSAGES, resumeText } from "./resume-text";
+import { htmlText, markdownText, MAX_RESUME_CHARACTERS, RESUME_MAX_BYTES, RESUME_MESSAGES, resumeText } from "./resume-text";
 
 const LINES = [
   "John Doe",
@@ -24,7 +24,12 @@ describe("resumeText (E4-10)", () => {
 
   it("reads a Word document, one line per paragraph", async () => {
     const result = await resumeText(docxWith(LINES));
-    expect(result).toEqual({ ok: true, text: LINES.join("\n\n") });
+    expect(result).toEqual({ ok: true, text: LINES.join("\n") });
+  });
+
+  it("keeps a Word document's lists, table rows, tabs and links", () => {
+    const html = '<h2>Experience</h2><table><tr><td><p>Ikaze Labs</p></td><td><p>2021 - 2023</p></td></tr></table><ul><li>Built <strong>R&amp;D</strong> tools</li></ul><p>Engineer\t2020</p><p><a href="https://github.com/aline">GitHub</a></p>';
+    expect(htmlText(html).replace(/\n+/g, "\n").trim()).toBe(["Experience", "Ikaze Labs | 2021 - 2023", "- Built R&D tools", "Engineer | 2020", "GitHub", "All links", "https://github.com/aline"].join("\n"));
   });
 
   it("reads Markdown as plain text", async () => {

@@ -5,6 +5,7 @@ import { applyStatusChange } from "@/lib/status-changes";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID, TEST_USER_ID } from "@/test/db";
 
 import {
+  saveJobDetails,
   savePostingLink,
   addApplicationSection,
   addMatchSkill,
@@ -105,6 +106,37 @@ describe("savePostingLink (hunt)", () => {
   it("refuses what isn't a web address, and a gone application", async () => {
     expect(await savePostingLink({ id: "app-1", url: "javascript:alert(1)" })).toMatchObject({ ok: false });
     expect(await savePostingLink({ id: "gone", url: "jobs.example.com" })).toEqual({ ok: false, error: "That application no longer exists." });
+  });
+});
+
+describe("saveJobDetails (hunt)", () => {
+  const letter = [{ id: "paragraph:1", label: "Paragraph 1", text: "I want to work at Ledgerly." }];
+  const addLetter = () => prisma().document.create({ data: { applicationId: "app-1", kind: "COVER_LETTER", units: letter } });
+  const written = async () =>
+    (await prisma().document.findUniqueOrThrow({ where: { applicationId_kind: { applicationId: "app-1", kind: "COVER_LETTER" } } })).units;
+  const details = { id: "app-1", company: "Ledgerly Bank", role: "Teller", location: "Kigali" };
+
+  it("saves them, retitles the application and renames the company in the letter", async () => {
+    await addLetter();
+    expect(await saveJobDetails(details)).toEqual({ ok: true, data: null });
+    expect(await prisma().application.findUniqueOrThrow({ where: { id: "app-1" } })).toMatchObject({
+      company: "Ledgerly Bank",
+      role: "Teller",
+      location: "Kigali",
+      title: "Teller · Ledgerly Bank",
+    });
+    expect(await written()).toEqual([{ ...letter[0], text: "I want to work at Ledgerly Bank." }]);
+  });
+
+  it("leaves a sent application's letter as it went out", async () => {
+    await addLetter();
+    await prisma().application.update({ where: { id: "app-1" }, data: { sentAt: new Date() } });
+    expect(await saveJobDetails(details)).toMatchObject({ ok: true });
+    expect(await written()).toEqual(letter);
+  });
+
+  it("needs the company or the role", async () => {
+    expect(await saveJobDetails({ ...details, company: " ", role: "" })).toEqual({ ok: false, error: "Give the company or the role." });
   });
 });
 
@@ -895,10 +927,10 @@ describe("the email", () => {
     expect(await startWritingEmail({ id: "app-1" })).toEqual(first);
   });
 
-  it("needs an AI provider and the application", async () => {
+  it("needs the application, but no AI provider", async () => {
     expect(await startWritingEmail({ id: "gone" })).toEqual({ ok: false, error: "That application no longer exists." });
     ai.ready = false;
-    expect(await startWritingEmail({ id: "app-1" })).toMatchObject({ ok: false, error: expect.stringMatching(/needs your AI key/) });
+    expect(await startWritingEmail({ id: "app-1" })).toMatchObject({ ok: true });
   });
 
   it("lets the recipient be emptied, but nothing else", async () => {

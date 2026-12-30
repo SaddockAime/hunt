@@ -13,7 +13,7 @@ import { EDUCATION_LEVELS, EXTRA_LEVELS, levelAnswer, WORK_LEVELS, type ScoringP
 // AI scorers stay the better judges. Pure, for the tests and the server.
 
 /** Kept with each score it gives, like an AI prompt's version. */
-export const BASIC_SCORER_VERSION = "hunt-basic@2";
+export const BASIC_SCORER_VERSION = "hunt-basic@3";
 
 /** Lines past this many aren't read as requirements; long postings repeat themselves. */
 const MAX_REQUIREMENTS = 15;
@@ -48,6 +48,32 @@ const padded = (text: string) => {
   const plain = plainText(text);
   return ` ${plain} ${plain.replace(/\//g, " ")} `;
 };
+
+/** Skills spelled like everyday words ("go through", "access to", "excel at"). */
+const WORD_SKILLS = new Set(["go", "r", "c", "excel", "word", "access", "express", "spring", "swift"]);
+
+/**
+ * Such a name written as one: in its own capitals, not part of another word
+ * ("R&D", "go-to"), and not the verb that opens a sentence ("Excel at …").
+ */
+function writtenAsName(name: string): (line: string) => boolean {
+  const verb = new RegExp(String.raw`(?:^\s*(?:[-*•]\s*)?|[.!?]\s+)${name}\s+(?!(?:and|or|developer|engineer|programming|language|experience|skills|spreadsheets)\b)(?=\p{Ll})`, "gu");
+  const word = new RegExp(String.raw`(?<![\p{L}\p{N}&-])${name}(?![\p{L}\p{N}&#+'-])`, "u");
+  return (line) => word.test(line.replace(verb, " "));
+}
+
+/** Whether a line names a skill, in any of its spellings. */
+export function skillMatcher(name: string): (line: string) => boolean {
+  const word = plainText(name);
+  const written = WORD_SKILLS.has(word) ? writtenAsName(name.trim()) : null;
+  const spellings = skillSpellings(name).filter((spelling) => !written || spelling !== word);
+  return (line) => (written?.(line) ?? false) || spellings.some((spelling) => mentions(padded(line), spelling));
+}
+
+/** A line about speaking a language, not one that teaches or tests it. */
+const LANGUAGE_CUE = /\b(fluen\w*|speak\w*|spoken|written|proficien\w*|command of|bilingual|native|mother tongue|maitrise\w*|courant\w*|parle\w*)\b/;
+/** A line this short that names a language asks for it ("English and Kinyarwanda"). */
+const LANGUAGE_LINE_WORDS = 8;
 
 /** Words that say a line is a requirement. Accents are gone before these are matched. */
 const REQUIREMENT_CUE =
@@ -179,11 +205,10 @@ function profileText(data: ProfileData) {
   return { words: new Set(texts.flatMap(contentWords)), paid };
 }
 
-/** Each skill and language of the profile, with every spelling of it. */
+/** Each skill and language of the profile, with how to find it in a line. */
 function profileTerms(data: ProfileData) {
-  return [...data.skills.map((skill) => skill.name), ...data.languages.map((language) => language.name)]
-    .filter((name) => name.trim())
-    .map((name) => ({ name: name.trim(), spellings: skillSpellings(name) }));
+  const term = (name: string, language: boolean) => ({ name: name.trim(), language, in: skillMatcher(name) });
+  return [...data.skills.map((skill) => term(skill.name, false)), ...data.languages.map((language) => term(language.name, true))].filter((entry) => entry.name);
 }
 
 type Term = ReturnType<typeof profileTerms>[number];
@@ -192,7 +217,8 @@ type Term = ReturnType<typeof profileTerms>[number];
 function requirementOf(line: string, terms: readonly Term[], words: ReadonlySet<string>, years: number, data: ProfileData): RequirementAnswer | null {
   const text = padded(line);
   if (OFFER_CUE.test(text) || isHeading(line)) return null;
-  const skill = terms.find((term) => term.spellings.some((spelling) => mentions(text, spelling)));
+  const aboutSpeaking = LANGUAGE_CUE.test(text) || line.split(/\s+/).length <= LANGUAGE_LINE_WORDS;
+  const skill = terms.find((term) => (!term.language || aboutSpeaking) && term.in(line));
   const cue = REQUIREMENT_CUE.test(text);
   if (!skill && !cue) return null;
   // Soft skills: neither covered nor missing, unless the line also names a hard skill.
@@ -245,7 +271,6 @@ function educationAnswer(description: string, data: ProfileData) {
 }
 
 function extraAnswer(postingWords: ReadonlySet<string>, terms: readonly Term[], description: string, data: ProfileData) {
-  const text = padded(description);
   const items = [
     ...data.projects.map((entry) => ({ name: entry.name, text: `${entry.name} ${entry.bullets}` })),
     ...data.experience.filter((entry) => entry.volunteering).map((entry) => ({ name: entry.role, text: `${entry.role} ${entry.bullets}` })),
@@ -254,14 +279,23 @@ function extraAnswer(postingWords: ReadonlySet<string>, terms: readonly Term[], 
     ...data.customSections.filter((section) => section.countsAs === "EXTRA_ACTIVITIES").flatMap((section) => section.items.map((item) => ({ name: item.title, text: `${item.title} ${item.details}` }))),
   ].filter((item) => item.text.trim());
   if (items.length === 0) return levelAnswer(0, EXTRA_LEVELS);
-  const asked = terms.filter((term) => term.spellings.some((spelling) => mentions(text, spelling)));
+  const lines = description.split("\n");
+  const asked = terms.filter((term) => !term.language && lines.some(term.in));
   const related = items.filter((item) => {
-    const itemText = padded(item.text);
-    return asked.some((term) => term.spellings.some((spelling) => mentions(itemText, spelling))) || contentWords(item.text).filter((word) => postingWords.has(word)).length >= 3;
+    const itemLines = item.text.split("\n");
+    return asked.some((term) => itemLines.some(term.in)) || contentWords(item.text).filter((word) => postingWords.has(word)).length >= 3;
   });
   if (related.length === 0) return levelAnswer(1 / 3, EXTRA_LEVELS);
   const names = related.slice(0, 2).map((item) => `“${item.name}”`).join(" and ");
   return levelAnswer(related.length >= 2 ? 1 : 2 / 3, EXTRA_LEVELS, `${names} relate${related.length === 1 ? "s" : ""} to what this job asks for.`);
+}
+
+/** The posting's requirements, each judged against the profile: "How you match" without AI. */
+export function basicRequirements(description: string, data: ProfileData, today = new Date()): RequirementAnswer[] {
+  const terms = profileTerms(data);
+  const { words } = profileText(data);
+  const years = experienceMonths(data, today) / 12;
+  return postingLines(description.trim()).flatMap((line) => requirementOf(line, terms, words, years, data) ?? []).slice(0, MAX_REQUIREMENTS);
 }
 
 /** The six factors answered in code, for `addUp`. */
@@ -270,9 +304,8 @@ export function basicAnswers(posting: ScoringPosting, profile: ScoringProfile, t
   const description = posting.description.trim();
   const lines = postingLines(description);
   const terms = profileTerms(data);
-  const { words, paid } = profileText(data);
-  const years = experienceMonths(data, today) / 12;
-  const requirements = lines.flatMap((line) => requirementOf(line, terms, words, years, data) ?? []).slice(0, MAX_REQUIREMENTS);
+  const { paid } = profileText(data);
+  const requirements = basicRequirements(description, data, today);
   const yearsAsked = Math.max(...lines.map((line) => Number(YEARS.exec(padded(line))?.[1] ?? -1)));
   return {
     requirements,

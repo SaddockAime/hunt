@@ -162,10 +162,10 @@ describe("extractProfile (E4-10)", () => {
     });
     // "Accessibility" comes from a role, and isn't in the resume.
     expect(data.skills).toEqual([
-      { name: "Figma", found: true },
-      { name: "Design systems", found: true },
-      { name: "User research", found: true },
-      { name: "Accessibility", found: false },
+      { name: "Figma", found: true, group: "" },
+      { name: "Design systems", found: true, group: "" },
+      { name: "User research", found: true, group: "" },
+      { name: "Accessibility", found: false, group: "" },
     ]);
     expect(data.languages).toEqual([
       { name: "Dutch", level: LanguageLevel.NATIVE, levelGiven: true },

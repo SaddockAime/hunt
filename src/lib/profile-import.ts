@@ -35,7 +35,8 @@ export const BASICS_LABELS: Record<BasicsField, string> = {
 
 export const importedProfileSchema = z.object({
   basics: z.partialRecord(z.enum(BASICS_FIELDS), z.string()),
-  skills: z.array(z.object({ name: z.string(), found: z.boolean() })),
+  // group: the heading it was listed under, such as "Backend"; absent in readings from before.
+  skills: z.array(z.object({ name: z.string(), found: z.boolean(), group: z.string().default("") })),
   languages: z.array(z.object({ name: z.string(), level: z.enum(LanguageLevel), levelGiven: z.boolean() })),
   experience: z.array(
     // descriptor: absent in readings from before #257; volunteering: from before #294.

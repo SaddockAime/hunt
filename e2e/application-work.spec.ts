@@ -69,3 +69,20 @@ test("drafts a follow-up for a quiet application, and I sent it starts Quiet for
   await expect(page.getByRole("button", { name: "Draft a follow-up" })).toHaveCount(0);
   expect((await sql<{ contactedAt: Date | null }>(`SELECT "contactedAt" FROM "Application" WHERE id = $1`, [id]))[0].contactedAt).not.toBeNull();
 });
+
+test("corrects the job's company and location from the menu (hunt)", async ({ page }) => {
+  await page.goto(`/applications/${id}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit job details…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Job details" });
+  await dialog.getByLabel("Company").fill("Ledgerly Bank");
+  await dialog.getByLabel("Location").fill("Kigali");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: / at Ledgerly Bank$/ })).toBeVisible();
+  await expect.poll(async () => (await sql<{ location: string }>(`SELECT location FROM "Application" WHERE id = $1`, [id]))[0]?.location).toBe("Kigali");
+  // The menu and the page still answer after the dialog.
+  await page.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Edit job details…" })).toBeVisible();
+});

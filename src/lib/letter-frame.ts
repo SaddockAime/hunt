@@ -42,15 +42,22 @@ type FrameContext = {
   labels?: DocumentLabels;
 };
 
+/** Who the letter is to and how it greets them, from the job's company and place. */
+export function addressParts(company: string, location: string, labels: DocumentLabels = ENGLISH_LABELS): Pick<Frame, "recipient" | "greeting"> {
+  const to = company.trim();
+  return {
+    recipient: [to ? `${to} · ${labels.hiringTeam}` : labels.hiringTeam, location.trim()].filter(Boolean).join("\n"),
+    greeting: labels.greeting(to),
+  };
+}
+
 /** The sender, signature, recipient, greeting and date from the profile and the application, in the labels' language. */
 export function defaultFrame({ basics, company, location, date, dateFormat, labels = ENGLISH_LABELS }: FrameContext): Frame {
   const name = basics.name.trim() || "Your name";
-  const to = company.trim();
   return {
     sender: [name, contactItems(basics, date, labels).join(SENDER_SEPARATOR)].filter(Boolean).join("\n"),
     date: letterDate(date, dateFormat, labels.locale),
-    recipient: [to ? `${to} · ${labels.hiringTeam}` : labels.hiringTeam, location.trim()].filter(Boolean).join("\n"),
-    greeting: labels.greeting(to),
+    ...addressParts(company, location, labels),
     signature: name,
   };
 }

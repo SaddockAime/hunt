@@ -263,6 +263,7 @@ export const makeWithoutAi = action(
     company: z.string().trim().max(200),
     role: z.string().trim().max(200),
     template: z.string().max(10_000),
+    location: z.string().trim().max(200).optional(),
     profileId: z.string().min(1).optional(),
     postingId: z.string().min(1).max(100).nullish(),
   }),

@@ -5,12 +5,15 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { DocumentKind, VersionCause } from "@/generated/prisma/enums";
 import { getAiProvider } from "@/lib/ai";
+import { isAiConfigured } from "@/lib/ai/config";
 import { loadTaskOptions } from "@/lib/ai/task-options";
 import { writeEmail } from "@/lib/ai/tasks";
 import { extractedOf, matchSchema, unitsSchema, type Unit } from "@/lib/application-data";
 import { emailParts } from "@/lib/application-email";
+import { applyHow } from "@/lib/apply-way";
 import { updateDocuments } from "@/lib/document-units";
 import { saveVersion } from "@/lib/document-versions";
+import { EMAIL_TEMPLATE_VERSION, templateEmail } from "@/lib/email-template";
 import { isParagraph } from "@/lib/letter-frame";
 import { prisma } from "@/lib/prisma";
 import { loadFactTexts, loadProfile } from "@/lib/profile-data";
@@ -24,7 +27,8 @@ export const emailJobKey = (applicationId: string) => `email:${applicationId}`;
  * Writes the application's email (its Email tab), or writes it again: the
  * recipient the posting names, a subject and the message, saved as the
  * EMAIL document with a version of its own. Writing again keeps a recipient
- * the posting doesn't give, which the user typed in.
+ * the posting doesn't give, which the user typed in. Without AI it's written
+ * from a template (email-template.ts).
  */
 export const writeEmailJob = defineJob({
   type: "write-email",
@@ -44,22 +48,40 @@ export const writeEmailJob = defineJob({
     };
     const match = matchSchema.safeParse(application.match);
 
-    const [provider, options, profile, facts] = await Promise.all([getAiProvider(), loadTaskOptions(), loadProfile(application.profileId), loadFactTexts(applicationId)]);
-    const { data, promptVersion } = await writeEmail(
-      provider,
-      {
-        profile,
-        extracted: extractedOf(application),
-        match: match.success ? match.data : null,
-        tone: application.tone,
-        facts,
-        posting: application.postingText,
-        // Only the paragraphs: the letter's sender and signature hold contact details (E8-11).
-        letter: (unitsOf(DocumentKind.COVER_LETTER) ?? []).filter(isParagraph).map((unit) => unit.text),
-      },
-      // In the language of the resume and the letter it goes with.
-      { ...options, language: application.language || options.language, signal },
-    );
+    const { data, promptVersion } = (await isAiConfigured())
+      ? await writeWithAi()
+      : {
+          data: templateEmail(
+            {
+              to: applyHow(application).email,
+              company: application.company,
+              role: application.role,
+              name: (await loadProfile(application.profileId)).basics.name,
+            },
+            application.language,
+            application.tone,
+          ),
+          promptVersion: EMAIL_TEMPLATE_VERSION,
+        };
+
+    async function writeWithAi() {
+      const [provider, options, profile, facts] = await Promise.all([getAiProvider(), loadTaskOptions(), loadProfile(application.profileId), loadFactTexts(applicationId)]);
+      return writeEmail(
+        provider,
+        {
+          profile,
+          extracted: extractedOf(application),
+          match: match.success ? match.data : null,
+          tone: application.tone,
+          facts,
+          posting: application.postingText,
+          // Only the paragraphs: the letter's sender and signature hold contact details (E8-11).
+          letter: (unitsOf(DocumentKind.COVER_LETTER) ?? []).filter(isParagraph).map((unit) => unit.text),
+        },
+        // In the language of the resume and the letter it goes with.
+        { ...options, language: application.language || options.language, signal },
+      );
+    }
 
     const withTo = (units: Unit[], kept = "") =>
       units.map((unit) => (unit.id === "to" && !unit.text && kept ? { ...unit, text: kept } : unit));

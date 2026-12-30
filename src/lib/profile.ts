@@ -325,7 +325,7 @@ export function paidRoles<T extends { volunteering: boolean }>(experience: reado
 }
 
 /** Months of paid experience in the profile, counting overlapping roles once; volunteering doesn't count (#294). */
-export function experienceMonths(profile: Pick<ProfileData, "experience"> & Partial<Pick<ProfileData, "customSections">>, today: Date): number {
+export function experienceMonths(profile: { experience: readonly (DateSpan & { volunteering: boolean })[] } & Partial<Pick<ProfileData, "customSections">>, today: Date): number {
   const now = today.getFullYear() * 12 + today.getMonth();
   const months = new Set<number>();
   // An entries section that counts as Work experience counts like a paid role (E24-5); volunteering never does (#294).

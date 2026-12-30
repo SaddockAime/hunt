@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { toastResult } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ApplicationStatus } from "@/generated/prisma/enums";
+import { readPostingDetails } from "@/lib/posting-details";
 import { statusInfo } from "@/lib/status";
 
 import { addSentApplication } from "./actions";
@@ -45,8 +46,12 @@ export function AlreadySent({
   onAdded: (applicationId: string) => void;
   onCancel: () => void;
 }) {
-  const [company, setCompany] = useState(initial.company);
-  const [role, setRole] = useState(initial.role);
+  // What the posting plainly says starts the boxes, until something is typed in them.
+  const read = useMemo(() => readPostingDetails(from.posting), [from.posting]);
+  const [typedCompany, setCompany] = useState<string | null>(null);
+  const [typedRole, setRole] = useState<string | null>(null);
+  const company = typedCompany ?? (initial.company || read.company);
+  const role = typedRole ?? (initial.role || read.role);
   const [sentOn, setSentOn] = useState(today);
   const [status, setStatus] = useState<(typeof STANDS)[number]>(ApplicationStatus.SENT);
   const [adding, setAdding] = useState(false);

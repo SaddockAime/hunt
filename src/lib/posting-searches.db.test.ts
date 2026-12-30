@@ -12,6 +12,8 @@ import { createTestClient, resetDatabase } from "@/test/db";
 import { jsearchV2LastPage, jsearchV2Page } from "@/test/job-search-fixtures";
 
 import { movePastSearches } from "./library";
+import { BASIC_SCORER_VERSION } from "@/lib/scoring/basic";
+
 import { countSearches, listSearches, loadSearch, removeSearch, retryPortal, runSearch, showMoreFor } from "./posting-searches";
 
 const db = vi.hoisted(() => ({ client: undefined as ReturnType<typeof createTestClient> | undefined }));
@@ -60,6 +62,14 @@ describe("runSearch (E22-4)", () => {
     // What it found is in the library, new, linked to the search (E22-5).
     expect(await prisma().posting.findMany({ select: { seenAt: true } })).toEqual([{ seenAt: null }, { seenAt: null }]);
     expect(await prisma().postingFind.count({ where: { searchId: kept.id } })).toBe(2);
+  });
+
+  it("scores what it finds without AI, once the profile's levels are chosen", async () => {
+    await useJSearch();
+    stubFetch(() => json(jsearchV2Page));
+    await prisma().profile.updateMany({ data: { levelFrom: "junior", levelTo: "mid" } });
+    await runSearch(query, { wait: true });
+    expect(await prisma().postingScore.findMany({ select: { scoredWith: true } })).toEqual([{ scoredWith: BASIC_SCORER_VERSION }, { scoredWith: BASIC_SCORER_VERSION }]);
   });
 
   it("asks every portal switched on, skipping one that doesn't cover the country, and one failing never fails the rest", async () => {

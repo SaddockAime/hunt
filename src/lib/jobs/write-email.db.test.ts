@@ -13,6 +13,8 @@ vi.mock("@/lib/prisma", async () => {
 });
 const provider = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("@/lib/ai", () => ({ getAiProvider: async () => provider.current }));
+const ai = vi.hoisted(() => ({ ready: true }));
+vi.mock("@/lib/ai/config", () => ({ isAiConfigured: async () => ai.ready }));
 vi.mock("@/lib/ai/task-options", () => ({ loadTaskOptions: async () => ({ creativity: "BALANCED", strict: true, language: null }) }));
 vi.mock("@/lib/profile-data", async () => {
   const { demoProfile } = await import("@/lib/demo-profile");
@@ -39,6 +41,7 @@ const answer = (extra: object = {}) => ({
 });
 
 beforeEach(async () => {
+  ai.ready = true;
   await resetDatabase(prisma());
   await prisma().application.create({
     data: {
@@ -54,6 +57,20 @@ beforeEach(async () => {
 afterAll(() => prisma().$disconnect());
 
 describe("writeEmailJob", () => {
+  it("writes it from a template without AI, to the posting's address", async () => {
+    ai.ready = false;
+    // Addresses at example.com are never read as someone to write to (web/text.ts).
+    await prisma().application.update({ where: { id: "app-1" }, data: { postingText: "Send your application to jobs@ledgerly.test." } });
+    await writeEmailJob.run({ applicationId: "app-1" }, context);
+    const document = await prisma().document.findUniqueOrThrow({ where });
+    expect(document.writtenWith).toBe("hunt-email-template@1");
+    expect(document.units).toMatchObject([
+      { id: "to", text: "jobs@ledgerly.test" },
+      { id: "subject", text: "Application: Senior Product Designer, Jane Doe" },
+      { id: "body", text: expect.stringContaining("My CV and cover letter are attached.") },
+    ]);
+  });
+
   it("writes the email as a document with a version, in the application's language", async () => {
     const mock = new MockProvider({ reply: () => answer() });
     provider.current = mock;

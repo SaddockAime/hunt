@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultLetterTemplate, DEFAULT_LETTER_TEMPLATE, fillLetterTemplate, isDefaultLetterTemplate, letterParagraphs, skillsForPosting, summaryForLetter } from "./letter-template";
+import { defaultLetterTemplate, DEFAULT_LETTER_TEMPLATE, experienceForLetter, fillLetterTemplate, isDefaultLetterTemplate, letterParagraphs, skillsForPosting, summaryForLetter } from "./letter-template";
 
 const values = { company: "Laterite", role: "Research Analyst", name: "Aline Uwase", summary: "I analyse survey data.", skills: ["Stata", "Python", "R", "Excel", "SQL", "Tableau"] };
 
@@ -27,12 +27,15 @@ describe("the cover letter template (hunt)", () => {
   });
 
   it("puts a resume summary in the first person (hunt)", () => {
-    expect(summaryForLetter("Software Engineer (TypeScript, React, Node.js) with an Electronics and Telecom background. 4+ years of experience in building web applications")).toBe(
-      "I am a software engineer (TypeScript, React, Node.js) with an Electronics and Telecom background. I have 4+ years of experience in building web applications.",
+    expect(summaryForLetter("Accountant (Excel, QuickBooks, Sage) with an audit background. 6+ years of experience in keeping clear books")).toBe(
+      "I am an accountant (Excel, QuickBooks, Sage) with an audit background. I have 6+ years of experience in keeping clear books.",
     );
     expect(summaryForLetter("Experienced analyst of survey data.")).toBe("I am an experienced analyst of survey data.");
     expect(summaryForLetter("I analyse survey data.")).toBe("I analyse survey data.");
     expect(summaryForLetter("Built data pipelines for NGOs.")).toBe("Built data pipelines for NGOs.");
+    expect(summaryForLetter("Results-driven accountant for small firms.")).toBe("I am a results-driven accountant for small firms.");
+    // Only a sentence that opens with a job title is turned round.
+    for (const kept of ["On the backend, I work with Go.", "On the frontend we use React.", "Passionate about developer tools.", "Lead with empathy.", "Fluent in French.", "Trained ten enumerators.", "Manage agents in five districts."]) expect(summaryForLetter(kept)).toBe(kept);
     expect(summaryForLetter("  ")).toBe("");
   });
 
@@ -43,6 +46,36 @@ describe("the cover letter template (hunt)", () => {
     const two = fillLetterTemplate("{skills}", { ...values, posting: "Python and SQL every day." });
     expect(one).toBe("Excel, Tableau, Stata, Python and R");
     expect(two).toBe("Python, SQL, Stata, R and Excel");
+  });
+});
+
+describe("the latest job in a letter (hunt)", () => {
+  const role = { role: "Analyst", company: "Kivu Data Ltd.", current: true, volunteering: false, startYear: 2024, startMonth: 3, endYear: null, endMonth: null };
+  const bullets = "Built dashboards in Tableau\nResponsible for reporting\n- Develop survey scripts in Python.\nTrained ten enumerators";
+  const older = { ...role, role: "Intern", company: "Old Co", current: false, startYear: 2022, endYear: 2023, bullets: "Filed papers" };
+  const volunteer = { ...role, role: "Mentor", company: "Club", startYear: 2025, volunteering: true, bullets: "" };
+
+  it("tells the current job, with two points written as things done", () => {
+    expect(experienceForLetter([older, volunteer, { ...role, bullets }])).toBe(
+      "I currently work as an Analyst at Kivu Data Ltd. I built dashboards in Tableau. I also develop survey scripts in Python.",
+    );
+  });
+
+  it("puts the points showing what the posting asks for first", () => {
+    expect(experienceForLetter([{ ...role, bullets }], { skills: ["Python", "Tableau"], posting: "Python needed." })).toBe(
+      "I currently work as an Analyst at Kivu Data Ltd. I develop survey scripts in Python. I also built dashboards in Tableau.",
+    );
+  });
+
+  it("tells the last job of someone between jobs, and only where in French", () => {
+    expect(experienceForLetter([older])).toBe("Most recently, I worked as an Intern at Old Co. I filed papers.");
+    expect(experienceForLetter([{ ...role, bullets }], { language: "fr" })).toBe("Je travaille actuellement comme Analyst chez Kivu Data Ltd.");
+  });
+
+  it("is left out without a job", () => {
+    expect(experienceForLetter([volunteer])).toBe("");
+    expect(letterParagraphs(fillLetterTemplate(DEFAULT_LETTER_TEMPLATE, values))).toHaveLength(4);
+    expect(letterParagraphs(fillLetterTemplate(DEFAULT_LETTER_TEMPLATE, { ...values, experience: [older] }))).toHaveLength(5);
   });
 });
 

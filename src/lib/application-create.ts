@@ -6,17 +6,20 @@ import { summaryText, tailoringSummary } from "@/lib/ai/tailoring-summary";
 import { profileUnits } from "@/lib/ai/tasks/tailor-resume";
 import { calendarDay } from "@/lib/application-documents";
 import { closingDateInText } from "@/lib/closing-date";
-import { SIGN_OFF_UNIT, type Extracted, type Match } from "@/lib/application-data";
+import { matchFromRequirements, SIGN_OFF_UNIT, type Extracted, type Match } from "@/lib/application-data";
 import { documentLabels } from "@/lib/document-labels";
 import { documentLanguage } from "@/lib/document-language";
 import type { WriteDocumentsResult } from "@/lib/jobs/write-documents";
+import { applicationTitle } from "@/lib/job-details";
 import { newFrame, withFrame } from "@/lib/letter-frame";
 import { WITHOUT_AI_DETAIL } from "@/lib/application-history";
 import { defaultLetterTemplate, fillLetterTemplate, isDefaultLetterTemplate, letterParagraphs } from "@/lib/letter-template";
+import { readPostingDetails } from "@/lib/posting-details";
 import { prisma } from "@/lib/prisma";
 import { loadProfile } from "@/lib/profile-data";
 import { loadProfileSettings, profileIdOr } from "@/lib/profiles";
 import { withoutSectionsOff } from "@/lib/resume-sections";
+import { BASIC_SCORER_VERSION, basicRequirements } from "@/lib/scoring/basic";
 import { loadSettings, saveSettings } from "@/lib/settings-data";
 import { inEditorOrder } from "@/lib/skill-groups";
 import { applyStatusChange } from "@/lib/status-changes";
@@ -321,9 +324,10 @@ export async function createSentApplication(input: SentApplicationInput, now = n
     const created = await tx.application.create({
       data: {
         profileId,
-        title: [input.role, input.company].filter(Boolean).join(" · ") || "Untitled application",
+        title: applicationTitle(input),
         company: input.company,
         role: input.role,
+        location: readPostingDetails(input.posting).location,
         postingUrl: input.postingUrl,
         applyUrl: await applyUrlFor(tx, input.postingUrl),
         postingText: input.posting,
@@ -346,6 +350,8 @@ export type ManualApplicationInput = {
   postingUrl: string;
   company: string;
   role: string;
+  /** Where the job is; read from the posting when not given. */
+  location?: string;
   /** The letter template, with its blanks ({company}, {role}…); saved as the user's own for next time. */
   template: string;
   profileId?: string | null;
@@ -372,6 +378,7 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
   const profile = withoutSectionsOff(fullProfile, own.resumeSections);
   const resume = profileUnits(profile, labels);
 
+  const location = input.location ?? readPostingDetails(input.posting).location;
   const template = input.template.trim() || defaultLetterTemplate(language);
   const text = fillLetterTemplate(template, {
     company: input.company,
@@ -379,6 +386,7 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
     name: profile.basics.name,
     summary: profile.basics.summary,
     skills: inEditorOrder(profile.skills).map((skill) => skill.name),
+    experience: profile.experience,
     posting: input.posting,
   }, language);
   const paragraphs = letterParagraphs(text);
@@ -390,23 +398,27 @@ export async function createManualApplication(input: ManualApplicationInput): Pr
       // hunt: the closing of the letter's language (src/lib/writing/packs.ts).
       { id: SIGN_OFF_UNIT, label: "Sign-off", text: signOffFor(language, Tone.FORMAL) },
     ],
-    newFrame({ basics: profile.basics, company: input.company, location: "", date: calendarDay(), dateFormat: settings.dateFormat, lang, labels }),
+    newFrame({ basics: profile.basics, company: input.company, location, date: calendarDay(), dateFormat: settings.dateFormat, lang, labels }),
   );
   const writtenWith = "hunt-template@1";
+  // "How you match", checked in code against the whole profile.
+  const match = matchFromRequirements(basicRequirements(input.posting, fullProfile));
 
   const application = await prisma.$transaction(async (tx) => {
     const created = await tx.application.create({
       data: {
         profileId,
-        title: [input.role, input.company].filter(Boolean).join(" · ") || "Untitled application",
+        title: applicationTitle(input),
         company: input.company,
         role: input.role,
+        location,
         deadline: deadlineOf("", input.posting),
         postingUrl: input.postingUrl,
         applyUrl: await applyUrlFor(tx, input.postingUrl, input.applyUrl),
         postingText: input.posting,
         tone: "FORMAL",
         language,
+        ...(match.items.length > 0 ? { match, matchedWith: BASIC_SCORER_VERSION } : {}),
         documents: {
           create: [
             { kind: "RESUME" as const, units: resume, themeId: own.baseThemeId, writtenWith: "base-resume", versions: { create: { units: resume, cause: "WRITTEN" as const, detail: WITHOUT_AI_DETAIL } } },

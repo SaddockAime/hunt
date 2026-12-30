@@ -358,8 +358,11 @@ async function evaluateAgentPostings(
 
   // Scores kept before, per profile (E25-5): they cost nothing again.
   const scoreKey = (posting: Pick<FoundPosting, "source" | "externalId">, profileId: string) => `${postingKey(posting)}|${profileId}`;
+  // A score from before there was an AI key is made again with it.
+  const aiReady = await isAiConfigured();
+  const scores = await inBatches(fresh, (batch) => prisma.postingScore.findMany({ where: { OR: batch.map(({ source, externalId }) => ({ source, externalId })) } }));
   const known = new Map(
-    (await inBatches(fresh, (batch) => prisma.postingScore.findMany({ where: { OR: batch.map(({ source, externalId }) => ({ source, externalId })) } }))).map((row) => [
+    scores.filter((row) => !aiReady || !row.scoredWith.startsWith("hunt-basic")).map((row) => [
       scoreKey(row, row.profileId),
       { data: { score: row.score, reasons: stringsOf(row.reasons), redFlags: stringsOf(row.redFlags), breakdown: breakdownOf(row.breakdown) }, scoredWith: row.scoredWith },
     ]),

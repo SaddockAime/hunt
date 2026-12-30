@@ -39,6 +39,9 @@ const CUE = new RegExp(
     "deadline",
     "submit(?:ted)? (?:by|before|no later than)",
     "no later than",
+    "not later than",
+    // "Send your CV to jobs@… before 30 January".
+    "(?:send|submit|e-?mail)\\b.{0,80}? (?:before|by)",
     "valid through",
     "date limite",
     "date de cloture",

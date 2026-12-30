@@ -22,7 +22,7 @@
 - **Tailored documents:** a resume, cover letter and email for each job, from your own facts only. What the posting asks for and you don't have is shown as a gap.
 - **Ready to send:** the employer's page or an email for your own mail app, the PDFs, and your details a click away to copy. Then **I applied**.
 - **Tracking:** a board from draft to offer, interviews, follow-ups and what's working.
-- **Without AI:** search, a basic match score and letters from your template. **With your own AI key** (Gemini and Groq have free plans): tailored documents and sharper scores.
+- **Without AI:** reading your CV, search, a basic match score, and a resume, letter and email from templates. **With your own AI key** (Gemini and Groq have free plans): tailored documents and sharper scores.
 
 hunt never sends an application or presses Submit.
 

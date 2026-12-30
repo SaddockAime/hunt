@@ -254,7 +254,7 @@ describe("the paste step (E7-1)", () => {
     await waitFor(() => expect(form.getByLabelText("Cover letter template")).toBeEnabled());
     await userEvent.type(form.getByLabelText("Company"), "Ledgerly");
     await userEvent.click(form.getByRole("button", { name: "Make the application" }));
-    expect(makeWithoutAi).toHaveBeenCalledWith({ posting: "Ledgerly is hiring.", postingUrl: "", profileId: undefined, postingId: null, company: "Ledgerly", role: "", template: "" });
+    expect(makeWithoutAi).toHaveBeenCalledWith({ posting: "Ledgerly is hiring.", postingUrl: "", profileId: undefined, postingId: null, company: "Ledgerly", role: "", location: "", template: "" });
     expect(router.push).toHaveBeenCalledWith("/applications/app-7");
     expect(startReadingPosting).not.toHaveBeenCalled();
   });

@@ -124,8 +124,11 @@ export async function applyImportedProfile(db: PrismaClient, profileId: string, 
 async function applySkills(tx: Tx, profileId: string, profile: ImportedProfile): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
   let sort = ((await tx.skill.aggregate({ where: { profileId }, _max: { sort: true } }))._max.sort ?? -1) + 1;
-  for (const { name } of profile.skills) {
-    const skill = (await tx.skill.findUnique({ where: { profileId_name: { profileId, name } } })) ?? (await tx.skill.create({ data: { profileId, name, sort: sort++ } }));
+  for (const { name, group } of profile.skills) {
+    let skill = await tx.skill.findUnique({ where: { profileId_name: { profileId, name } } });
+    if (!skill) skill = await tx.skill.create({ data: { profileId, name, group, sort: sort++ } });
+    // The file's group goes to a skill that has none.
+    else if (group && !skill.group) await tx.skill.update({ where: { id: skill.id }, data: { group } });
     ids.set(name.toLowerCase(), skill.id);
   }
   return ids;

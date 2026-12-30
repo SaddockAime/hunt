@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEMO_POSTING, demoProfile } from "@/lib/demo-profile";
 import { DEFAULT_WORKPLACE } from "@/lib/profile-workplace";
 
-import { basicAnswers, plainText, skillSpellings } from "./basic";
+import { basicAnswers, plainText, skillMatcher, skillSpellings } from "./basic";
 import { addUp } from "./factors";
 import type { ScoringPosting, ScoringProfile } from "./questions";
 
@@ -21,6 +21,19 @@ const posting = (overrides: Partial<ScoringPosting> = {}): ScoringPosting => ({
 });
 const score = (p: ScoringPosting, of: ScoringProfile = profile) => addUp(basicAnswers(p, of, today));
 const lines = (...items: string[]) => items.map((item) => `- ${item}`).join("\n");
+
+describe("skillMatcher", () => {
+  it("counts a skill spelled like a word only where it's written as a name", () => {
+    const go = skillMatcher("Go");
+    for (const line of ["Python, Go and SQL", "Experience in Go.", "Go developer wanted", "- Go", "We need Golang"]) expect(go(line), line).toBe(true);
+    for (const line of ["Materials go through approval.", "Go through the list each week", "Ready to go?"]) expect(go(line), line).toBe(false);
+    expect(skillMatcher("Excel")("Advanced Excel skills")).toBe(true);
+    expect(skillMatcher("Excel")("You excel at teamwork")).toBe(false);
+    expect(skillMatcher("R")("Stata or R.")).toBe(true);
+    expect(skillMatcher("R")("Work in R&D")).toBe(false);
+    expect(skillMatcher("React")("we build with react")).toBe(true);
+  });
+});
 
 describe("plainText and skillSpellings", () => {
   it("keeps what tells skills apart and drops accents", () => {

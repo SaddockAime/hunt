@@ -1,5 +1,7 @@
 import "server-only";
 
+import { layoutText, LINK_LIST, pdfPages } from "./resume-pdf-text";
+
 // The text of a resume file for the profile import (E4-10, PRO-12): PDF,
 // Word (.docx) or Markdown (plain text works too), read on the server so
 // every AI provider can work with it, local models included (decided 29
@@ -34,11 +36,12 @@ export async function resumeText(bytes: Uint8Array): Promise<ResumeText> {
   const written = startsWith(bytes, PDF) || startsWith(bytes, ZIP) ? null : asText(bytes);
   try {
     if (startsWith(bytes, PDF)) {
-      const { extractText, getDocumentProxy } = await import("unpdf");
-      raw = (await extractText(await getDocumentProxy(bytes), { mergePages: true })).text;
+      // hunt: read by where the text is on the page, so columns and wrapped lines come out right.
+      raw = layoutText(await pdfPages(bytes));
     } else if (startsWith(bytes, ZIP)) {
       const mammoth = await import("mammoth");
-      raw = (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
+      // As HTML, which keeps lists and tables that plain text loses.
+      raw = htmlText((await mammoth.convertToHtml({ buffer: Buffer.from(bytes) }, { ignoreEmptyParagraphs: false })).value);
     } else if (written !== null) {
       raw = markdownText(written);
     } else {
@@ -99,6 +102,33 @@ export function markdownText(markdown: string): string {
       .replace(/`+([^`\n]+?)`+/g, "$1")
       .replace(/\\([!-/:-@[-`{-~])/g, "$1")
   );
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+
+/**
+ * A Word document's HTML as plain text: a line per paragraph, "- " before a
+ * list item, a table row of short cells on one line ("Role | 2021 - 2023"),
+ * a tab as the same "|", a blank line before a heading and for an empty
+ * paragraph, and every link's address at the end.
+ */
+export function htmlText(html: string): string {
+  const links = [...new Set([...html.matchAll(/<a [^>]*href="(https?:[^"]+)"/g)].map((match) => match[1]))];
+  const text = html
+    .replace(/<tr>([\s\S]*?)<\/tr>/g, (_, row: string) => {
+      const cells = [...row.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((cell) => cell[1]);
+      const short = cells.every((cell) => (cell.match(/<(?:p|li|h\d)[\s>]/g)?.length ?? 0) <= 1);
+      return short ? `<p>${cells.map((cell) => cell.replace(/<\/?(?:p|h\d)[^>]*>/g, "")).join("\t")}</p>` : cells.join("");
+    })
+    .replace(/<h\d[^>]*>/g, "\n\n")
+    .replace(/<li[^>]*>/g, "\n- ")
+    .replace(/<p><\/p>/g, "\n")
+    .replace(/<p[^>]*>|<br\s*\/?>/g, "\n")
+    .replace(/<\/h\d>/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => ENTITIES[name])
+    .replace(/\t+/g, " | ");
+  return links.length > 0 ? `${text}\n\n${LINK_LIST}\n${links.join("\n")}` : text;
 }
 
 /** Spaces and blank lines as a person would expect them. */

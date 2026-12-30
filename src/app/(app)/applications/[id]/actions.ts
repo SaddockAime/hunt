@@ -21,6 +21,7 @@ import { addNextRound, prepSchema, setUpcomingInterview, upcomingRound } from "@
 import { prepareInterviewJob, prepareJobKey } from "@/lib/jobs/prepare-interview";
 import { messageJobKey, writeMessageJob } from "@/lib/jobs/write-message";
 import { MESSAGE_KINDS, messageDraftSchema } from "@/lib/message-draft";
+import { applicationTitle, renameJob } from "@/lib/job-details";
 import { isFrameUnit, withFrame, WRITTEN_FRAME_UNITS } from "@/lib/letter-frame";
 import { saveVersion } from "@/lib/document-versions";
 import { refineJob, refineJobKey } from "@/lib/jobs/refine";
@@ -50,6 +51,32 @@ export const setFollowThemeLayout = action(
   async ({ id, follow }) => {
     const { count } = await prisma.application.updateMany({ where: { id }, data: { followThemeLayout: follow } });
     if (count === 0) throw new ActionError(GONE);
+    refresh(id);
+    return null;
+  },
+);
+
+/**
+ * hunt: the job's company, role and place, corrected by the user. The letter
+ * and email follow, unless the application was already sent: those stay as
+ * they went out.
+ */
+export const saveJobDetails = action(
+  z.object({ id: z.string().min(1), company: z.string().trim().max(200), role: z.string().trim().max(200), location: z.string().trim().max(200) }),
+  async ({ id, ...details }) => {
+    if (!details.company && !details.role) throw new ActionError("Give the company or the role.");
+    const before = await prisma.application.findUnique({
+      where: { id },
+      select: { company: true, role: true, location: true, language: true, sentAt: true },
+    });
+    if (!before) throw new ActionError(GONE);
+    const { experience } = await loadProfile(await applicationProfileId(id));
+    const own = experience.flatMap((entry) => [entry.role, entry.company]);
+
+    await updateDocuments(id, async (documents, tx) => {
+      if (!before.sentAt) renameJob(documents, before, details, { labels: documentLabels(before.language), own });
+      await tx.application.update({ where: { id }, data: { ...details, title: applicationTitle(details) } });
+    });
     refresh(id);
     return null;
   },
@@ -917,7 +944,6 @@ export const startCheckingRequirements = action(z.object({ id: z.string().min(1)
  */
 export const startWritingEmail = action(z.object({ id: z.string().min(1) }), async ({ id }) => {
   if (!(await prisma.application.count({ where: { id } }))) throw new ActionError(GONE);
-  if (!(await isAiConfigured())) throw new ActionError("That needs your AI key. Add it in Settings → AI key.");
   const [running] = await findUnfinishedJobs(emailJobKey(id));
   return running?.id ?? startJob(writeEmailJob, { applicationId: id }, { key: emailJobKey(id), applicationId: id });
 });

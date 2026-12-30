@@ -14,7 +14,7 @@ import { findOrCreateSkill, firstSort, nextSort } from "@/lib/profile-entries";
 import { discardProfileImports, importProfileJob } from "@/lib/jobs/import-profile";
 import { isPhotoDataUrl, PHOTO_KEY, PHOTO_MAX_LENGTH, PHOTO_ON_RESUMES_KEY } from "@/lib/photo";
 import { loadProfileName } from "@/lib/profile-data";
-import { importCounts } from "@/lib/profile-import";
+import { importCounts, importedProfileSchema } from "@/lib/profile-import";
 import { applyImportedProfile } from "@/lib/profile-import-apply";
 import { levelRangeSchema } from "@/lib/profile-levels";
 import { loadProfileLevels, loadProfileSettings, profileIdOr, saveProfileLevels, saveProfileSettings } from "@/lib/profiles";
@@ -754,13 +754,14 @@ export const sortEntriesByDate = action(z.object({ profileId, section }), async 
  * deleted, with the resume's text.
  */
 export const applyProfileImport = action(
-  z.object({ profileId, jobId: id, mode: z.enum(["merge", "replace"]), levels: levelRangeSchema.optional() }),
-  async ({ profileId, jobId, mode, levels }, { toast }) => {
+  // `profile`: the reading with what the person fixed or removed in the preview.
+  z.object({ profileId, jobId: id, mode: z.enum(["merge", "replace"]), levels: levelRangeSchema.optional(), profile: importedProfileSchema.optional() }),
+  async ({ profileId, jobId, mode, levels, profile: edited }, { toast }) => {
     const job = await prisma.job.findUnique({ where: { id: jobId }, select: { type: true, status: true, result: true } });
     if (job?.type !== importProfileJob.type || job.status !== JobStatus.DONE) {
       throw new ActionError("That resume isn't read yet, or it's no longer there. Choose the file again.");
     }
-    const { profile } = importProfileJob.result.parse(job.result);
+    const profile = edited ?? importProfileJob.result.parse(job.result).profile;
     await applyImportedProfile(prisma, await ownProfile(profileId), profile, mode);
     // The levels confirmed with the reading go to a profile that has none yet (E24-3).
     if (levels && !(await loadProfileLevels(profileId))) await saveProfileLevels(profileId, levels);

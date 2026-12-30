@@ -657,7 +657,6 @@ export function ApplicationView({
 
   /** "Write the email" and "Rewrite" on the Email tab: written in the background. */
   const writeEmail = async () => {
-    if (!aiReady) return needsAi();
     if (emailJob) return;
     setEmailJob({ jobId: "", revision: 0 });
     const result = await startWritingEmail({ id: application.id });
@@ -1006,7 +1005,12 @@ export function ApplicationView({
                 {next.label}
               </Button>
             )}
-            <ApplicationMenu id={application.id} archived={application.archived} onNotes={() => selectTab("notes")} />
+            <ApplicationMenu
+              id={application.id}
+              archived={application.archived}
+              details={{ company: application.company, role: application.role, location: application.location }}
+              onNotes={() => selectTab("notes")}
+            />
           </>
         }
       />

@@ -1220,12 +1220,11 @@ describe("the Email tab", () => {
     expect(within(article).getByRole("group", { name: "Message" })).toHaveTextContent("I'd love to bring calm to Ledgerly's payments.");
   });
 
-  it("asks for the AI key without an AI provider", async () => {
+  it("writes the email without an AI provider too", async () => {
     const user = userEvent.setup();
     render(<ApplicationView {...props} initialTab="email" aiReady={false} />);
     await user.click(screen.getByRole("button", { name: "Write the email" }));
-    expect(startWritingEmail).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "Add your AI key" })).toBeInTheDocument();
+    expect(startWritingEmail).toHaveBeenCalledWith({ id: "app-1" });
   });
 
   it("keeps writing one started before a reload", () => {

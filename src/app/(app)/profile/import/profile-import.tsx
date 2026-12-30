@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { PageHeader } from "@/components/page-header";
 import { toast, toastResult } from "@/components/toast";
@@ -17,15 +17,13 @@ import { callAction } from "@/lib/call-action";
 import { retry } from "@/lib/jobs/actions";
 import type { ImportProfileResult } from "@/lib/jobs/import-profile";
 import { messages } from "@/lib/messages";
-import { citationText } from "@/lib/citation";
-import { BASICS_FIELDS, formatDateRange, formatMonthYear, languageLevelLabel, type BasicsField } from "@/lib/profile";
-import { BASICS_LABELS, IMPORT_PROFILE_STEPS, importCounts, type ImportedProfile, type ImportMode } from "@/lib/profile-import";
+import { IMPORT_PROFILE_STEPS, type ImportedProfile, type ImportMode } from "@/lib/profile-import";
 
 import { JobProgress, jobStep } from "../../new/job-progress";
 import { applyProfileImport, discardProfileImport } from "../actions";
 import { levelRange } from "@/lib/profile-levels";
 import { LevelsPicker, type LevelChoice } from "../levels-field";
-
+import { ImportPreview } from "./import-preview";
 
 /**
  * Import a profile from a resume file (E4-10): choose a PDF, Word or Markdown file, wait
@@ -65,6 +63,8 @@ export function ProfileImport({
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [chosenLevels, setLevels] = useState<LevelChoice | null>(null);
   const job = useJob<ImportProfileResult>(jobId, revision);
+  // What was fixed or removed in the preview; null while it's as read.
+  const [edited, setEdited] = useState<ImportedProfile | null>(null);
   // The reading's guess fills the picker (E24-3) until the user changes it.
   const guessed = job?.status === "DONE" ? job.result?.profile.levels : null;
   const levels: LevelChoice = chosenLevels ?? guessed ?? { from: "", to: "" };
@@ -83,6 +83,7 @@ export function ProfileImport({
 
   const follow = (id: string | null) => {
     setJobId(id);
+    setEdited(null);
     const here = inGuide ? "/welcome?step=profile" : `/profile/import?profile=${profileId}`;
     router.replace(id ? `${here}&job=${id}` : here);
   };
@@ -116,7 +117,7 @@ export function ProfileImport({
     if (needsLevels && !range) return void toast("Choose the levels this profile is for.");
     setApplying(true);
     const result = toastResult(
-      await callAction(() => applyProfileImport({ profileId, jobId, mode, ...(needsLevels && range ? { levels: range } : {}) })).finally(() => setApplying(false)),
+      await callAction(() => applyProfileImport({ profileId, jobId, mode, ...(edited ? { profile: edited } : {}), ...(needsLevels && range ? { levels: range } : {}) })).finally(() => setApplying(false)),
     );
     // hunt: the guide goes on from the profile to where to look for jobs.
     if (result.ok) router.push(inGuide ? "/welcome?step=jobs" : `/profile?profile=${profileId}`);
@@ -187,7 +188,7 @@ export function ProfileImport({
 
         {phase === "preview" && job?.result && (
           <>
-            <Preview profile={job.result.profile} />
+            <ImportPreview profile={edited ?? job.result.profile} onChange={setEdited} />
             {needsLevels && (
               <Card className="flex flex-col gap-3">
                 <h3 className="text-[15px] font-medium">The levels this profile is for</h3>
@@ -227,209 +228,5 @@ export function ProfileImport({
         )}
       </div>
     </>
-  );
-}
-
-/** Everything read from the resume, with what couldn't be found in it marked. */
-function Preview({ profile }: { profile: ImportedProfile }) {
-  // In the order of the Basics form, whatever order the model answered in.
-  const basics = BASICS_FIELDS.flatMap((field): [BasicsField, string][] => (profile.basics[field] ? [[field, profile.basics[field]]] : []));
-  return (
-    <Card className="flex flex-col gap-7">
-      <div className="flex flex-col gap-1">
-        {/* Takes focus when the preview appears (E11-3). */}
-        <h2 tabIndex={-1} className="font-serif text-section">
-          Here&apos;s what your resume says
-        </h2>
-        <p className="text-meta text-muted">{importCounts(profile)}. Anything marked “check” isn&apos;t in the file word for word.</p>
-      </div>
-
-      {profile.leftOut.length > 0 && (
-        <Section title="Left out">
-          <p className="text-meta text-muted">The AI gave these, but the file doesn&apos;t say them, so they aren&apos;t kept:</p>
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-            {profile.leftOut.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {basics.length > 0 && (
-        <Section title="Basics">
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-sm">
-            {basics.map(([field, value]) => (
-              <div key={field} className="contents">
-                <dt className="text-muted">{BASICS_LABELS[field]}</dt>
-                <dd className="whitespace-pre-line">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </Section>
-      )}
-
-      {profile.skills.length > 0 && (
-        <Section title="Skills">
-          <ul className="flex flex-wrap gap-2 text-sm">
-            {profile.skills.map((skill) => (
-              <li key={skill.name} className="rounded-full border border-line-field bg-input px-3 py-1">
-                {skill.name}
-                {!skill.found && (
-                  <>
-                    {" "}
-                    <Check>not in the file</Check>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {profile.languages.length > 0 && (
-        <Section title="Languages">
-          <ul className="flex flex-col gap-1 text-sm">
-            {profile.languages.map((language) => (
-              <li key={language.name}>
-                {language.name}: {languageLevelLabel(language.level)}
-                {!language.levelGiven && <span className="text-muted"> (no level given; change it any time)</span>}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {profile.experience.length > 0 && (
-        <Section title="Experience">
-          {profile.experience.map((entry, index) => (
-            <Entry
-              key={index}
-              title={[entry.role, entry.company].filter(Boolean).join(" · ")}
-              meta={[entry.volunteering ? "Volunteering" : "", entry.location, formatDateRange(entry)].filter(Boolean).join(" · ")}
-              unverified={entry.unverified}
-            >
-              {entry.descriptor && <p className="text-muted italic">{entry.descriptor}</p>}
-              {entry.bullets && (
-                <ul className="list-disc pl-5">
-                  {entry.bullets.split("\n").map((line, lineIndex) => (
-                    <li key={lineIndex}>{line}</li>
-                  ))}
-                </ul>
-              )}
-              {entry.skills.length > 0 && <p className="text-muted">Skills: {entry.skills.join(" · ")}</p>}
-            </Entry>
-          ))}
-        </Section>
-      )}
-
-      {profile.projects.length > 0 && (
-        <Section title="Projects">
-          {profile.projects.map((entry, index) => (
-            <Entry
-              key={index}
-              title={entry.name}
-              meta={[entry.link, formatDateRange(entry)].filter(Boolean).join(" · ")}
-              unverified={entry.unverified}
-            >
-              {entry.bullets && (
-                <ul className="list-disc pl-5">
-                  {entry.bullets.split("\n").map((line, lineIndex) => (
-                    <li key={lineIndex}>{line}</li>
-                  ))}
-                </ul>
-              )}
-              {entry.skills.length > 0 && <p className="text-muted">Skills: {entry.skills.join(" · ")}</p>}
-            </Entry>
-          ))}
-        </Section>
-      )}
-
-      {profile.education.length > 0 && (
-        <Section title="Education">
-          {profile.education.map((entry, index) => (
-            <Entry
-              key={index}
-              title={[entry.degree, entry.school].filter(Boolean).join(" · ")}
-              meta={formatDateRange(entry)}
-              unverified={entry.unverified}
-            >
-              {entry.notes && <p>{entry.notes}</p>}
-            </Entry>
-          ))}
-        </Section>
-      )}
-
-      {profile.certifications.length > 0 && (
-        <Section title="Certifications">
-          {profile.certifications.map((entry, index) => (
-            <Entry
-              key={index}
-              title={[entry.name, entry.issuer].filter(Boolean).join(" · ")}
-              meta={formatMonthYear(entry.year, entry.month)}
-              unverified={entry.unverified}
-            >
-              {(entry.credentialId || entry.link) && <p>{[entry.credentialId, entry.link].filter(Boolean).join(" · ")}</p>}
-            </Entry>
-          ))}
-        </Section>
-      )}
-
-      {profile.publications.length > 0 && (
-        <Section title="Publications">
-          {profile.publications.map((entry, index) => (
-            <Entry key={index} title={citationText(entry.citation)} meta={entry.link} unverified={entry.unverified} />
-          ))}
-        </Section>
-      )}
-
-      {profile.references.length > 0 && (
-        <Section title="References">
-          {profile.references.map((entry, index) => (
-            <Entry
-              key={index}
-              title={entry.name}
-              meta={[entry.relation, entry.company, entry.email, entry.phone].filter(Boolean).join(" · ")}
-              unverified={entry.unverified}
-            />
-          ))}
-        </Section>
-      )}
-    </Card>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3 border-t border-line pt-5">
-      <h3 className="text-[15px] font-medium">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Entry({ title, meta, unverified, children }: { title: string; meta: string; unverified: string[]; children?: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5 text-sm">
-      <p className="font-medium">
-        {title}
-        {unverified.length > 0 && (
-          <>
-            {" "}
-            <Check>{unverified.map((word) => `“${word}”`).join(" and ")} not in the file</Check>
-          </>
-        )}
-      </p>
-      {meta && <p className="text-meta text-muted tabular-nums">{meta}</p>}
-      {children}
-    </div>
-  );
-}
-
-/** "check": something the model returned that the file's text doesn't contain. */
-function Check({ children }: { children: ReactNode }) {
-  return (
-    <span className="ml-2 rounded-full bg-warning-surface px-2 py-0.5 text-xs font-normal text-warning">
-      check<span className="sr-only">: {children}</span>
-    </span>
   );
 }

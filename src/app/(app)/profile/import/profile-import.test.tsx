@@ -36,8 +36,8 @@ const profile: ImportedProfile = {
   levels: null,
   basics: { name: "John Doe", city: "Utrecht" },
   skills: [
-    { name: "Figma", found: true },
-    { name: "Service design", found: false },
+    { name: "Figma", found: true, group: "" },
+    { name: "Service design", found: false, group: "" },
   ],
   languages: [{ name: "German", level: LanguageLevel.B2, levelGiven: false }],
   experience: [
@@ -117,11 +117,35 @@ describe("ProfileImport (E4-10)", () => {
     expect(screen.getByText("Service design")).toHaveTextContent("Service design check: not in the file");
     expect(screen.getByText("Design Lead · Acme Payments")).toHaveTextContent("check: “Acme Payments” not in the file");
     expect(screen.getByText("Payouts for online marketplaces")).toBeInTheDocument();
-    expect(screen.getByText(/^German/)).toHaveTextContent("(no level given; change it any time)");
+    expect(screen.getByRole("combobox", { name: "Level of German" })).toHaveValue("B2");
+    expect(screen.getByText("No level given; choose yours.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Merge into my profile" }));
+    // Untouched, the server takes the reading it has.
     expect(applyProfileImport).toHaveBeenCalledWith({ profileId: "p1", jobId: "job-1", mode: "merge" });
     expect(router.push).toHaveBeenCalledWith("/profile?profile=p1");
+  });
+
+  it("lets what was read be fixed or removed before it's added (hunt)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useJob).mockReturnValue(done as never);
+    render(<ProfileImport profileId="p1" keptFor="24 hours" aiReady={false} provider="OPENAI" initialJobId="job-1" />);
+    await user.click(screen.getByRole("button", { name: "Edit Design Lead" }));
+    const title = screen.getByLabelText("Job title");
+    await user.clear(title);
+    await user.type(title, "Lead Designer");
+    const when = screen.getByLabelText("Dates");
+    await user.clear(when);
+    await user.type(when, "Mar 2020 - Present");
+    await user.click(screen.getByRole("button", { name: "Done editing Lead Designer" }));
+    // What the person typed is theirs: no longer marked as missing from the file.
+    expect(screen.getByText("Lead Designer · Acme Payments")).toHaveTextContent(/^Lead Designer · Acme Payments$/);
+    await user.click(screen.getByRole("button", { name: "Remove Service design" }));
+    await user.click(screen.getByRole("button", { name: "Merge into my profile" }));
+
+    const sent = vi.mocked(applyProfileImport).mock.lastCall![0] as { profile: ImportedProfile };
+    expect(sent.profile.experience[0]).toMatchObject({ role: "Lead Designer", startYear: 2020, startMonth: 3, current: true, unverified: [] });
+    expect(sent.profile.skills.map((skill) => skill.name)).not.toContain("Service design");
   });
 
   it("deletes the reading when another file is chosen", async () => {

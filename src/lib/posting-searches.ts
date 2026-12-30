@@ -1,7 +1,9 @@
 import "server-only";
 
 import type { Prisma } from "@/generated/prisma/client";
+import { isAiConfigured } from "@/lib/ai/config";
 import { daysBetween, formatDay, formatTime } from "@/lib/dates";
+import { fitFromAnswers } from "@/lib/fit";
 import { enabledPortals, loadJobSearchConfig } from "@/lib/job-search/config";
 import { countryName } from "@/lib/job-search/countries";
 import { askSource } from "@/lib/job-search/find";
@@ -10,6 +12,7 @@ import {
   isJobSource,
   postingKey,
   searchQuerySchema,
+  type FoundPosting,
   type PastSearchDay,
   type SearchPortal,
   type JobSource,
@@ -22,7 +25,11 @@ import { sourceCovers, sourceInfo } from "@/lib/job-search/sources";
 import { checkJobRoom, findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
 import { keepFound, portalsOf, postingsOfSearch, withStates } from "@/lib/library";
 import { logServerError } from "@/lib/log";
+import { saveScore } from "@/lib/posting-scores";
 import { prisma } from "@/lib/prisma";
+import { levelsProblem, listProfiles } from "@/lib/profiles";
+import { loadScoringProfile } from "@/lib/scoring";
+import { basicAnswers, BASIC_SCORER_VERSION } from "@/lib/scoring/basic";
 
 // Searches kept until the user removes them (E14-10): what was asked, each
 // portal's state and what to ask it next. A search asks every portal
@@ -44,6 +51,21 @@ function ranAtLabel(date: Date, timeZone?: string, now = new Date()): string {
 
 /** The portal a search asked first: the one it shows as, and Show more's. */
 const firstPortal = (search: { source: string | null; portals: Prisma.JsonValue }): SearchPortal | null => portalsOf(search.portals)[0] ?? null;
+
+/**
+ * Without AI a score costs nothing, so what a search finds is scored as it
+ * comes, against each profile whose levels are chosen. A posting only the
+ * start of which was sent waits for Score, which gets the rest.
+ */
+async function scoreWithoutAi(postings: readonly FoundPosting[]): Promise<void> {
+  const whole = postings.filter((posting) => posting.complete);
+  if (whole.length === 0 || (await isAiConfigured())) return;
+  for (const { id } of await listProfiles()) {
+    if (await levelsProblem(id)) continue;
+    const profile = await loadScoringProfile(id);
+    for (const posting of whole) await saveScore(posting, fitFromAnswers(basicAnswers(posting, profile)), BASIC_SCORER_VERSION, id);
+  }
+}
 
 /**
  * Asks portals for a kept search, `AT_ONCE` at a time: each into the
@@ -100,6 +122,7 @@ export async function runPortals(
       const kept = new Set((await postingsOfSearch(searchId, { withRemoved: true })).map(postingKey));
       const fresh = answer.postings.filter((posting) => !kept.has(postingKey(posting)));
       await keepFound(searchId, id, fresh);
+      await scoreWithoutAi(fresh).catch((error: unknown) => logServerError("basic score", error));
       added += fresh.length;
       await change(id, { status: "done", found: (more ? before.found : 0) + fresh.length, next: answer.next, message: answer.note ?? null });
     }
