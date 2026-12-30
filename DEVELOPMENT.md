@@ -222,8 +222,8 @@ Put it in the `Dockerfile`'s first `FROM` and run `scripts/e2e.sh`. **Image scan
 Set the version in `package.json`, write `docs/releases/v<version>.md`, commit both, then tag and push:
 
 ```bash
-git tag -a v2.0.0 -m "hunt 2.0.0"
-git push origin v2.0.0
+git tag -a v2.1.0 -m "hunt 2.1.0"
+git push origin v2.1.0
 ```
 
 `image.yml` publishes the image once CI passed for the tag, and `release-notes.yml` makes the GitHub release from the notes file. A later change to the notes file, pushed to `main`, updates the release.
