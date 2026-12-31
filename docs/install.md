@@ -21,7 +21,7 @@ hunt is one Docker image and a PostgreSQL database. It keeps running, so it can 
 | `DOSSIER_PUBLIC_URL` | The address people open, e.g. `https://jobs.example.com`. Needed with `HUNT_SMTP_URL` |
 | `HUNT_TRUST_PROXY` | `1` behind a reverse proxy when `DOSSIER_PUBLIC_URL` isn't set |
 | `HUNT_ALLOW_LOCAL_AI` | `1` to allow an AI server on your own network. Only if you trust every account |
-| `HUNT_IMAGE` | A published image to use instead of building, e.g. `ghcr.io/saddockaime/hunt:2.1.0` |
+| `HUNT_IMAGE` | A published image to use instead of building, e.g. `ghcr.io/saddockaime/hunt:2.2.0` |
 
 Without email, reset links are written to the log, and the admin can make them in **Settings → People**.
 

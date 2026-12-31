@@ -16,7 +16,7 @@ hunt works on any host that runs a Docker container, keeps it running and gives 
 ## The image
 
 ```
-ghcr.io/saddockaime/hunt:2.1.0
+ghcr.io/saddockaime/hunt:2.2.0
 ```
 
 Name an exact version, not `latest`, so the host doesn't change hunt under you. It listens on port `3000`, answers `GET /api/health` with 200 when it's up, and applies database changes when it starts.
@@ -24,7 +24,7 @@ Name an exact version, not `latest`, so the host doesn't change hunt under you. 
 To check the image was built by this repository, with the [GitHub CLI](https://cli.github.com):
 
 ```
-gh attestation verify oci://ghcr.io/saddockaime/hunt:2.1.0 --owner SaddockAime
+gh attestation verify oci://ghcr.io/saddockaime/hunt:2.2.0 --owner SaddockAime
 ```
 
 ## What to set
