@@ -247,7 +247,7 @@ test("axe: Jobs with a search's results, and filtered (E14, E22-5)", async ({ pa
   await page.waitForLoadState("networkidle");
   await expectAccessible(page);
   // With the search's filters open.
-  await page.getByRole("button", { name: "Filters" }).click();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await expectAccessible(page);
 
   await page.goto("/jobs?show=saved&portal=JSEARCH&age=week&covers=half");
