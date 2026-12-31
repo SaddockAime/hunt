@@ -44,10 +44,11 @@ afterAll(() => prisma().$disconnect());
 describe("runSearch (E22-4)", () => {
   const portalsOfSearch = async (id: string) => (await prisma().postingSearch.findUniqueOrThrow({ where: { id } })).portals;
 
-  it("needs a portal switched on and a country", async () => {
-    expect(await runSearch(query)).toEqual({ ok: false, problem: "off", message: "Switch on a portal in Settings → Job sources first." });
+  it("needs a portal switched on that can search where asked", async () => {
+    expect(await runSearch(query)).toEqual({ ok: false, problem: "off", message: "Job search isn't set up yet. Paste a job you found instead." });
     await useJSearch();
-    expect(await runSearch({ ...query, country: "" })).toMatchObject({ ok: false, problem: "no-country" });
+    // JSearch searches one country at a time.
+    expect(await runSearch({ ...query, country: "" })).toEqual({ ok: false, problem: "country", message: "Choose a country to search in." });
     expect(await countSearches()).toBe(0);
   });
 
@@ -99,7 +100,7 @@ describe("runSearch (E22-4)", () => {
   it("says what's missing for a portal without its key, out of searches, or not answering", async () => {
     await saveSettings({ portals: { JSEARCH: { on: true, fields: {} } } });
     let result = await runSearch(query, { wait: true });
-    expect(await portalsOfSearch(result.ok ? result.id : "")).toMatchObject([{ status: "failed", message: "Add your JSearch key in Settings → Job sources first." }]);
+    expect(await portalsOfSearch(result.ok ? result.id : "")).toMatchObject([{ status: "failed", message: "Add your JSearch key in Settings → Job search first." }]);
 
     await useJSearch();
     stubFetch(() => json({}, { status: 429 }));

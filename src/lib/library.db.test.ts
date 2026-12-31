@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_FILTERS, libraryFromParams, type FoundPosting } from "@/lib/job-search/search";
+import { DEFAULT_FILTERS, EMPTY_QUERY, libraryFromParams, type FoundPosting } from "@/lib/job-search/search";
 import { createTestClient, resetDatabase, TEST_PROFILE_ID, TEST_USER_ID } from "@/test/db";
 
 import { countLibrary, fillMatchKeys, keepFound, listLibrary, markAllSeen, markSeen, movePastSearches, splitPosting, startingPoints } from "./library";
@@ -63,6 +63,26 @@ describe("the positions library (E22-5)", () => {
     expect(await prisma().posting.findFirstOrThrow({ where: { externalId: "b" } })).toMatchObject({ lastFoundAt: new Date("2026-11-15T11:00:00Z"), description: "All of b.", complete: true, seenAt: null });
     expect(ids((await listLibrary({ ...DEFAULT_FILTERS, found: second.id }, { now })).postings)).toEqual(["b", "c"]);
     expect(await countLibrary()).toEqual({ open: 3, new: 3, saved: 0, applied: 0, dismissed: 0, archived: 0 });
+  });
+
+  it("counts each tab through the filters, as the tab would list it (hunt)", async () => {
+    const first = await search();
+    const second = await search({ ...EMPTY_QUERY, keywords: "ux" });
+    await keepFound(first.id, "JSEARCH", [posting("a"), posting("b"), posting("c")], { now });
+    await keepFound(second.id, "JSEARCH", [posting("d")], { now });
+    await dismissPosting(posting("c"));
+
+    expect(await countLibrary()).toMatchObject({ open: 3, new: 3, dismissed: 1 });
+    expect(await countLibrary({ ...DEFAULT_FILTERS, found: second.id }, { now })).toMatchObject({ open: 1, new: 1, dismissed: 0 });
+    // "Covers" too, which only each posting's score knows.
+    await prisma().postingScore.create({ data: { source: "JSEARCH", externalId: "a", profileId: TEST_PROFILE_ID, score: 82, reasons: [], redFlags: [], scoredWith: "test", breakdown: breakdown(3, 3) } });
+    expect(await countLibrary({ ...DEFAULT_FILTERS, covers: "half" }, { now })).toMatchObject({ open: 1, new: 1, dismissed: 0 });
+  });
+
+  it("puts first what says most of what one search asked for (hunt)", async () => {
+    const run = await search({ ...EMPTY_QUERY, keywords: "accountant" });
+    await keepFound(run.id, "JSEARCH", [posting("mentions", { title: "Office manager", description: "Works with our accountant." }), posting("title", { title: "Senior Accountant" }), posting("company", { title: "Clerk", company: "Accountant Partners" })], { now });
+    expect(ids((await listLibrary({ ...DEFAULT_FILTERS, found: run.id, sort: "match" }, { now })).postings)).toEqual(["title", "company", "mentions"]);
   });
 
   it("filters by what the user did, the portal, how recent and the score", async () => {

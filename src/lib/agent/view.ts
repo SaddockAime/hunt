@@ -111,7 +111,7 @@ export async function countAgentQueue(): Promise<number> {
 const posted = (ago: string) => (ago === "Today" || ago === "Yesterday" ? ago.toLowerCase() : ago);
 
 const sectionOf = (problem: string): AgentView["setupSection"] =>
-  problem.includes("AI key") ? "ai" : problem.includes("Job sources") ? "jobs" : "agent";
+  problem.includes("AI key") ? "ai" : problem.includes("Settings → Job search") ? "jobs" : "agent";
 
 export async function loadAgentView(now = new Date()): Promise<AgentView> {
   const withSearches = { searches: { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }], select: { searchId: true, searchName: true } } };

@@ -25,8 +25,8 @@ export async function saveAgentSearch(input: AgentSearchInput, id?: string, db: 
     await lockAgentSearches(tx);
     // A profile deleted meanwhile reads as the first (E24-6).
     const data = { ...parsed, profileId: parsed.profileId && (await tx.profile.findUnique({ where: { id: parsed.profileId }, select: { id: true } })) ? parsed.profileId : null };
-    if (id && !await tx.agentSearch.findUnique({ where: { id }, select: { id: true } })) throw new ActionError("That Agent search no longer exists.");
-    if (!id && await tx.agentSearch.count() >= MAX_AGENT_SEARCHES) throw new ActionError(`Keep at most ${countInWords(MAX_AGENT_SEARCHES)} Agent searches.`);
+    if (id && !await tx.agentSearch.findUnique({ where: { id }, select: { id: true } })) throw new ActionError("That search no longer exists.");
+    if (!id && await tx.agentSearch.count() >= MAX_AGENT_SEARCHES) throw new ActionError(`Keep at most ${countInWords(MAX_AGENT_SEARCHES)} searches.`);
     const row = id
       ? await tx.agentSearch.update({ where: { id }, data })
       : await tx.agentSearch.create({ data });
@@ -39,7 +39,7 @@ export async function setAgentSearchEnabled(id: string, enabled: boolean, db: Pr
   return db.$transaction(async (tx) => {
     await lockAgentSearches(tx);
     const current = await tx.agentSearch.findUnique({ where: { id } });
-    if (!current) throw new ActionError("That Agent search no longer exists.");
+    if (!current) throw new ActionError("That search no longer exists.");
     const query = searchQuerySchema.parse(current.query);
     if (enabled && !query.country) throw new ActionError(`Choose a country for “${current.name}”.`);
     const row = await tx.agentSearch.update({ where: { id }, data: { enabled } });
@@ -61,7 +61,7 @@ export async function moveAgentSearch(id: string, direction: "up" | "down", db: 
     await lockAgentSearches(tx);
     const rows = await tx.agentSearch.findMany({ orderBy: [{ sort: "asc" }, { createdAt: "asc" }, { id: "asc" }] });
     const index = rows.findIndex((row) => row.id === id);
-    if (index < 0) throw new ActionError("That Agent search no longer exists.");
+    if (index < 0) throw new ActionError("That search no longer exists.");
     const target = index + (direction === "up" ? -1 : 1);
     if (target < 0 || target >= rows.length) return;
     [rows[index], rows[target]] = [rows[target], rows[index]];

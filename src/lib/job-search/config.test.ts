@@ -74,8 +74,8 @@ describe("resolveJobSearchConfig", () => {
 
   it("says what's missing, and refuses a source that isn't listed", () => {
     const config = resolveJobSearchConfig(saved({ JSEARCH: { on: true }, ADZUNA: { on: true, fields: { appId: "a" } } }));
-    expect(problem(() => credentialsFor(config, "JSEARCH"))).toEqual(["no-key", "Add your JSearch key in Settings → Job sources first."]);
-    expect(problem(() => credentialsFor(config, "ADZUNA"))).toEqual(["no-key", "Add your Adzuna app ID and key in Settings → Job sources first."]);
+    expect(problem(() => credentialsFor(config, "JSEARCH"))).toEqual(["no-key", "Add your JSearch key in Settings → Job search first."]);
+    expect(problem(() => credentialsFor(config, "ADZUNA"))).toEqual(["no-key", "Add your Adzuna app ID and key in Settings → Job search first."]);
     expect(problem(() => credentialsFor(config, "GONE"))).toEqual(["off", expect.any(String)]);
   });
 });

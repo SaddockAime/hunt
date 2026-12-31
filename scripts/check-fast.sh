@@ -6,8 +6,7 @@
 #   scripts/check-fast.sh           what differs from the last commit
 #   scripts/check-fast.sh main      what differs from main
 #
-# Before a release, run everything: `docker/bin/yarn check:full`, then
-# `scripts/e2e.sh`.
+# The browser tests a change can reach: `scripts/e2e.sh --affected`.
 set -eu
 
 cd "$(dirname "$0")/.."

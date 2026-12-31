@@ -24,7 +24,7 @@ const WORDS: readonly [string, string][] = [
   ["Daily search", "Runs your saved searches once a day, scores what's new, and can prepare drafts for the best. It never applies: you look at what it found."],
   ["Best finds", "The daily search's postings that cover enough of their requirements, best first. Quick review goes through them one at a time."],
   ["Draft", "An application that isn't sent yet: its resume, cover letter and email, which you can read and change."],
-  ["Portal", "A job site hunt searches, such as ReliefWeb, Himalayas or Adzuna. Switch them on in Settings → Job sources, and filter Jobs by them."],
+  ["Job site", "A site hunt searches for you, such as ReliefWeb or Himalayas. Each posting says where it came from."],
   ["Ready to send", "Under Applications: the drafts you approved that have their documents. Start applying goes through them one at a time."],
   ["I applied", "What you press once you've sent an application yourself. hunt records it; it never sends or submits one for you."],
   ["Scam check", "Signs of a fake job in a posting's wording, such as a fee to apply or contact only over WhatsApp. It can miss one, and can warn about a real job."],
@@ -80,8 +80,9 @@ export default function HelpPage() {
 
         <Section id="find">
           <p>
-            <To href="/jobs">Jobs</To> searches every job source switched on, at once, and shows each job once even when several
-            sources list it. Each posting gets a score and a scam check. Below the search are links to local job sites hunt
+            On <To href="/jobs">Jobs</To>, type what you&apos;re looking for in your own words, such as “accountant in Kigali” or
+            “remote customer service”. hunt searches all its job sites at once and shows each job once, even when several list it.
+            Each posting gets a score and a scam check. Below the search are links to local job sites hunt
             doesn&apos;t search itself: paste a job you find there into <To href="/new">New application</To>.
           </p>
           <p>

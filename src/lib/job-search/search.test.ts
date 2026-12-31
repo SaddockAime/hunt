@@ -4,7 +4,6 @@ import { cached, CACHE_TTL_MS, clearJobSearchCache, remember } from "./cache";
 import { countryCodeFor, countryName, COUNTRIES } from "./countries";
 import { jobSearchError } from "./errors";
 import {
-  defaultSearch,
   describeSearch,
   experienceRangeAskedFor,
   EMPTY_QUERY,
@@ -145,16 +144,6 @@ describe("postings", () => {
     expect(latestRole([])).toBe("");
   });
 
-  it("starts the first search from the profile", () => {
-    expect(defaultSearch({ role: " Product Designer ", city: "Hamburg", country: "Deutschland" })).toEqual({
-      ...EMPTY_QUERY,
-      keywords: "Product Designer",
-      place: "Hamburg",
-      country: "de",
-    });
-    expect(defaultSearch({ role: "", city: "", country: "" })).toEqual(EMPTY_QUERY);
-  });
-
   it("says how long ago a posting went up", () => {
     const now = new Date("2026-10-03T12:00:00Z");
     expect(postedAgo(null, now)).toBe("");
@@ -213,12 +202,12 @@ describe("countries", () => {
 
 describe("errors", () => {
   it("words each problem for the screen", () => {
-    expect(jobSearchError("no-key", "ADZUNA").message).toBe("Add your Adzuna app ID and key in Settings → Job sources first.");
-    expect(jobSearchError("no-key", "JSEARCH").message).toBe("Add your JSearch key in Settings → Job sources first.");
+    expect(jobSearchError("no-key", "ADZUNA").message).toBe("Add your Adzuna app ID and key in Settings → Job search first.");
+    expect(jobSearchError("no-key", "JSEARCH").message).toBe("Add your JSearch key in Settings → Job search first.");
     expect(jobSearchError("quota", "JSEARCH").message).toBe("You've used up your JSearch searches for this month. Try again then, or move to a bigger plan.");
     expect(jobSearchError("quota", "FREEHIRE").message).toBe("FreeHire is limiting searches right now. Wait a minute and try again.");
     expect(jobSearchError("country", "ADZUNA", { country: "jp" }).message).toBe(
-      "Adzuna doesn't list jobs in Japan. Choose another country, or another source in Settings → Job sources.",
+      "Adzuna doesn't list jobs in Japan. Choose another country, or another source in Settings → Job search.",
     );
     expect(jobSearchError("changed", "FREEHIRE").message).toMatch(/^FreeHire answered in a way hunt doesn't understand/);
     expect(jobSearchError("key", "JSEARCH", { detail: "HTTP 401" }).detail).toBe("JSEARCH: HTTP 401");

@@ -158,6 +158,12 @@ test("what every test is built on runs everything", () => {
   assert.equal(planFor("playwright.config.ts").e2e, "all");
 });
 
+test("a release that only raises the version runs no test", () => {
+  const result = plan({ root, changed: ["package.json", "docs/releases/v1.2.0.md"], versionOnly: true });
+  assert.deepEqual([result.unit, result.e2e], ["none", "none"]);
+  assert.deepEqual([planFor("e2e/routes.json").unit, planFor("e2e/routes.json").e2e], ["none", "none"]);
+});
+
 test("a file of a kind nobody listed runs everything", () => {
   const result = planFor("something.toml");
   assert.deepEqual([result.unit, result.e2e], ["all", "all"]);

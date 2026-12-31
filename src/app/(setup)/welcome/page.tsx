@@ -5,7 +5,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { isAiConfigured, loadAiConfig } from "@/lib/ai/config";
 import { verifySession } from "@/lib/auth/session";
 import { COUNTRIES, countryCodeFor } from "@/lib/job-search/countries";
-import { defaultSearch, latestRole } from "@/lib/job-search/search";
+import { EMPTY_QUERY, latestRole } from "@/lib/job-search/search";
 import { prisma } from "@/lib/prisma";
 import { loadProfileCountry, loadProfileName } from "@/lib/profile-data";
 import { firstProfileId, loadProfileLevels } from "@/lib/profiles";
@@ -67,17 +67,16 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
     );
   }
 
-  const [country, levels, experience, fields] = await Promise.all([
+  const [country, levels, experience] = await Promise.all([
     loadProfileCountry(),
     loadProfileLevels(),
     prisma.experience.findMany({ select: { role: true, current: true, startYear: true, startMonth: true, endYear: true, endMonth: true } }),
-    prisma.profileField.findMany({ where: { key: "city" } }),
   ]);
-  const query = defaultSearch({ role: latestRole(experience), city: fields[0]?.value ?? "", country });
   return (
-    <SetupFrame step="jobs" title="The work you want" lead="hunt searches the job sources for it. You can also paste any job you find yourself.">
+    <SetupFrame step="jobs" title="The work you want" lead="Say it in your own words. You can also paste any job you find yourself.">
       {/* Named here: the browser's ICU can name a few countries differently from the server's. */}
-      <JobsStep initial={{ ...query, country: countryCodeFor(country) || DEFAULT_COUNTRY }} levels={levels} countries={COUNTRIES} />
+      {/* The box starts empty: the CV's last role is offered, not filled in. */}
+      <JobsStep initial={{ ...EMPTY_QUERY, country: countryCodeFor(country) || DEFAULT_COUNTRY }} suggestion={latestRole(experience)} levels={levels} countries={COUNTRIES} />
     </SetupFrame>
   );
 }

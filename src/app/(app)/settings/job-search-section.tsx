@@ -30,7 +30,7 @@ type Connection =
 type Apply = (result: { ok: true; data: JobSearchSettingsView } | { ok: false; error: string }) => boolean;
 
 /**
- * Settings → Job sources (E14-4, E22-3): the portals Find jobs searches. Any
+ * Settings → Job search (E14-4, E22-3): for whoever runs this copy, the portals Find jobs searches. Any
  * number can be on, and each keeps its own fields. A field saves when you
  * leave it, and a key is never shown again. Below them, when untouched
  * postings move to the Archive (E22-7).
@@ -70,10 +70,10 @@ export function JobSearchSection({
 
   return (
     <>
-      <SettingsSectionIntro title="Job sources">
+      <SettingsSectionIntro title="Job search">
         {admin
           ? "Where Jobs looks for postings, for everyone on this copy. Switch on as many portals as you like: a search asks all of them, and each keeps its own key."
-          : `A search asks ${view.portals.filter((portal) => portal.on).map((portal) => portal.name).join(", ") || "no job source yet: whoever runs this copy of hunt switches them on"}.`}
+          : "How long postings stay in Jobs, and which companies you never want to see."}
       </SettingsSectionIntro>
       <div className="flex flex-col gap-3">
         {admin && view.portals.map((portal) => (

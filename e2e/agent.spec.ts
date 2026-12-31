@@ -51,7 +51,7 @@ test("finds, scores, drafts and dismisses, and never brings a posting back", { t
 
   // Prepare a draft there: it waits for review on the Agent screen, out of Applications.
   await page.getByRole("button", { name: "Prepare draft" }).click();
-  await expect(page.getByText("The draft is ready for your review on the Agent screen.")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("The draft is ready for your review on the Daily search screen.")).toBeVisible({ timeout: 60_000 });
   await page.goto("/agent");
   const drafts = page.getByRole("list", { name: "Drafts to review" });
   await expect(drafts.getByRole("button", { name: /^Senior Product Designer, Payments/ })).toContainText("resume and letter ready");

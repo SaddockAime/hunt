@@ -71,15 +71,15 @@ test("never shows a company again, until it's unblocked in Settings", async ({ p
   await page.getByRole("button", { name: "Never show this company" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Never show Harbour Freight?" });
   await dialog.getByRole("button", { name: "Never show it" }).click();
-  await expect(page.getByText("You won't see Harbour Freight again. Unblock it in Settings → Job sources.")).toBeVisible();
+  await expect(page.getByText("You won't see Harbour Freight again. Unblock it in Settings → Job search.")).toBeVisible();
   await expect(list.getByRole("button", { name: /^Product Designer, Logistics/ })).toHaveCount(0);
   await expect(list.getByRole("listitem")).toHaveCount(2);
 
   // Searching again finds it again: it arrives dismissed.
-  // (The search is kept, so its form is folded: Search runs it again.)
+  // (The last search is in the box: Search runs it again.)
   await page.goto("/jobs");
-  await page.getByRole("region", { name: "Search" }).getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Search" }).getByText(/^Searched today at \d\d:\d\d/)).toBeVisible();
+  await page.getByRole("search", { name: "Search postings" }).getByRole("button", { name: "Search" }).click();
+  await expect(page.getByText(/^Searched today at \d\d:\d\d/)).toBeVisible();
   await expect(page.getByRole("list", { name: "Postings" }).getByRole("button", { name: /^Senior Product Designer, Payments/ })).toBeVisible();
   await expect(page.getByRole("list", { name: "Postings" }).getByRole("button", { name: /^Product Designer, Logistics/ })).toHaveCount(0);
   expect((await sql<{ dismissed: boolean }>(`SELECT "dismissedAt" IS NOT NULL AS dismissed FROM "Posting" WHERE company = 'Harbour Freight'`)).every((row) => row.dismissed)).toBe(true);

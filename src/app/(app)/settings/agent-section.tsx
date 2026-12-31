@@ -46,6 +46,7 @@ export function AgentSection({
   searches,
   suggestedQuery,
   profiles = [],
+  admin,
 }: {
   initial: AgentSettings;
   /** The portals the agent asks, which its search form follows (#517). */
@@ -57,9 +58,15 @@ export function AgentSection({
   suggestedQuery?: SearchQuery;
   /** Every profile, with what a search tied to it starts with (E24-6). */
   profiles?: SearchProfile[];
+  /** Whether this person runs the copy, and so sets up the job sources. */
+  admin: boolean;
 }) {
   const track = useTrackSave();
   const [settings, setSettings] = useState(initial);
+
+  // With no search to run there's nothing to turn on: said here, not after a press that can't work.
+  const ready = searches.some((search) => search.enabled);
+  const first = searches.length === 0 ? "Add what to look for below, with Add search" : "Switch on one of your searches below";
 
   const change = (next: Partial<AgentSettings>) => {
     const previous = settings;
@@ -75,22 +82,35 @@ export function AgentSection({
         Once a day it runs your saved searches, scores the new postings against your profile, and keeps the best for you to review. It never sends or applies by itself.
       </SettingsSectionIntro>
 
-      {sources.length === 0 && <SetupNote before="No job source is on. Turn one on in " section="jobs" after="." />}
+      {sources.length === 0 &&
+        (admin ? (
+          <SetupNote before="No job source is on. Turn one on in " section="jobs" after="." />
+        ) : (
+          <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
+            Job search isn&apos;t set up yet. Whoever runs this copy of hunt sets it up.
+          </p>
+        ))}
 
       <Card padding="none" className="px-7 py-4">
         <Toggle
           label="Run the daily search"
           description={
-            settings.enabled
-              ? `On. It runs once a day after ${clock(settings.hour)} your time (${timeZone}), and you can run it now and then on the Agent screen.`
-              : "Off. Nothing is searched or scored until it's on."
+            !ready
+              ? settings.enabled
+                ? `On, but it has nothing to search for. ${first}.`
+                : `${first}, then switch this on.`
+              : settings.enabled
+                ? `On. It runs once a day after ${clock(settings.hour)} your time (${timeZone}), and you can run it now and then on the Daily search screen.`
+                : "Off. Nothing is searched or scored until it's on."
           }
           checked={settings.enabled}
+          // Turning it off always works.
+          disabled={!ready && !settings.enabled}
           onCheckedChange={(enabled) => change({ enabled })}
         />
       </Card>
 
-      <RecurringSearches initial={searches} suggestedQuery={suggestedQuery} sources={sources} countries={countries} profiles={profiles} />
+      <RecurringSearches initial={searches} suggestedQuery={suggestedQuery} sources={sources} countries={countries} profiles={profiles} admin={admin} />
 
       <Card padding="none" className="grid gap-x-[18px] gap-y-5 px-7 py-[26px] sm:grid-cols-2">
         <Select label="Runs after" hint={`Your time (${timeZone})`} value={String(settings.hour)} onChange={(event) => change({ hour: Number(event.target.value) })}>
@@ -146,9 +166,11 @@ export function AgentSection({
       </Card>
 
       <p className="text-meta text-muted">
-        One shared daily schedule for all enabled searches, in {timeZone}. Each search asks every portal switched on in Settings → Job sources that covers its country for the first page, and what it finds lands in Jobs. At most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests to each portal in any rolling 24 hours, including failed attempts. A run waits until the whole batch fits. Across all searches, each run scores up to {plural(settings.maxScores, "posting", "postings")}
+        One shared daily schedule for all enabled searches, in {timeZone}. What they find lands in Jobs.{" "}
+        {admin && `Each search asks every portal that is on and covers its country for the first page. At most ${AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests to each portal in any rolling 24 hours, including failed attempts. A run waits until the whole batch fits. `}
+        Across all searches, each run scores up to {plural(settings.maxScores, "posting", "postings")}
         {settings.autoDraft ? ` and prepares up to ${plural(settings.maxDrafts, "draft", "drafts")}` : ""}.{" "}
-        With an AI key, your AI provider scores the postings and writes the drafts, and receives your profile. Without one, hunt matches the words itself and makes drafts from your base resume and letter template. The job sources only get the search.
+        With an AI key, your AI provider scores the postings and writes the drafts, and receives your profile. Without one, hunt matches the words itself and makes drafts from your base resume and letter template. Job sites only get the search.
       </p>
     </>
   );

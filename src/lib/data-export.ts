@@ -474,7 +474,7 @@ export const exportSchema = z.object({
   postingFinds: z.array(z.object({ id: text, postingId: text, searchId: text, portal: sourceIdSchema, foundAt: date })).default([]),
   /** The job agent's candidates (E16); absent in older files. */
   agentCandidates: z.array(agentCandidate).default([]),
-  agentSearches: z.array(agentSearch).max(MAX_AGENT_SEARCHES, `Keep at most ${countInWords(MAX_AGENT_SEARCHES)} Agent searches.`).default([]),
+  agentSearches: z.array(agentSearch).max(MAX_AGENT_SEARCHES, `Keep at most ${countInWords(MAX_AGENT_SEARCHES)} searches.`).default([]),
   agentCandidateSearches: z.array(agentCandidateSearch).default([]),
   /** hunt: the companies never shown (safety/blocked.ts); absent in older files. What "Check this employer" found stays behind: it's looked up again. */
   blockedCompanies: z.array(z.object({ companyKey: text, name: text, createdAt: date })).default([]),

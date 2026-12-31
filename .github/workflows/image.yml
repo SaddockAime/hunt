@@ -37,8 +37,8 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  # A version is published only when every test passed for its tag: CI runs
-  # everything for a tag (.github/workflows/ci.yml), and this waits for it.
+  # A version is published only when CI passed for its tag: CI tests what
+  # changed since the release before (.github/workflows/ci.yml), and this waits.
   # Publishing a tag again by hand skips the wait.
   checked:
     name: The tests passed for this tag

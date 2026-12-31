@@ -3,10 +3,10 @@ import type { PortalConfig } from "@/lib/portals/format";
 
 import type { JobSource, JSearchHost } from "./search";
 
-/** What Settings → Job sources may know about a source's key: never the key itself. */
+/** What Settings → Job search may know about a source's key: never the key itself. */
 export type JobKeyState = "none" | "set" | "unreadable";
 
-/** A portal's field as Settings → Job sources shows it: never a key, only whether there is one. */
+/** A portal's field as Settings → Job search shows it: never a key, only whether there is one. */
 export type PortalFieldView =
   | { name: string; label: string; type: "secret"; keyState: JobKeyState }
   | { name: string; label: string; type: "text"; value: string }
@@ -14,7 +14,7 @@ export type PortalFieldView =
   /** One entry a line, such as companies' job boards (E23, #238). */
   | { name: string; label: string; type: "list"; value: string; max: number; help: string | null };
 
-/** A portal in Settings → Job sources (E22-3): what it is, whether it's on, and its fields. */
+/** A portal in Settings → Job search (E22-3): what it is, whether it's on, and its fields. */
 export type PortalView = Pick<SourceInfo, "name" | "description" | "tag" | "keyUrl" | "quotaPeriod" | "countries" | "kinds"> & {
   id: JobSource;
   on: boolean;
@@ -32,7 +32,7 @@ export const JSEARCH_KEY_URLS: Record<JSearchHost, string> = {
   rapidapi: "https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch",
 };
 
-/** How Settings → Job sources and the Find jobs screen describe each source (E14). */
+/** How Settings → Job search and the Find jobs screen describe each source (E14). */
 export type SourceInfo = {
   name: string;
   /** What it covers, in a line. */
@@ -55,6 +55,8 @@ export type SourceInfo = {
   countries: readonly string[] | null;
   /** Whether it looks within a distance of the place; without, the place only puts postings there first. */
   radius: boolean;
+  /** Whether it's only asked when a country is chosen. */
+  needsCountry: boolean;
   /** The kinds of work it lists ("any", "tech", ...), for the setup guide (E22-9). */
   kinds: readonly string[];
 };
@@ -77,6 +79,7 @@ function infoOf(config: PortalConfig): SourceInfo {
     attributionLink: config.credit?.link ? { home: config.credit.link, local: hostPattern(config.credit.localHosts) } : null,
     countries: config.countries,
     radius: config.radius,
+    needsCountry: config.needsCountry,
     kinds: config.kinds,
   };
 }
@@ -99,7 +102,7 @@ export function sourceInfo(id: string): SourceInfo {
   return Object.hasOwn(SOURCE_INFO, id) ? SOURCE_INFO[id] : unlisted(id);
 }
 
-const unlisted = (id: string): SourceInfo => ({ name: id, description: "", tag: "", keyUrl: null, quotaPeriod: null, attribution: null, attributionLink: null, countries: [], radius: false, kinds: [] });
+const unlisted = (id: string): SourceInfo => ({ name: id, description: "", tag: "", keyUrl: null, quotaPeriod: null, attribution: null, attributionLink: null, countries: [], radius: false, needsCountry: false, kinds: [] });
 
 /** The source of a posting pasted into New application and saved for later (E31-3, decided 17 November 2026): no portal searches it. */
 export const PASTED_SOURCE = "PASTED";
@@ -110,9 +113,10 @@ export function portalNames(ids: readonly string[]): string {
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }
 
-/** Whether a source lists jobs in a country ("de"). */
+/** Whether a source lists jobs in a country ("de"); "" is anywhere, which only a source that lists every country can search. */
 export function sourceCovers(source: JobSource, country: string): boolean {
-  const countries = sourceInfo(source).countries;
+  const { countries, needsCountry } = sourceInfo(source);
+  if (!country) return countries === null && !needsCountry;
   return countries === null || countries.includes(country);
 }
 

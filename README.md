@@ -61,7 +61,7 @@ hunt listens on `localhost` only. To reach it from a phone, or to let others in,
 2. **Settings → AI key** (optional): paste your own key. It's stored encrypted, for your account only.
 3. **Settings → Documents:** write your cover letter and follow-up templates, and paste a sample of your own writing.
 4. **Jobs:** turn on **Look for me every day**, and change what and when in **Settings → Daily search**.
-5. **Settings → Job sources** (admin, for everyone): switch sources on. ReliefWeb (needs an app name that ReliefWeb approves), Himalayas, We Work Remotely, MyJobMag Kenya, FreeHire and company boards (Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor, BambooHR); JSearch and Adzuna with their free keys.
+5. **Settings → Job search** (admin, for everyone): switch sources on. ReliefWeb (needs an app name that ReliefWeb approves), Himalayas, We Work Remotely, MyJobMag Kenya, FreeHire and company boards (Greenhouse, Lever, Ashby, Workable, Recruitee, Teamtailor, BambooHR); JSearch and Adzuna with their free keys.
 
 ## Run it without Docker
 

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { neverShowCompany, showCompanyAgain } from "@/lib/safety/actions";
 
 /**
- * hunt: Settings → Job sources → the companies never shown (safety/blocked.ts).
+ * hunt: Settings → Job search → the companies never shown (safety/blocked.ts).
  * One is added here by name, or with "Never show this company" on a posting.
  */
 export function BlockedCompanies({ initial }: { initial: readonly { id: string; name: string }[] }) {

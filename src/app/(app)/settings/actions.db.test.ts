@@ -320,7 +320,7 @@ describe("job search settings (E14-4, E22-3)", () => {
     clearJobSearchCache();
     expect(await testPortal({ portal: "JSEARCH" })).toEqual({
       ok: true,
-      data: { connected: false, message: "Add your JSearch key in Settings → Job sources first." },
+      data: { connected: false, message: "Add your JSearch key in Settings → Job search first." },
     });
 
     await savePortalKey({ portal: "JSEARCH", field: "key", change: { action: "set", value: "ak_secret" } });
@@ -331,7 +331,7 @@ describe("job search settings (E14-4, E22-3)", () => {
     stubFetch(() => json({}, { status: 401 }));
     expect(await testPortal({ portal: "JSEARCH" })).toEqual({
       ok: true,
-      data: { connected: false, message: "JSearch didn't accept your key. Check it in Settings → Job sources." },
+      data: { connected: false, message: "JSearch didn't accept your key. Check it in Settings → Job search." },
     });
     vi.unstubAllGlobals();
   });

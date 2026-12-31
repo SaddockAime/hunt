@@ -2,7 +2,7 @@
   "format": 1,
   "id": "JSEARCH",
   "name": "JSearch",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Postings from LinkedIn, Indeed, Glassdoor and company sites, through Google for Jobs.",
   "tag": "Most countries · free plan with a few searches a month",
   "termsUrl": "https://www.openwebninja.com/terms",
@@ -12,6 +12,7 @@
     "any"
   ],
   "radius": true,
+  "needsCountry": true,
   "hosts": [
     "api.openwebninja.com",
     "jsearch.p.rapidapi.com"
@@ -67,12 +68,22 @@
       {
         "name": "query",
         "value": "{keywords} in {place}",
-        "when": "place"
+        "when": ["keywords", "place"]
       },
       {
         "name": "query",
         "value": "{keywords}",
-        "when": "!place"
+        "when": ["keywords", "!place"]
+      },
+      {
+        "name": "query",
+        "value": "jobs in {place}",
+        "when": ["!keywords", "place"]
+      },
+      {
+        "name": "query",
+        "value": "jobs",
+        "when": ["!keywords", "!place"]
       },
       {
         "name": "country",

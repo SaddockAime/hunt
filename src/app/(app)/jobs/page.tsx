@@ -4,8 +4,8 @@ import { countAgentQueue } from "@/lib/agent/view";
 import { verifySession } from "@/lib/auth/session";
 import { listProfiles } from "@/lib/profiles";
 import { enabledPortals, loadJobSearchConfig } from "@/lib/job-search/config";
-import { COUNTRIES } from "@/lib/job-search/countries";
-import { defaultSearch, EMPTY_QUERY, foundSearchIds, latestRole, libraryFromParams, queryFromParams, searchQuerySchema } from "@/lib/job-search/search";
+import { COUNTRIES, countryCodeFor } from "@/lib/job-search/countries";
+import { EMPTY_QUERY, foundSearchIds, latestRole, libraryFromParams, queryFromParams, searchQuerySchema } from "@/lib/job-search/search";
 import { countLibrary, listLibrary } from "@/lib/library";
 import { listSearches, loadSearch } from "@/lib/posting-searches";
 import { prisma } from "@/lib/prisma";
@@ -31,7 +31,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const [config, timeZone, counts, settings, profiles] = await Promise.all([
     loadJobSearchConfig(),
     userTimeZone(),
-    countLibrary(),
+    countLibrary(filters),
     loadSettings(),
     listProfiles(),
   ]);
@@ -51,9 +51,8 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       profiles={profiles}
       // Named here: the browser's ICU can name a few countries differently from the server's.
       countries={COUNTRIES}
-      query={typed ?? foundSearch?.query ?? (await latestQuery()) ?? (await profileSearch())}
-      // A search in the URL opens the form to run it (E32-3).
-      editing={typed !== null}
+      query={typed ?? foundSearch?.query ?? (await latestQuery()) ?? (await profileCountry())}
+      suggestion={latestRole(await prisma.experience.findMany({ select: { role: true, current: true, startYear: true, startMonth: true, endYear: true, endMonth: true } }))}
       filters={filters}
       library={library}
       searches={searches}
@@ -74,12 +73,8 @@ async function latestQuery() {
   return latest ? searchQuerySchema.catch(EMPTY_QUERY).parse(latest.query) : null;
 }
 
-/** The first search: the current or latest role, in the profile's city and country. */
-async function profileSearch() {
-  const [fields, experience] = await Promise.all([
-    prisma.profileField.findMany({ where: { key: { in: ["city", "country"] } } }),
-    prisma.experience.findMany({ select: { role: true, current: true, startYear: true, startMonth: true, endYear: true, endMonth: true } }),
-  ]);
-  const field = (key: string) => fields.find((entry) => entry.key === key)?.value ?? "";
-  return defaultSearch({ role: latestRole(experience), city: field("city"), country: field("country") });
+/** Before the first search: only the profile's country, so nothing else narrows it (hunt). */
+async function profileCountry() {
+  const field = await prisma.profileField.findFirst({ where: { key: "country" } });
+  return { ...EMPTY_QUERY, country: countryCodeFor(field?.value ?? "") };
 }

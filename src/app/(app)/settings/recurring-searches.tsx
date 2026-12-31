@@ -23,13 +23,14 @@ import { RemoteOnlyField, SearchFields } from "../jobs/search-fields";
 /** A profile a search can be tied to (E24-6), with the filters a search for it starts with. */
 export type SearchProfile = { id: string; name: string; defaults: Partial<SearchQuery> };
 
-export function RecurringSearches({ initial, suggestedQuery, sources, countries, profiles = [] }: {
+export function RecurringSearches({ initial, suggestedQuery, sources, countries, profiles = [], admin }: {
   initial: SavedAgentSearch[];
   suggestedQuery?: SearchQuery;
   /** The portals the agent asks (#517): a search goes to all of them. */
   sources: readonly JobSource[];
   countries: readonly Country[];
   profiles?: SearchProfile[];
+  admin: boolean;
 }) {
   const router = useRouter();
   const track = useTrackSave();
@@ -69,7 +70,7 @@ export function RecurringSearches({ initial, suggestedQuery, sources, countries,
     <div>
       <h3 className="text-field font-medium">Recurring searches ({searches.length}/{MAX_AGENT_SEARCHES})</h3>
       <p className="text-meta text-muted">
-        Up to {MAX_AGENT_SEARCHES} named searches, including disabled ones. Enabled searches run in this order, each through the portals switched on in Settings → Job sources.
+        Up to {MAX_AGENT_SEARCHES} named searches, including disabled ones. Enabled searches run in this order.
         Saved, dismissed and applied-for postings stay out of the review queue.
       </p>
     </div>
@@ -123,6 +124,7 @@ export function RecurringSearches({ initial, suggestedQuery, sources, countries,
         sources={sources}
         countries={countries}
         profiles={profiles}
+        admin={admin}
         onCancel={() => setEditing(null)}
         onSave={(saved) => {
           update(saved);
@@ -156,7 +158,7 @@ export function RecurringSearches({ initial, suggestedQuery, sources, countries,
   );
 }
 
-function SearchEditor({ search, suggestedQuery, sort, sources, countries, profiles, onCancel, onSave }: {
+function SearchEditor({ search, suggestedQuery, sort, sources, countries, profiles, admin, onCancel, onSave }: {
   search: SavedAgentSearch | null;
   suggestedQuery?: SearchQuery;
   sort: number;
@@ -164,6 +166,7 @@ function SearchEditor({ search, suggestedQuery, sort, sources, countries, profil
   sources: readonly JobSource[];
   countries: readonly Country[];
   profiles: SearchProfile[];
+  admin: boolean;
   onCancel: () => void;
   onSave: (search: SavedAgentSearch) => void;
 }) {
@@ -226,9 +229,9 @@ function SearchEditor({ search, suggestedQuery, sort, sources, countries, profil
          </Select>
        )}
        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
-         <SearchFields value={query} onChange={patch} sources={sources} countries={countries} />
+         <SearchFields value={query} onChange={patch} sources={sources} countries={countries} named={admin} />
        </div>
-      <RemoteOnlyField value={query} onChange={patch} sources={sources} />
+      <RemoteOnlyField value={query} onChange={patch} sources={sources} named={admin} />
       <Toggle label="Enable this search" checked={enabled} onCheckedChange={setEnabled} />
        {error && <p role="alert" className="text-meta text-error">{error}</p>}
        <div className="flex flex-wrap gap-2">

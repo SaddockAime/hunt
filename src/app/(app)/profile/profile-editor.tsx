@@ -64,6 +64,7 @@ export function ProfileEditor({
   sections,
   roleUsage,
   demand,
+  canGuess,
 }: {
   profileId: string;
   /** Every profile, for the switcher (E24-2). */
@@ -83,6 +84,8 @@ export function ProfileEditor({
   roleUsage: RoleUsage;
   /** What employers ask for (E33-3), with the skills marked "I don't have this". */
   demand: Demand & { hidden: string[]; notHere: string[] };
+  /** Whether there's an AI model to guess the levels with. */
+  canGuess?: boolean;
 }) {
   const [profile, setProfile] = useState(initial);
   const [answers, setAnswers] = useState(initialAnswers);
@@ -233,7 +236,7 @@ export function ProfileEditor({
                 <p className="text-sm text-pretty text-muted">What this profile is looking for. Scoring a posting against it weighs these, and an agent search for it starts from them.</p>
               </div>
               <Card>
-                <LevelsField profileId={profileId} initial={levels} onSaved={setLevels} />
+                <LevelsField profileId={profileId} initial={levels} onSaved={setLevels} canGuess={canGuess} />
               </Card>
               <Card>
                 <WorkplaceField

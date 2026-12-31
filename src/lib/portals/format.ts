@@ -302,6 +302,8 @@ export const portalConfigSchema = z
     remoteOnly: z.boolean().default(false),
     /** Whether it looks within a distance of the place. */
     radius: z.boolean(),
+    /** Whether it can't search without a country (it would pick one of its own). */
+    needsCountry: z.boolean().default(false),
     /** Every host it may reach. */
     hosts: z.array(hostSchema).min(1).max(10),
     /** The address its requests start from: {base}. A choice or server field can replace it. */

@@ -68,7 +68,7 @@ describe("Jump to's search (E27-6)", () => {
     expect(labels(await searchJump("back"))).toMatchObject({ Profiles: ["Backend"] });
     expect(labels(await searchJump("experience"))).toMatchObject({ Profiles: ["Experience"] });
     expect((await searchJump("experience")).find((group) => group.label === "Profiles")!.results[0].href).toBe("/profile?section=experience");
-    expect(labels(await searchJump("sources"))).toMatchObject({ Settings: ["Job sources"] });
+    expect(labels(await searchJump("job search"))).toMatchObject({ Settings: ["Job search"] });
     expect(labels(await searchJump("home"))).toMatchObject({ Screens: ["Home"] });
   });
 

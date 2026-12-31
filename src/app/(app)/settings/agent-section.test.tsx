@@ -21,14 +21,14 @@ vi.mock("@/components/toast", () => ({ toast: vi.fn(), toastResult: (result: { o
 const initial: AgentSettings = { enabled: false, hour: 7, covers: "two-thirds", maxScores: 15, maxDrafts: 3, autoDraft: false };
 const search: SavedAgentSearch = { id: "one", name: "Data roles", query: { keywords: "Data scientist", place: "Berlin", country: "de", radiusKm: 25, remoteOnly: false, postedWithin: "any" }, enabled: true, sort: 0, profileId: null, allProfiles: false, createdAt: new Date(), updatedAt: new Date() };
 const countries = [{ code: "de", name: "Germany" }, { code: "nl", name: "Netherlands" }];
-const open = (props: Partial<Parameters<typeof AgentSection>[0]> = {}) => render(<AgentSection initial={initial} searches={[search]} sources={["JSEARCH"]} countries={countries} timeZone="Europe/Berlin" {...props} />);
+const open = (props: Partial<Parameters<typeof AgentSection>[0]> = {}) => render(<AgentSection initial={initial} searches={[search]} sources={["JSEARCH"]} countries={countries} timeZone="Europe/Berlin" admin {...props} />);
 
 beforeEach(() => vi.clearAllMocks());
 
 describe("Settings → Daily search", () => {
   it("adopts refreshed search snapshots without losing an open editor draft", async () => {
     const user = userEvent.setup();
-    const props = { initial, searches: [search], sources: ["JSEARCH" as const], countries, timeZone: "Europe/Berlin" };
+    const props = { initial, searches: [search], sources: ["JSEARCH" as const], countries, timeZone: "Europe/Berlin", admin: true };
     const { rerender } = render(<AgentSection {...props} />);
     await user.click(screen.getByRole("button", { name: "Edit Data roles" }));
     await user.type(screen.getByLabelText("What"), " unsaved");
@@ -140,17 +140,41 @@ describe("Settings → Daily search", () => {
     expect(setRecurringSearchEnabled).toHaveBeenCalledWith({ id: search.id, enabled: false });
   });
 
-  it("points to Job sources while none is on", () => {
+  it("points to Job search settings while no source is on", () => {
     open({ sources: [] });
-    expect(screen.getByRole("note")).toHaveTextContent("No job source is on. Turn one on in Settings → Job sources.");
-    expect(screen.getByRole("link", { name: "Settings → Job sources" })).toHaveAttribute("href", "/settings?section=jobs");
+    expect(screen.getByRole("note")).toHaveTextContent("No job source is on. Turn one on in Settings → Job search.");
+    expect(screen.getByRole("link", { name: "Settings → Job search" })).toHaveAttribute("href", "/settings?section=jobs");
+  });
+
+  it("shows someone who doesn't run the copy nothing about job sources", () => {
+    open({ sources: [], admin: false });
+    expect(screen.getByRole("note")).toHaveTextContent("Job search isn't set up yet.");
+    expect(screen.queryByRole("link", { name: "Settings → Job search" })).not.toBeInTheDocument();
+    expect(screen.getByText(/One shared daily schedule/)).not.toHaveTextContent("portal");
+  });
+
+  it("can't be turned on with nothing to search for, and says what to do first (hunt)", () => {
+    const { unmount } = open({ searches: [] });
+    const toggle = screen.getByRole("switch", { name: "Run the daily search" });
+    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAccessibleDescription("Add what to look for below, with Add search, then switch this on.");
+    unmount();
+
+    const second = open({ searches: [{ ...search, enabled: false }] });
+    expect(screen.getByRole("switch", { name: "Run the daily search" })).toHaveAccessibleDescription("Switch on one of your searches below, then switch this on.");
+    second.unmount();
+
+    // One left on without a search can still be turned off.
+    open({ searches: [], initial: { ...initial, enabled: true } });
+    expect(screen.getByRole("switch", { name: "Run the daily search" })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: "Run the daily search" })).toHaveAccessibleDescription(/On, but it has nothing to search for/);
   });
 
   it("says who receives the profile with an AI key, and without one (hunt)", () => {
     open();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     expect(screen.getByText(/One shared daily schedule/)).toHaveTextContent("your AI provider scores the postings and writes the drafts, and receives your profile. Without one, hunt matches the words itself");
-    expect(screen.getByText(/One shared daily schedule/)).toHaveTextContent("The job sources only get the search.");
+    expect(screen.getByText(/One shared daily schedule/)).toHaveTextContent("Job sites only get the search.");
   });
 
   it("caps at three including disabled searches, moves accessibly and confirms deletion", async () => {

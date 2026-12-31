@@ -71,6 +71,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           sources={agentPortals(await loadJobSearchConfig())}
           countries={COUNTRIES}
           timeZone={await lastKnownTimeZone()}
+          admin={admin}
         />
       ) : section === "people" ? (
         <PeopleSection view={await peopleView(userId)} />

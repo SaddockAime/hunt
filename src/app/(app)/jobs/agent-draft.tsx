@@ -24,7 +24,7 @@ export function AgentDraft({ agent }: { agent: NonNullable<PostingState["agent"]
   const job = useJob<{ applicationId: string }>(jobId, 0, (update) => {
     if (update.status === "DONE") {
       setJobId(null);
-      toast("The draft is ready for your review on the Agent screen.");
+      toast("The draft is ready for your review on the Daily search screen.");
       router.refresh();
     } else if (update.status === "FAILED") {
       setJobId(null);

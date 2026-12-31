@@ -50,7 +50,7 @@ export function ScreenError({
       {children}
       {error.digest && (
         <p className="text-meta">
-          If it keeps happening, the server log has the details under <code className="font-mono">{error.digest}</code>.
+          If it keeps happening, give whoever runs this copy of hunt this code: <code className="font-mono">{error.digest}</code>.
         </p>
       )}
     </ScreenMessage>

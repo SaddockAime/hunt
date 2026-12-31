@@ -42,9 +42,10 @@ const EVERYTHING = [
   /^scripts\/affected\.mjs$/,
 ];
 /** Changes that can reach any browser test, and no unit test. */
-const EVERY_BROWSER_TEST = [/^playwright\.config\.ts$/, /^public\//, /^e2e\/(?!.*\.spec\.ts$)/];
-/** Changes no test here covers: the guides, and how hunt is installed. */
+const EVERY_BROWSER_TEST = [/^playwright\.config\.ts$/, /^public\//, /^e2e\/(?!.*\.spec\.ts$|routes\.json$)/];
+/** Changes no test here covers: the guides, how hunt is installed, and the recorded screens, which choose tests. */
 const NOTHING = [
+  /^e2e\/routes\.json$/,
   /\.md$/,
   /^docs\//,
   /^docker\//,
@@ -182,8 +183,10 @@ export function routeFor(path, routes) {
  *
  *   unit   "all" (with coverage) | "related" (unitFiles' tests) | "none"
  *   e2e    "all" | "some" (specs, and the smoke set of the rest) | "none"
+ *
+ * `versionOnly`: package.json changed in nothing but its version.
  */
-export function plan({ root, changed, full = false, exists = (file) => existsSync(join(root, file)) }) {
+export function plan({ root, changed, full = false, versionOnly = false, exists = (file) => existsSync(join(root, file)) }) {
   const reasons = [];
   const specsThere = readdirSync(join(root, "e2e"))
     .filter((name) => name.endsWith(".spec.ts"))
@@ -210,6 +213,7 @@ export function plan({ root, changed, full = false, exists = (file) => existsSyn
   };
 
   for (const file of changed) {
+    if (file === "package.json" && versionOnly) continue;
     if (matches(EVERYTHING, file)) all("both", `${file} is part of what every test is built on.`);
     else if (matches(EVERY_BROWSER_TEST, file)) all("e2e", `${file} is shared by all of them.`);
     else if (/^e2e\/.*\.spec\.ts$/.test(file)) {
@@ -340,6 +344,17 @@ function changedBetween(root, base, head) {
   }
 }
 
+/** Whether package.json differs in its version alone, as for a release: no test can tell. */
+function onlyVersionChanged(root, base, head) {
+  const rest = (text) => JSON.stringify({ ...JSON.parse(text), version: undefined });
+  const at = (commit) => rest(execFileSync("git", ["show", `${commit}:package.json`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  try {
+    return at(base) === (head ? at(head) : rest(readFileSync(join(root, "package.json"), "utf8")));
+  } catch {
+    return false;
+  }
+}
+
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const [command, ...rest] = process.argv.slice(2);
@@ -347,7 +362,8 @@ function main() {
   if (command === "routes-check") return routesCheck(root, rest);
   if (command === "specs") {
     // For scripts/e2e.sh --affected: "all", "none", or the spec files and the rest, on two lines.
-    const result = plan({ root, changed: changedBetween(root, rest[0] ?? "HEAD") });
+    const base = rest[0] ?? "HEAD";
+    const result = plan({ root, changed: changedBetween(root, base), versionOnly: onlyVersionChanged(root, base) });
     for (const reason of result.reasons) console.error(reason);
     console.log(result.e2e === "some" ? `${result.specs.join(" ")}\n${result.rest.join(" ")}` : result.e2e);
     return;
@@ -359,7 +375,8 @@ function main() {
   }
   const full = rest[0] === "--full";
   const changed = full ? [] : rest[0] === "--files" ? rest.slice(1).map((file) => relative(root, resolve(file)).split("\\").join("/")) : changedBetween(root, rest[0], rest[1]);
-  const result = plan({ root, changed, full });
+  const versionOnly = !full && rest[0] !== "--files" && onlyVersionChanged(root, rest[0], rest[1]);
+  const result = plan({ root, changed, full, versionOnly });
   console.log(JSON.stringify({ changed: changed.length, ...result }, null, 2));
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(

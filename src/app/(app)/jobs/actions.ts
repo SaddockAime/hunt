@@ -8,6 +8,7 @@ import { agentSearchSetupProblem } from "@/lib/agent/search";
 import { listAgentSearches, saveAgentSearch } from "@/lib/agent/searches";
 import { moveBack, removeArchived } from "@/lib/archive";
 import { fullText } from "@/lib/job-search/find";
+import { withSearchText } from "@/lib/job-search/free-text";
 import { foundPostingSchema, LIBRARY_SHOWS, LIBRARY_SORTS, POSTED_WITHIN, searchQuerySchema, sourceIdSchema } from "@/lib/job-search/search";
 import { findUnfinishedJobs, startJob } from "@/lib/jobs/runner";
 import { scoreJobKey, scorePostingJob, scoreProfilesSchema } from "@/lib/jobs/score-posting";
@@ -26,7 +27,7 @@ import { dismissPosting, savePosting, storePosting, unmarkPosting } from "@/lib/
 export const setDailySearch = action(z.object({ on: z.boolean(), query: searchQuerySchema }), async ({ on, query }, { toast }) => {
   if (on) {
     if ((await listAgentSearches()).length === 0) {
-      if (!query.keywords.trim() || !query.country) throw new ActionError("Search for a job in a country first: that search is the one run each day.");
+      if (!query.keywords.trim() || !query.country) throw new ActionError("Search for a kind of job in one country first: that's the search run each day.");
       await saveAgentSearch({ name: query.keywords.trim().slice(0, 100), query });
     }
     const problem = agentSearchSetupProblem(await listAgentSearches());
@@ -42,8 +43,16 @@ export const setDailySearch = action(z.object({ on: z.boolean(), query: searchQu
 const postingRef = z.object({ source: sourceIdSchema, externalId: z.string().min(1).max(500) });
 const searchId = z.string().min(1).max(100);
 
-/** "Search": asks the chosen source and keeps the search with what it found; gives its id, or what went wrong. */
-export const runJobSearch = action(z.object({ query: searchQuerySchema }), ({ query }) => runSearch(query));
+/**
+ * "Search": asks the sources and keeps the search with what it found; gives its
+ * id, or what went wrong. `text` is what was typed in the box, and what it says
+ * (a place, "remote", "this week") goes over the filters.
+ */
+export const runJobSearch = action(z.object({ query: searchQuerySchema, text: z.string().trim().max(400).optional() }), ({ query, text }) => {
+  const asked = text === undefined ? query : withSearchText(query, text);
+  if (!asked.keywords && !asked.country && !asked.place && !asked.remoteOnly) throw new ActionError("Type what you're looking for.");
+  return runSearch(asked);
+});
 
 /** "Show more": the next page, added to the kept search. */
 /** The library's filters as the screen sends them back (E22-5). */

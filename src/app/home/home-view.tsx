@@ -27,7 +27,7 @@ const FEATURES = [
   {
     title: "Find",
     heading: "Find roles worth your time",
-    text: "Turn on the job sources you like, company boards included, and let hunt look for you each day. Or paste the link to one posting you've seen, and hunt reads it for you. Each role shows how many of its requirements your profile covers.",
+    text: "Say what work you want and hunt looks for it, now and every day if you like. Or paste the link to one posting you've seen, and hunt reads it for you. Each role shows how many of its requirements your profile covers.",
     picture: <SampleFind />,
   },
   {

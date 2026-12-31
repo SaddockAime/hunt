@@ -2,7 +2,7 @@
 export const SETTINGS_SECTIONS = [
   { id: "ai", label: "AI key" },
   { id: "agent", label: "Daily search" },
-  { id: "jobs", label: "Job sources" },
+  { id: "jobs", label: "Job search" },
   { id: "documents", label: "Documents" },
   { id: "signin", label: "Sign-in" },
   { id: "emails", label: "Emails from hunt" },

@@ -224,7 +224,7 @@ export const testAiConnection = action(z.object({}), async () => {
     : { connected: false as const, message: check.message, kind: check.kind, at: check.at };
 });
 
-// Settings → Job sources (E14-4, E22-3). Every field saves on its own; each
+// Settings → Job search (E14-4, E22-3). Every field saves on its own; each
 // returns what the section shows, never a key.
 
 const loadView = async () => jobSearchView(await loadJobSearchConfig());

@@ -17,7 +17,7 @@ export type SearchFieldErrors = { keywords?: string; country?: string };
  * of them lists jobs there, else a `note` naming those that don't, since a
  * search asks all of them.
  */
-export function countryCoverage(sources: readonly JobSource[], query: SearchQuery, countries: readonly Country[]): { error?: string; note?: string } {
+function countryCoverage(sources: readonly JobSource[], query: SearchQuery, countries: readonly Country[]): { error?: string; note?: string } {
   const missing = query.country ? sources.filter((source) => !sourceCovers(source, query.country)) : [];
   if (missing.length === 0) return {};
   const name = countries.find((country) => country.code === query.country)?.name ?? query.country.toUpperCase();
@@ -36,7 +36,11 @@ function distanceSupport(sources: readonly JobSource[]): { off: boolean; note?: 
   return { off: false, note: `${portalNames(without)} ${without.length === 1 ? "ignores" : "ignore"} the distance` };
 }
 
-/** What, Where, Country, Within, Posted and Level, for a grid; Remote only is RemoteOnlyField. */
+/**
+ * What, Where, Country, Within, Posted and Level, for a grid; Remote only is
+ * RemoteOnlyField. Jobs asks "what" in its own box, and lets the country be
+ * anywhere. The sources are named only to whoever runs this copy (hunt).
+ */
 export function SearchFields({
   value,
   onChange,
@@ -44,6 +48,9 @@ export function SearchFields({
   countries,
   errors = {},
   onBlur,
+  what = true,
+  anywhere = false,
+  named = false,
 }: {
   value: SearchQuery;
   onChange: (patch: Partial<SearchQuery>) => void;
@@ -53,23 +60,31 @@ export function SearchFields({
   errors?: SearchFieldErrors;
   /** For text fields that save once typing is done. */
   onBlur?: () => void;
+  what?: boolean;
+  anywhere?: boolean;
+  /** Whether to say which source lacks a country or a distance. */
+  named?: boolean;
 }) {
   const coverage = countryCoverage(sources, value, countries);
   const distance = distanceSupport(sources);
+  const uncovered = coverage.error && !named ? "hunt has no job site for that country yet." : coverage.error;
+  const distanceNote = named ? distance.note : undefined;
   return (
     <>
-      <Input
-        label="What"
-        className="sm:col-span-2 lg:col-span-1"
-        value={value.keywords}
-        placeholder="Job title, skill or company"
-        error={errors.keywords}
-        onChange={(event) => onChange({ keywords: event.target.value })}
-        onBlur={onBlur}
-      />
+      {what && (
+        <Input
+          label="What"
+          className="sm:col-span-2 lg:col-span-1"
+          value={value.keywords}
+          placeholder="Job title, skill or company"
+          error={errors.keywords}
+          onChange={(event) => onChange({ keywords: event.target.value })}
+          onBlur={onBlur}
+        />
+      )}
       <Input label="Where" value={value.place} placeholder="City or region" onChange={(event) => onChange({ place: event.target.value })} onBlur={onBlur} />
-      <Select label="Country" value={value.country} hint={coverage.note} error={errors.country ?? coverage.error} onChange={(event) => onChange({ country: event.target.value })}>
-        <option value="">Choose a country</option>
+      <Select label="Country" value={value.country} hint={named ? coverage.note : undefined} error={errors.country ?? uncovered} onChange={(event) => onChange({ country: event.target.value })}>
+        <option value="">{anywhere ? "Anywhere" : "Choose a country"}</option>
         {countries.map((country) => (
           <option key={country.code} value={country.code}>
             {country.name}
@@ -80,7 +95,7 @@ export function SearchFields({
         label="Within"
         value={value.radiusKm === null ? "any" : String(value.radiusKm)}
         disabled={distance.off || !value.place.trim()}
-        hint={distance.off ? distance.note : value.place.trim() ? distance.note : "Add a place first"}
+        hint={distance.off ? distanceNote : value.place.trim() ? distanceNote : "Add a place first"}
         onChange={(event) => onChange({ radiusKm: event.target.value === "any" ? null : (Number(event.target.value) as RadiusKm) })}
       >
         {RADII_KM.map((km) => (
@@ -130,13 +145,13 @@ export function SearchFields({
 }
 
 /** "Remote only", with what it means on Adzuna, which has no such filter. */
-export function RemoteOnlyField({ value, onChange, sources }: { value: SearchQuery; onChange: (patch: Partial<SearchQuery>) => void; sources: readonly JobSource[] }) {
+export function RemoteOnlyField({ value, onChange, sources, named = false }: { value: SearchQuery; onChange: (patch: Partial<SearchQuery>) => void; sources: readonly JobSource[]; named?: boolean }) {
   return (
     <Checkbox
       label="Remote only"
       checked={value.remoteOnly}
       onChange={(event) => onChange({ remoteOnly: event.target.checked })}
-      hint={sources.includes("ADZUNA") && value.remoteOnly ? "Adzuna has no remote filter, so this adds “remote” to your search." : undefined}
+      hint={named && sources.includes("ADZUNA") && value.remoteOnly ? "Adzuna has no remote filter, so this adds “remote” to your search." : undefined}
     />
   );
 }

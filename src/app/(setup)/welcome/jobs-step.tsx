@@ -16,7 +16,7 @@ import { LevelsPicker, type LevelChoice } from "../../(app)/profile/levels-field
 import { startLooking } from "./actions";
 
 /** What work, where and at which level: saved, then searched for. */
-export function JobsStep({ initial, levels: saved, countries }: { initial: SearchQuery; levels: LevelRange | null; countries: readonly Country[] }) {
+export function JobsStep({ initial, suggestion, levels: saved, countries }: { initial: SearchQuery; suggestion: string; levels: LevelRange | null; countries: readonly Country[] }) {
   const router = useRouter();
   const [query, setQuery] = useState(initial);
   const [levels, setLevels] = useState<LevelChoice>(saved ?? { from: "", to: "" });
@@ -28,7 +28,7 @@ export function JobsStep({ initial, levels: saved, countries }: { initial: Searc
     if (searching || !from || !to) return;
     setSearching(true);
     const result = toastResult(await callAction(() => startLooking({ query, levels: { from, to } })));
-    if (result.ok) router.push(`/jobs?found=${result.data.id}`);
+    if (result.ok) router.push(result.data.id ? `/jobs?found=${result.data.id}` : "/jobs");
     else setSearching(false);
   };
 
@@ -41,6 +41,11 @@ export function JobsStep({ initial, levels: saved, countries }: { initial: Searc
       }}
     >
       <Input label="What work are you looking for?" placeholder="e.g. accountant, driver, project officer" value={query.keywords} onChange={(event) => change({ keywords: event.target.value })} maxLength={200} required />
+      {suggestion && !query.keywords && (
+        <button type="button" onClick={() => change({ keywords: suggestion })} className="-mt-3 self-start text-meta text-muted underline underline-offset-3 hover:text-ink">
+          From your profile: {suggestion}
+        </button>
+      )}
       <Select label="Country" value={query.country} onChange={(event) => change({ country: event.target.value })} required>
         <option value="" disabled>
           Choose…

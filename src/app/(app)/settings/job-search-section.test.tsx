@@ -46,24 +46,22 @@ beforeEach(() => {
 describe("JobSearchSection", () => {
   it("lists every portal with its own switch, all off by default", () => {
     render(<JobSearchSection admin initial={viewOf()} />);
-    expect(screen.getByRole("heading", { name: "Job sources" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Job search" })).toBeInTheDocument();
     expect(screen.getAllByRole("switch").map((toggle) => toggle.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);
     for (const name of ["JSearch", "Adzuna", "FreeHire"]) expect(screen.getByRole("switch", { name: new RegExp(`^${name}`) })).toBeInTheDocument();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Test connection/ })).not.toBeInTheDocument();
   });
 
-  it("only says which sources a search asks to someone who doesn't run the copy (hunt)", () => {
-    const { rerender } = render(<JobSearchSection admin={false} initial={viewOf({ JSEARCH: { on: true }, FREEHIRE: { on: true } })} />);
-    expect(screen.getByText("A search asks JSearch, FreeHire.")).toBeInTheDocument();
+  it("shows no job source to someone who doesn't run the copy (hunt)", () => {
+    render(<JobSearchSection admin={false} initial={viewOf({ JSEARCH: { on: true }, FREEHIRE: { on: true } })} />);
+    expect(screen.queryByText(/JSearch|FreeHire/)).not.toBeInTheDocument();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
     // Their own archive days and blocked companies stay theirs.
     expect(screen.getByRole("combobox", { name: "Move untouched postings to the archive after" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Companies you never want to see" })).toBeInTheDocument();
 
-    rerender(<JobSearchSection key="none" admin={false} initial={viewOf()} />);
-    expect(screen.getByText("A search asks no job source yet: whoever runs this copy of hunt switches them on.")).toBeInTheDocument();
   });
 
   it("switches several portals on, each saying what's sent to it", async () => {

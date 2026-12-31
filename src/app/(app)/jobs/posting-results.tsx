@@ -42,6 +42,7 @@ import {
   unsavePosting,
 } from "./actions";
 import { AgentDraft } from "./agent-draft";
+import { SkeletonPreview, SkeletonRows } from "./result-skeletons";
 import { useStartApplication } from "./use-start-application";
 
 /** Narrow windows show the posting above the list. */
@@ -58,6 +59,8 @@ export type PostingResultsProps = {
   more: boolean;
   /** What the list says when nothing fits. */
   empty: string;
+  /** Job sites are still being asked for what's listed here. */
+  searching?: boolean;
   /** The profiles, for Score to ask which (E25-5); it asks nothing with one. */
   profiles?: { id: string; name: string }[];
   /** hunt: the country searched in, to shorten country lists and flag remote jobs hiring elsewhere. */
@@ -328,7 +331,10 @@ export function PostingResults(props: PostingResultsProps) {
         )}
 
         {visible.length === 0 ? (
-          <div className="mx-5 my-4 rounded-panel border border-line-card bg-card px-5 py-9 text-center text-sm text-muted">{props.empty}</div>
+          <>
+            {!props.searching && <p className="mx-5 my-4 rounded-panel border border-line-card bg-card px-5 py-7 text-center text-sm text-muted">{props.empty}</p>}
+            <SkeletonRows count={props.searching ? 6 : 3} searching={Boolean(props.searching)} />
+          </>
         ) : (
           <PostingList
             postings={visible}
@@ -342,6 +348,9 @@ export function PostingResults(props: PostingResultsProps) {
           />
         )}
 
+        {/* More are coming from the sites still being asked. */}
+        {props.searching && visible.length > 0 && <SkeletonRows count={2} searching />}
+
         {more && (
           <Button variant="secondary" className="mx-5 my-3 self-start" onClick={() => void showMore()} aria-disabled={loadingMore || undefined}>
             {loadingMore ? "Loading more…" : "Show more"}
@@ -349,7 +358,9 @@ export function PostingResults(props: PostingResultsProps) {
         )}
       </div>
 
-      {selected && (
+      {!selected ? (
+        <SkeletonPreview searching={Boolean(props.searching)} />
+      ) : (
         <PostingDetail
           key={postingKey(selected)}
           ref={detail}
@@ -378,7 +389,7 @@ export function PostingResults(props: PostingResultsProps) {
         open={blocking !== null}
         onOpenChange={(open) => !open && setBlocking(null)}
         title={`Never show ${blocking?.company ?? "this company"}?`}
-        description="Its postings are dismissed, and what later searches and the daily search finds from it stays out. Applications you've made aren't touched. You can unblock it in Settings → Job sources."
+        description="Its postings are dismissed, and what later searches and the daily search finds from it stays out. Applications you've made aren't touched. You can unblock it in Settings → Job search."
         confirmLabel="Never show it"
         onConfirm={() => blocking && void block(blocking)}
       />

@@ -65,16 +65,16 @@ export function jobSearchError(
   const { name, quotaPeriod } = info ?? sourceInfo(source);
   const keyWords = info?.keyWords ?? (source === "ADZUNA" ? "app ID and key" : "key");
   const message = {
-    off: `${name} isn't offered on this server. Choose another source in Settings → Job sources.`,
-    "no-key": `Add your ${name} ${keyWords} in Settings → Job sources first.`,
-    key: `${name} didn't accept your key. Check it in Settings → Job sources.`,
+    off: `${name} isn't offered on this server. Choose another source in Settings → Job search.`,
+    "no-key": `Add your ${name} ${keyWords} in Settings → Job search first.`,
+    key: `${name} didn't accept your key. Check it in Settings → Job search.`,
     quota: quotaPeriod
       ? `You've used up your ${name} searches for ${quotaPeriod}. Try again then, or move to a bigger plan.`
       : `${name} is limiting searches right now. Wait a minute and try again.`,
     "rate-limited": `${name} is limiting searches right now. Try again in ${waitWords(retryAfterMs)}.`,
     timeout: `${name} took too long to answer. Try again in a minute.`,
-    robots: `${name} asks not to be read by programs, so hunt left it out. Try another source in Settings → Job sources.`,
-    country: `${name} doesn't list jobs in ${countryName(country)}. Choose another country, or another source in Settings → Job sources.`,
+    robots: `${name} asks not to be read by programs, so hunt left it out. Try another source in Settings → Job search.`,
+    country: `${name} doesn't list jobs in ${countryName(country)}. Choose another country, or another source in Settings → Job search.`,
     unavailable: `${name} isn't answering right now. Try again in a minute.`,
     changed: `${name} answered in a way hunt doesn't understand; its service may have changed. Try again later.`,
   }[problem];

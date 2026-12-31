@@ -4,7 +4,6 @@ import { daysBetween, formatShortCalendarDate } from "@/lib/dates";
 import type { PostingFit } from "@/lib/fit";
 import { byBestFit, COVERS, coverageOf, type Covers } from "@/lib/posting-coverage";
 
-import { countryCodeFor } from "./countries";
 import { sourceInfo } from "./sources";
 
 export { isJobSource } from "./sources";
@@ -185,7 +184,7 @@ export type PostingState = {
 export type ShownPosting = FoundPosting & { state: PostingState };
 
 /** What went wrong with a search, in words for the screen (E14-6). */
-export type SearchProblem = { ok: false; problem: "off" | "no-country" | "no-key" | "key" | "quota" | "rate-limited" | "timeout" | "country" | "robots" | "unavailable" | "changed"; message: string };
+export type SearchProblem = { ok: false; problem: "off" | "no-key" | "key" | "quota" | "rate-limited" | "timeout" | "country" | "robots" | "unavailable" | "changed"; message: string };
 
 /** A search kept with what it found (E14-10), as Find jobs opens it. */
 export type StoredSearch = {
@@ -212,28 +211,13 @@ export type PastSearchDay = {
 };
 
 /** "product designer · Hamburg, 25 km · Remote only · Past week": a search in a line, without the km for a source that has no radius. */
-/** A search as the source bar's chips (E32-3): what, where, the country, remote, levels and how recent. */
-export function searchChips(query: SearchQuery, countryName: string, source?: string | null): string[] {
-  const withoutKm = query.radiusKm === null || (source && !sourceInfo(source).radius);
-  const levels = (experienceRangeAskedFor(query) ?? []).map((value) => EXPERIENCE_LEVELS.find((option) => option.value === value)!.label);
-  const posted = POSTED_WITHIN.find((option) => option.value === query.postedWithin);
-  return [
-    query.keywords,
-    query.place ? (withoutKm ? query.place : `${query.place} + ${query.radiusKm} km`) : "",
-    countryName,
-    query.remoteOnly ? "Remote only" : "",
-    levels.length > 1 ? `${levels[0]} to ${levels.at(-1)}` : (levels[0] ?? ""),
-    posted && posted.value !== "any" ? posted.label : "Any time",
-  ].filter(Boolean);
-}
-
 export function describeSearch(query: SearchQuery, countryName: string, source?: string | null): string {
   const withoutKm = query.radiusKm === null || (source && !sourceInfo(source).radius);
   const where = query.place ? (withoutKm ? query.place : `${query.place}, ${query.radiusKm} km`) : countryName;
   const posted = POSTED_WITHIN.find((option) => option.value === query.postedWithin);
   const levels = (experienceRangeAskedFor(query) ?? []).map((value) => EXPERIENCE_LEVELS.find((option) => option.value === value)!.label);
   const level = levels.length > 1 ? `${levels[0]} to ${levels.at(-1)}` : (levels[0] ?? "");
-  return [query.keywords, where, query.remoteOnly ? "Remote only" : "", posted && posted.value !== "any" ? posted.label : "", level].filter(Boolean).join(" · ");
+  return [query.keywords, where, query.remoteOnly ? "Remote only" : "", posted && posted.value !== "any" ? posted.label : "", level].filter(Boolean).join(" · ") || "Any job";
 }
 
 /** Identifies a posting across searches. */
@@ -358,12 +342,18 @@ export type LibraryFilters = {
   covers: Covers;
   /** "Fits" (E25-5): a profile whose coverage the Covers filter and the order go by, or null for each posting's best. */
   fits: string | null;
-  /** "Best fit" (E32-2), the newest found first, or (hunt) the soonest to close first. */
+  /** (hunt) "Best match" for one search's words, "Best fit" (E32-2) for the profile, the newest found first, or the soonest to close. */
   sort: LibrarySort;
 };
 
-export const LIBRARY_SORTS = ["fit", "new", "closing"] as const;
+export const LIBRARY_SORTS = ["match", "fit", "new", "closing"] as const;
 type LibrarySort = (typeof LIBRARY_SORTS)[number];
+
+/** Whether the list shows one search's finds, which is what "Best match" ranks by. */
+export const showsOneSearch = (found: string | null | undefined) => foundSearchIds(found ?? null)?.length === 1;
+
+/** One search's finds come closest first; the whole library by the profile. */
+const defaultSort = (found: string | null | undefined): LibrarySort => (showsOneSearch(found) ? "match" : "fit");
 
 /** "Found by the agent": what any of the job agent's searches found, best score first (E22-8). */
 export const FOUND_BY_AGENT = "agent";
@@ -385,15 +375,17 @@ export function libraryFromParams(params: Record<string, string | string[] | und
   // ?score= from before coverage (E32-2): 70 is "at least half", 85 "at least two thirds".
   const score = Number(one(params.score));
   const covers = COVERS.find((value) => value === one(params.covers)) ?? (score >= 85 ? "two-thirds" : score >= 70 ? "half" : "any");
+  const found = (one(params.found) || one(params.search)).trim().slice(0, 300) || null;
+  const sort = LIBRARY_SORTS.find((value) => value === one(params.sort)) ?? defaultSort(found);
   return {
     tab: one(params.tab) === "archive" ? "archive" : "positions",
     show: SHOW_VALUES.includes(show) ? (show as LibraryShow) : "open",
-    found: (one(params.found) || one(params.search)).trim().slice(0, 300) || null,
+    found,
     portal: sourceIdSchema.safeParse(portal).success ? portal : null,
     age: POSTED_VALUES.find((value) => value === one(params.age)) ?? "any",
     covers,
     fits: one(params.fits).trim().slice(0, 100) || null,
-    sort: one(params.sort) === "new" ? "new" : one(params.sort) === "closing" ? "closing" : "fit",
+    sort: sort === "match" && !showsOneSearch(found) ? "fit" : sort,
   };
 }
 
@@ -407,7 +399,7 @@ export function libraryHref(filters: Partial<LibraryFilters>): string {
   if (filters.age && filters.age !== "any") params.set("age", filters.age);
   if (filters.covers && filters.covers !== "any") params.set("covers", filters.covers);
   if (filters.fits) params.set("fits", filters.fits);
-  if (filters.sort === "new" || filters.sort === "closing") params.set("sort", filters.sort);
+  if (filters.sort && filters.sort !== "match" && filters.sort !== defaultSort(filters.found)) params.set("sort", filters.sort);
   const query = params.toString();
   return query ? `/jobs?${query}` : "/jobs";
 }
@@ -454,11 +446,6 @@ export function latestRole(experience: readonly Role[]): string {
       monthOf(b.startYear, b.startMonth) - monthOf(a.startYear, a.startMonth),
   )[0];
   return latest?.role.trim() ?? "";
-}
-
-/** The first search on Find jobs (E14-6): that role, in the profile's city and country. */
-export function defaultSearch({ role, city, country }: { role: string; city: string; country: string }): SearchQuery {
-  return { ...EMPTY_QUERY, keywords: role.trim().slice(0, 200), place: city.trim().slice(0, 200), country: countryCodeFor(country) };
 }
 
 /** "Today", "Yesterday", "3 days ago", "2 weeks ago", or the date for older postings; "" without a date. */

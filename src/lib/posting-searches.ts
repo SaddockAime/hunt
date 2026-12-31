@@ -146,16 +146,19 @@ async function startSearching(searchId: string, portals: readonly string[], more
  */
 export async function runSearch(query: SearchQuery, { wait = false }: { wait?: boolean } = {}): Promise<{ ok: true; id: string } | SearchProblem> {
   const enabled = enabledPortals(await loadJobSearchConfig());
-  if (enabled.length === 0) return { ok: false, problem: "off", message: "Switch on a portal in Settings → Job sources first." };
-  if (!query.country) return { ok: false, problem: "no-country", message: "Choose a country to search in." };
+  if (enabled.length === 0) return { ok: false, problem: "off", message: "Job search isn't set up yet. Paste a job you found instead." };
+  const skipped = (id: string) => `${sourceInfo(id).name} ${query.country ? `doesn't cover ${countryName(query.country)}` : "needs a country"}.`;
   const portals: SearchPortal[] = enabled.map((id) =>
     sourceCovers(id, query.country)
       ? { id, status: "waiting", found: 0, next: null, message: null }
-      : { id, status: "skipped", found: 0, next: null, message: `${sourceInfo(id).name} doesn't cover ${countryName(query.country)}.` },
+      : { id, status: "skipped", found: 0, next: null, message: skipped(id) },
   );
   const asked = portals.filter((portal) => portal.status === "waiting").map((portal) => portal.id);
   if (asked.length === 0) {
-    return { ok: false, problem: "country", message: `None of the portals switched on lists jobs in ${countryName(query.country)}. Switch on one that does in Settings → Job sources.` };
+    const message = query.country
+      ? `hunt has no job site for ${countryName(query.country)} yet. Choose “Anywhere”, or paste a job you found.`
+      : "Choose a country to search in.";
+    return { ok: false, problem: "country", message };
   }
   if (!wait) await checkJobRoom("beside");
   const search = await prisma.postingSearch.create({ data: { query, portals, found: 0 }, select: { id: true } });

@@ -14,6 +14,7 @@ import { JobSearchError } from "@/lib/job-search/errors";
 import { daysLeft } from "@/lib/closing-date";
 import { isStale, postingKey, type FoundPosting, type JobSource, type SearchPortal } from "@/lib/job-search/search";
 import { sourceCovers, sourceInfo } from "@/lib/job-search/sources";
+import { asksFor } from "@/lib/portals/adapters";
 import { startJob, type JobContext } from "@/lib/jobs/runner";
 import { portalsOf, postingsOfSearch } from "@/lib/library";
 import { mailNewJobs } from "@/lib/notices";
@@ -101,8 +102,9 @@ export function agentPlan(searches: readonly SavedAgentSearch[], config: JobSear
   return searches.filter((search) => search.enabled).map((search) => ({ search, portals: portals.filter((id) => sourceCovers(id, search.query.country)) }));
 }
 
-/** The requests a run sends, one per search and portal, by portal: what the daily budget counts. */
-export const planSlots = (plan: ReturnType<typeof agentPlan>): JobSource[] => plan.flatMap((entry) => entry.portals);
+/** The requests a run sends, by portal: what the daily budget counts. */
+export const planSlots = (plan: ReturnType<typeof agentPlan>): JobSource[] =>
+  plan.flatMap(({ search, portals }) => portals.flatMap((id) => asksFor(id, search.query.keywords).map(() => id)));
 
 /** The requests the next run would send, for the budget. */
 export async function agentSlots(): Promise<JobSource[]> {
@@ -114,12 +116,12 @@ async function setupProblemFor(searches: readonly SavedAgentSearch[], config: Jo
   const searchProblem = agentSearchSetupProblem(searches);
   if (searchProblem) return searchProblem;
   const enabled = enabledPortals(config);
-  if (enabled.length === 0) return "No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job sources.";
+  if (enabled.length === 0) return "No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job search.";
   if (agentPortals(config).length === 0) return portalProblem(config, enabled[0]);
   const plan = agentPlan(searches, config);
   if (planSlots(plan).length === 0) {
     const countries = [...new Set(plan.map((entry) => countryName(entry.search.query.country)))].join(", ");
-    return `None of the portals switched on for the job agent lists jobs in ${countries}. Switch on one that does in Settings → Job sources.`;
+    return `None of the job sources switched on lists jobs in ${countries}. Switch on one that does in Settings → Job search.`;
   }
   return null;
 }

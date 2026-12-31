@@ -66,6 +66,13 @@ describe("JSearch search", () => {
     expect(page.postings).toHaveLength(2);
   });
 
+  it("asks for any job, in the town when there's one, without words (hunt)", async () => {
+    const requests = stubFetch(() => json(jsearchV2LastPage));
+    await jsearch.search({ ...query, keywords: "" }, ninja, null);
+    await jsearch.search({ ...query, keywords: "", place: "" }, ninja, null);
+    expect(requests.map((request) => request.url.searchParams.get("query"))).toEqual(["jobs in Hamburg", "jobs"]);
+  });
+
   it("searches the US when no country is chosen, as JSearch would anyway", async () => {
     const requests = stubFetch(() => json(jsearchV2LastPage));
     await jsearch.search({ ...query, country: "" }, ninja, null);

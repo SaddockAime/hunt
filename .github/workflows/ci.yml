@@ -33,9 +33,9 @@ concurrency:
 #   e2e-some   or only the spec files the change reaches, and the smoke set of the rest
 #   done       one result for the whole run
 #
-# Everything runs, whatever changed, for a version tag (the release workflows
-# wait for it), from "Run workflow" on the Actions tab, and when the change
-# touches what all tests are built on.
+# A version tag (the release workflows wait for it) is compared with the
+# release before it. Everything runs from "Run workflow" on the Actions tab,
+# and when the change touches what all tests are built on.
 #
 # Actions are pinned to a commit, with their version beside it. To update one,
 # change the commit and the version together.
@@ -70,9 +70,14 @@ jobs:
         id: plan
         env:
           # A pull request: what it would change on its base. A push: what changed since the push before.
+          # A version tag: what changed since the release before it.
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            # With no release before it, there's no list of changes: everything.
+            BASE=$(git describe --tags --match "v*" --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             node scripts/affected.mjs plan --full
           else
             node scripts/affected.mjs plan "$BASE" "$GITHUB_SHA"

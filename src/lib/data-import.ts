@@ -94,10 +94,10 @@ export async function importExport(db: PrismaClient, file: DossierExport): Promi
     const query = legacyAgentQuery(fileSettings.find((setting) => setting.key === "agentQuery")?.value ?? "null");
     if (query) agentSearches = [{ id: "agent-search-legacy", name: "My search", query, enabled: true, sort: 0, profileId: null, allProfiles: false, createdAt: file.exportedAt, updatedAt: file.exportedAt }];
   }
-  if (agentSearches.length > MAX_AGENT_SEARCHES) throw new ActionError(`Keep at most ${countInWords(MAX_AGENT_SEARCHES)} Agent searches.`);
+  if (agentSearches.length > MAX_AGENT_SEARCHES) throw new ActionError(`Keep at most ${countInWords(MAX_AGENT_SEARCHES)} searches.`);
   agentSearches = agentSearches.map((search) => {
     const parsed = agentSearchInputSchema.safeParse(search);
-    if (!parsed.success) throw new ActionError(`That export has an invalid Agent search: ${parsed.error.issues[0].message}`);
+    if (!parsed.success) throw new ActionError(`That export has an invalid daily search: ${parsed.error.issues[0].message}`);
     return { ...search, ...parsed.data };
   });
   // A file before version 13 has one profile, made from its headline, summary and Base resume settings (E24-1).

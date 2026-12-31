@@ -5,23 +5,27 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useSafeTransition } from "@/hooks/use-safe-transition";
 
-import { Search, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 
-import { FilterChip, FilterChips, listingScreen, type ListingTab, ListingTabs, SourceBar } from "@/components/listing";
+import { FilterChip, FilterChips, listingScreen, type ListingTab, ListingTabs } from "@/components/listing";
 import { PageHeader } from "@/components/page-header";
 import { toast, toastResult } from "@/components/toast";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
 import type { Country } from "@/lib/job-search/countries";
 import {
   describeSearch,
+  EMPTY_QUERY,
+  EXPERIENCE_LEVELS,
+  experienceRangeAskedFor,
   FOUND_BY_AGENT,
   LIBRARY_SHOWS,
   libraryHref,
   portalsLine,
   POSTED_WITHIN,
-  searchChips,
   searchHref,
+  showsOneSearch,
   type JobSource,
   type LibraryFilters,
   type LibraryShow,
@@ -40,7 +44,7 @@ import { markAllPostingsSeen, removeJobSearch, retryPortalSearch, runJobSearch, 
 import { DailySearchCard, type DailySearchView } from "./daily-search-card";
 import { LocalBoards } from "./local-boards";
 import { PostingResults } from "./posting-results";
-import { countryCoverage, RemoteOnlyField, SearchFields } from "./search-fields";
+import { RemoteOnlyField, SearchFields } from "./search-fields";
 
 export type JobsScreenProps = {
   /** The first portal switched on in Settings; null while none is (E22-3). */
@@ -68,8 +72,8 @@ export type JobsScreenProps = {
   today: string;
   /** The profiles, for Score and the Fits filter (E25-5). */
   profiles?: { id: string; name: string }[];
-  /** The URL asks for a search: the form opens with it (E32-3). */
-  editing?: boolean;
+  /** hunt: the role on their profile, offered in an empty search box. */
+  suggestion?: string;
   /** The daily search's switch. */
   daily?: DailySearchView;
   /** Whether this person sets the job sources. */
@@ -96,42 +100,43 @@ export function JobsScreen({
   archiveDays = 30,
   today,
   profiles = [],
-  editing: editingAsked = false,
+  suggestion = "",
   daily = { on: false, drafts: 0 },
   admin = false,
 }: JobsScreenProps) {
   const router = useRouter();
   const [pending, startTransition] = useSafeTransition();
-  // Edit opens the whole form in place (E32-1); it starts open until the first search.
-  const [editing, setEditing] = useState(editingAsked || (searches.length === 0 && !foundSearch));
   // A search that didn't work, with what was asked, for Try again.
-  const [failed, setFailed] = useState<{ problem: Problem; query: SearchQuery } | null>(null);
+  const [failed, setFailed] = useState<{ problem: Problem; query: SearchQuery; text?: string } | null>(null);
 
   // Each search is kept and gets its own history entry, so Back returns to it without asking the portal again.
-  const run = (next: SearchQuery) =>
+  const run = (next: SearchQuery, text?: string) =>
     startTransition(async () => {
-      const result = await runJobSearch({ query: next });
+      const result = await runJobSearch({ query: next, ...(text === undefined ? {} : { text }) });
       if (!result.ok) return void toast(result.error);
-      if (!result.data.ok) return void setFailed({ problem: result.data, query: next });
+      if (!result.data.ok) return void setFailed({ problem: result.data, query: next, text });
       setFailed(null);
-      setEditing(false);
       router.push(libraryHref({ found: result.data.id }), { scroll: false });
     });
 
+  // The sites are still being asked for what the list will show.
+  const searching = filters.tab === "positions" && (filters.show === "open" || filters.show === "new") && (pending || (foundSearch !== null && stillAsking(foundSearch)));
   const searched = foundSearch?.query;
+  const filtered = isFiltered(filters);
   const radius = foundSearch ? sourceInfo(foundSearch.source).radius && foundSearch.query.radiusKm !== null : false;
   const empty = missingSearch
     ? "That search is no longer kept. Search again, or choose another under Found by."
     : filters.tab === "archive"
-      ? counts.archived === 0
+      ? counts.archived === 0 && !filtered
         ? `Nothing in the Archive. A posting you don't save, apply for or dismiss moves here ${archiveDays} days after a search last found it.`
-        : "No postings in the Archive fit these filters."
+        : "Take off a filter to see more of the Archive."
     : searched && foundSearch.postings.length === 0
-      ? radius
-        ? `No postings for “${searched.keywords}”${searched.place ? ` within ${searched.radiusKm} km of ${searched.place}` : ""}. Try a bigger radius or fewer words.`
-        : `No postings for “${searched.keywords}”${searched.place ? ` in ${searched.place}` : ""}. Try fewer words.`
+      ? `Try a wider search${searched.keywords ? ` than “${searched.keywords}”` : ""}${searched.place ? (radius ? ` within ${searched.radiusKm} km of ${searched.place}` : ` in ${searched.place}`) : ""}: use fewer words, or take off a filter.`
     : filters.found === FOUND_BY_AGENT && filters.show === "open"
       ? "Nothing from the daily search here yet. What its runs find lands here, best first."
+    // A tab can be empty only because of the filters, which its number counts through.
+    : filtered
+      ? "Take off a filter to see more postings."
     : filters.show === "saved"
       ? "Nothing saved yet. Save a posting to keep it here."
       : filters.show === "dismissed"
@@ -139,24 +144,25 @@ export function JobsScreen({
         : filters.show === "new"
           ? "Nothing new. Every posting here has been opened."
           : counts.open === 0
-            ? "Search for a role, a skill or a company. Every posting a search finds lands here, once, so you can come back to it without spending another search."
-            : "No postings fit these filters.";
+            ? "Type what you're looking for above. Every posting a search finds lands here, once, so you can come back to it."
+            : "Take off a filter to see more postings.";
 
   const asked = foundSearch?.query ?? query;
-  const countryName = countries.find((country) => country.code === asked.country)?.name ?? asked.country.toUpperCase();
   const portals = foundSearch?.portals.filter((portal) => portal.status !== "skipped").length ?? 0;
 
   return (
     <div className={listingScreen}>
       <PageHeader
         title="Jobs"
-        description={`Postings from every portal you switched on, each listed once${profiles.length === 1 ? `, scored against ${profiles[0].name}` : ""}.`}
+        description={`Jobs hunt found for you, each listed once${profiles.length === 1 ? `, scored against ${profiles[0].name}` : ""}.`}
         actions={
           <>
-            <Link href={SETTINGS_HREF} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
-              <SlidersHorizontal size={14} aria-hidden="true" />
-              {admin ? "Job sources" : "Search settings"}
-            </Link>
+            {admin && (
+              <Link href={SETTINGS_HREF} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                Job sources
+              </Link>
+            )}
             <Link href="/new" className={buttonClassName("secondary", "sm")}>
               Paste a job
             </Link>
@@ -165,38 +171,27 @@ export function JobsScreen({
       />
       <div className="flex flex-col gap-3 px-4 md:px-10 pb-4">
         {sources.length > 0 ? (
-          <SourceBar
-            label="Search"
-            icon={<Search size={16} />}
-            chips={searchChips(asked, countryName, foundSearch?.source ?? sources[0])}
-            note={foundSearch ? `Searched ${foundSearch.ranAt}${portals > 1 ? ` · ${portals} portals` : ""} · ${foundSearch.postings.length} found` : searches.length > 0 ? null : "Not searched yet"}
-            actions={
-              <>
-                <Button variant="secondary" size="sm" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-                  {editing ? "Close" : "Edit search"}
-                </Button>
-                {!editing && (
-                  <Button size="sm" aria-disabled={pending || !asked.keywords.trim() || undefined} onClick={() => !pending && asked.keywords.trim() && run(asked)}>
-                    {pending ? "Searching…" : foundSearch ? "Search again" : "Search"}
-                  </Button>
-                )}
-              </>
-            }
-            editor={editing && <SearchForm sources={sources} countries={countries} query={query} pending={pending} onSearch={run} />}
-          />
+          <SearchForm sources={sources} countries={countries} query={query} suggestion={suggestion} pending={pending} admin={admin} onSearch={run} />
         ) : (
           <NoSource admin={admin} />
         )}
         {/* Announces each search's outcome; the list itself is replaced. */}
         <p role="status" className="sr-only">
-          {pending ? "Searching…" : failed ? failed.problem.message : foundSearch ? `${foundSearch.postings.length} postings found.` : ""}
+          {searching || pending ? "Searching…" : failed ? failed.problem.message : foundSearch ? `${foundSearch.postings.length} postings found.` : ""}
         </p>
-        {failed && <SearchProblem problem={failed.problem.problem} message={failed.problem.message} onRetry={() => run(failed.query)} />}
-        {foundSearch && <FoundSearch search={foundSearch} />}
+        {failed && <SearchProblem problem={failed.problem.problem} message={failed.problem.message} admin={admin} onRetry={() => run(failed.query, failed.text)} />}
+        {foundSearch && (
+          <FoundSearch
+            search={foundSearch}
+            admin={admin}
+            note={`Searched ${foundSearch.ranAt}${admin && portals > 1 ? ` · ${portals} portals` : ""}${foundSearch.postings.length > 0 ? ` · ${foundSearch.postings.length} found` : ""}`}
+            onAgain={() => !pending && run(foundSearch.query)}
+          />
+        )}
         <DailySearchCard view={daily} query={asked} />
         <LocalBoards country={asked.country} keywords={asked.keywords} />
       </div>
-      <LibraryBar filters={filters} searches={searches} counts={counts} countries={countries} archiveDays={archiveDays} profiles={profiles} />
+      <LibraryBar filters={filters} searches={searches} counts={counts} countries={countries} archiveDays={archiveDays} profiles={profiles} admin={admin} />
       <div className={cn("flex flex-1 flex-col motion-safe:transition-opacity lg:min-h-[360px]", pending && "opacity-60")} aria-busy={pending || undefined}>
         <PostingResults
           // New filters start the list over; a refresh (a portal answering, More, Mark all as seen) only updates it.
@@ -206,6 +201,7 @@ export function JobsScreen({
           more={library.more}
           filters={filters}
           empty={empty}
+          searching={searching}
           today={today}
           profiles={profiles}
           home={query.country}
@@ -215,59 +211,126 @@ export function JobsScreen({
   );
 }
 
+/** Whether anything narrows the list, besides the tab. */
+const isFiltered = (filters: LibraryFilters) => Boolean(filters.found || filters.portal || filters.fits) || filters.age !== "any" || filters.covers !== "any";
+
+/** The filters that are on, each with how to take it off. */
+function activeFilters(query: SearchQuery, countries: readonly Country[]): { label: string; off: Partial<SearchQuery> }[] {
+  const country = countries.find((entry) => entry.code === query.country)?.name ?? query.country.toUpperCase();
+  const posted = POSTED_WITHIN.find((option) => option.value === query.postedWithin);
+  const levels = (experienceRangeAskedFor(query) ?? []).map((value) => EXPERIENCE_LEVELS.find((option) => option.value === value)!.label);
+  return [
+    ...(query.country ? [{ label: country, off: { country: "", place: "" } }] : []),
+    ...(query.place ? [{ label: query.place, off: { place: "" } }] : []),
+    ...(query.remoteOnly ? [{ label: "Remote only", off: { remoteOnly: false } }] : []),
+    ...(posted && posted.value !== "any" ? [{ label: posted.label, off: { postedWithin: "any" as const } }] : []),
+    ...(levels.length > 0 ? [{ label: levels.length > 1 ? `${levels[0]} to ${levels.at(-1)}` : levels[0], off: { experience: undefined, experienceTo: undefined } }] : []),
+  ];
+}
+
+/**
+ * hunt: one box for what someone is looking for, in their own words. The
+ * filters are there for whoever wants them, shown as chips while they're on.
+ */
 function SearchForm({
   sources,
   countries,
   query,
+  suggestion,
   pending,
+  admin,
   onSearch,
 }: {
   sources: readonly JobSource[];
   countries: readonly Country[];
   query: SearchQuery;
+  /** The role on their profile, offered while the box is empty. */
+  suggestion: string;
   pending: boolean;
-  onSearch: (query: SearchQuery) => void;
+  admin: boolean;
+  onSearch: (query: SearchQuery, text: string) => void;
 }) {
-  const [form, setForm] = useState(query);
-  const [errors, setErrors] = useState<{ keywords?: string; country?: string }>({});
+  const [text, setText] = useState(query.keywords);
+  const [filters, setFilters] = useState(query);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string>();
+  const panel = useId();
   // Back and forward change the URL's search; the form follows.
   const [shown, setShown] = useState(query);
   if (searchHref(query) !== searchHref(shown)) {
     setShown(query);
-    setForm(query);
-    setErrors({});
+    setText(query.keywords);
+    setFilters(query);
+    setError(undefined);
   }
 
-  const set = (patch: Partial<SearchQuery>) => setForm((current) => ({ ...current, ...patch }));
-  const uncovered = countryCoverage(sources, form, countries).error;
+  const set = (patch: Partial<SearchQuery>) => setFilters((current) => ({ ...current, ...patch }));
+  const active = activeFilters(filters, countries);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (pending) return;
-    const problems = {
-      keywords: form.keywords.trim() ? undefined : "Type what you're looking for.",
-      country: form.country ? uncovered : "Choose a country.",
-    };
-    setErrors(problems);
-    if (problems.keywords || problems.country) return;
-    onSearch({ ...form, keywords: form.keywords.trim(), place: form.place.trim() });
+    const nothing = !text.trim() && !filters.country && !filters.place && !filters.remoteOnly;
+    setError(nothing ? "Type what you're looking for." : undefined);
+    if (!nothing) onSearch({ ...filters, keywords: "", place: filters.place.trim() }, text.trim());
   };
 
   return (
-    <form
-      role="search"
-      aria-label="Search postings"
-      noValidate
-      onSubmit={submit}
-      className="grid grid-cols-1 items-start gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-[2fr_1.5fr_1.3fr_1fr_1fr_1fr]"
-    >
-      <SearchFields value={form} onChange={set} sources={sources} countries={countries} errors={errors} />
-      <div className="flex flex-wrap items-center justify-between gap-4 sm:col-span-2 lg:col-span-6">
-        <RemoteOnlyField value={form} onChange={set} sources={sources} />
-        <Button type="submit" aria-disabled={pending || undefined}>
+    <form role="search" aria-label="Search postings" noValidate onSubmit={submit} className="flex max-w-[1100px] flex-col gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <Input
+          label="What job are you looking for?"
+          className="min-w-0 flex-1"
+          value={text}
+          maxLength={400}
+          placeholder="e.g. accountant in Kigali, remote customer service, driver"
+          error={error}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <Button type="submit" className="sm:mt-[26px]" aria-disabled={pending || undefined}>
           {pending ? "Searching…" : "Search"}
         </Button>
       </div>
+      {suggestion && !text.trim() && (
+        <button type="button" onClick={() => setText(suggestion)} className="self-start text-meta text-muted underline underline-offset-3 hover:text-ink">
+          From your profile: {suggestion}
+        </button>
+      )}
+      <div className="flex flex-wrap items-center gap-2 text-meta">
+        <Button variant="text" size="sm" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+          <SlidersHorizontal size={14} aria-hidden="true" />
+          Filters
+        </Button>
+        {active.map((filter) => (
+          <button
+            key={filter.label}
+            type="button"
+            aria-label={`Remove filter: ${filter.label}`}
+            onClick={() => set(filter.off)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line-control px-3 py-1 text-ink hover:border-line-strong"
+          >
+            {filter.label}
+            <span aria-hidden="true" className="text-muted">
+              ×
+            </span>
+          </button>
+        ))}
+        {active.length > 0 ? (
+          <button type="button" onClick={() => setFilters(EMPTY_QUERY)} className="text-muted underline underline-offset-3 hover:text-ink">
+            Clear all
+          </button>
+        ) : (
+          <span className="text-muted">Anywhere, any time</span>
+        )}
+      </div>
+      {open && (
+        <div id={panel} className="grid grid-cols-1 items-start gap-x-4 gap-y-4 rounded-panel border border-line-card bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
+          <SearchFields what={false} anywhere named={admin} value={filters} onChange={set} sources={sources} countries={countries} />
+          <div className="sm:col-span-2 lg:col-span-5">
+            <RemoteOnlyField named={admin} value={filters} onChange={set} sources={sources} />
+          </div>
+        </div>
+      )}
     </form>
   );
 }
@@ -285,6 +348,7 @@ function LibraryBar({
   countries,
   archiveDays,
   profiles,
+  admin,
 }: {
   filters: LibraryFilters;
   searches: PastSearchDay[];
@@ -292,6 +356,7 @@ function LibraryBar({
   countries: readonly Country[];
   archiveDays: number;
   profiles: { id: string; name: string }[];
+  admin: boolean;
 }) {
   const router = useRouter();
   const go = (change: Partial<LibraryFilters>) => router.push(libraryHref({ ...filters, ...change }), { scroll: false });
@@ -318,15 +383,31 @@ function LibraryBar({
         <ListingTabs label="Where they stand" current={filters.tab === "archive" ? "archive" : filters.show} tabs={tabs} />
         <div className="flex flex-wrap items-center gap-3 pb-2">
           <FilterChips>
-            <FilterChip label="Found by" value={filters.found ?? ""} options={found} onChange={(value) => go({ found: value || null })} />
-            <FilterChip label="Portal" value={filters.portal ?? ""} options={[{ value: "", label: "any" }, ...knownPortals().map((portal) => ({ value: portal.id, label: portal.name }))]} onChange={(value) => go({ portal: value || null })} />
+            {/* A new search shown is sorted its own way again. */}
+            <FilterChip label="Found by" value={filters.found ?? ""} options={found} onChange={(value) => go({ found: value || null, sort: undefined })} />
+            {admin && <FilterChip label="Portal" value={filters.portal ?? ""} options={[{ value: "", label: "any" }, ...knownPortals().map((portal) => ({ value: portal.id, label: portal.name }))]} onChange={(value) => go({ portal: value || null })} />}
             <FilterChip label="Posted within" value={filters.age} options={POSTED_WITHIN.map((option) => ({ value: option.value, label: option.value === "any" ? "any time" : option.label.toLowerCase() }))} onChange={(value) => go({ age: value })} />
             {profiles.length > 1 && (
               <FilterChip label="Fits" value={filters.fits ?? ""} options={[{ value: "", label: "any profile" }, ...profiles.map((profile) => ({ value: profile.id, label: profile.name }))]} onChange={(value) => go({ fits: value || null })} />
             )}
             <FilterChip label="Covers" value={filters.covers} options={COVERS.map((value) => ({ value, label: value === "any" ? "any" : COVERS_LABELS[value].toLowerCase() }))} onChange={(value) => go({ covers: value })} />
           </FilterChips>
-          <FilterChip label="Sort" value={filters.sort} options={[{ value: "fit", label: "Best fit" }, { value: "new", label: "Newest" }, { value: "closing", label: "Closing soonest" }]} onChange={(value) => go({ sort: value })} />
+          <FilterChip
+            label="Sort"
+            value={filters.sort}
+            options={[
+              ...(showsOneSearch(filters.found) ? [{ value: "match" as const, label: "Best match" }] : []),
+              { value: "fit", label: "Fits my profile" },
+              { value: "new", label: "Newest" },
+              { value: "closing", label: "Closing soonest" },
+            ]}
+            onChange={(value) => go({ sort: value })}
+          />
+          {isFiltered(filters) && (
+            <button type="button" onClick={() => router.push(libraryHref({ tab: filters.tab, show: filters.show }), { scroll: false })} className="text-meta text-muted underline underline-offset-3 hover:text-ink">
+              Clear filters
+            </button>
+          )}
         </div>
       </div>
       {(filters.tab === "archive" || (counts.new > 0 && filters.show !== "dismissed")) && (
@@ -349,12 +430,14 @@ function LibraryBar({
   );
 }
 
+const stillAsking = (search: StoredSearch) => search.portals.some((portal) => portal.status === "waiting" || portal.status === "searching");
+
 /**
  * The search "Found by" names (E22-4): what it asked and when, its portals'
  * progress, and Search again, Show more and Remove. While portals are still
  * searching, each answer refreshes the page.
  */
-function FoundSearch({ search }: { search: StoredSearch }) {
+function FoundSearch({ search, admin, note, onAgain }: { search: StoredSearch; admin: boolean; note: string; onAgain: () => void }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   // A burst of updates (a portal searching, then done, then the job done) is one refresh, after the last:
@@ -367,25 +450,28 @@ function FoundSearch({ search }: { search: StoredSearch }) {
   });
   // And while the server still says it's searching, ask again every 2 seconds, so a refresh
   // that landed out of order is put right; it stops once every portal has answered.
-  const stillSearching = search.portals.some((portal) => portal.status === "waiting" || portal.status === "searching");
+  const searching = stillAsking(search);
   useEffect(() => {
-    if (!stillSearching) return;
+    if (!searching) return;
     const timer = setInterval(() => router.refresh(), 2000);
     return () => clearInterval(timer);
-  }, [stillSearching, router]);
+  }, [searching, router]);
   const withMore = search.portals.filter((portal) => portal.next);
-  const searching = search.portals.some((portal) => portal.status === "waiting" || portal.status === "searching");
   const more = async () => {
     if (loading) return;
     setLoading(true);
     const result = await showMorePostings({ searchId: search.id });
     setLoading(false);
     if (!result.ok) return void toast(result.error);
-    if (!result.data.ok) return void toast(result.data.message);
+    if (!result.data.ok) return void toast(admin ? result.data.message : "Couldn't get more. Try again in a moment.");
     router.refresh();
   };
   const retry = async (portal: string) => {
     if (toastResult(await retryPortalSearch({ searchId: search.id, portal })).ok) router.refresh();
+  };
+  const failed = search.portals.filter((portal) => portal.status === "failed");
+  const retryFailed = async () => {
+    for (const portal of failed) await retry(portal.id);
   };
   const remove = async () => {
     if (toastResult(await removeJobSearch({ id: search.id })).ok) router.push(libraryHref({}), { scroll: false });
@@ -393,16 +479,37 @@ function FoundSearch({ search }: { search: StoredSearch }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta text-muted">
+        <span>{note}</span>
+        {!searching && (
+          <button type="button" onClick={onAgain} className="underline underline-offset-3 hover:text-ink">
+            Search again
+          </button>
+        )}
         {withMore.length > 0 && !searching && (
           <button type="button" onClick={() => void more()} aria-disabled={loading || undefined} className="underline underline-offset-3 hover:text-ink aria-disabled:text-faint">
-            {loading ? "Asking for more…" : withMore.length === 1 ? `More from ${sourceInfo(withMore[0].id).name}` : "Show more"}
+            {loading ? "Asking for more…" : admin && withMore.length === 1 ? `More from ${sourceInfo(withMore[0].id).name}` : "Show more"}
           </button>
         )}
         <button type="button" onClick={() => void remove()} className="underline underline-offset-3 hover:text-ink">
           Remove this search
         </button>
       </p>
-      {search.portals.length > 1 || searching || search.portals.some((portal) => portal.status !== "done" || portal.message) ? <PortalsProgress portals={search.portals} onRetry={(id) => void retry(id)} /> : null}
+      {admin ? (
+        search.portals.length > 1 || searching || search.portals.some((portal) => portal.status !== "done" || portal.message) ? <PortalsProgress portals={search.portals} onRetry={(id) => void retry(id)} /> : null
+      ) : searching ? (
+        <p role="status" className="text-meta text-ink">
+          Still searching…
+        </p>
+      ) : (
+        failed.length > 0 && (
+          <p className="text-meta text-muted">
+            Some job sites didn&apos;t answer.{" "}
+            <button type="button" onClick={() => void retryFailed()} className="text-ink underline underline-offset-3">
+              Try them again
+            </button>
+          </p>
+        )
+      )}
     </div>
   );
 }
@@ -471,36 +578,43 @@ function PortalsProgress({ portals, onRetry }: { portals: SearchPortal[]; onRetr
 /** Before a portal is on: where to switch one on. The library still shows what earlier searches found. */
 function NoSource({ admin }: { admin: boolean }) {
   return (
-    <div className="mx-4 md:mx-10 mb-7 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-7">
-      <h2 className="font-serif text-section">{admin ? "Choose where to search" : "No job source is switched on yet"}</h2>
+    <div className="mb-3 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-7">
+      <h2 className="font-serif text-section">{admin ? "Choose where to search" : "Job search isn't set up yet"}</h2>
       <p className="text-sm text-muted">
         {admin
           ? "hunt searches the job sources you switch on, such as ReliefWeb, company job boards or JSearch. Until then, nothing is sent anywhere."
-          : "Whoever runs this copy of hunt switches them on. Until then, paste a job you found elsewhere."}
+          : "Until it is, paste a job you found elsewhere, and hunt helps you apply for it."}
       </p>
-      {admin && (
-        <Link href={SETTINGS_HREF} className={buttonClassName("primary", "md", "mt-1 hover:text-on-primary")}>
-          Set up job sources
-        </Link>
-      )}
+      <Link href={admin ? SETTINGS_HREF : "/new"} className={buttonClassName("primary", "md", "mt-1 hover:text-on-primary")}>
+        {admin ? "Set up job sources" : "Paste a job"}
+      </Link>
     </div>
   );
 }
 
+/** What only whoever runs this copy can put right: the others are told it isn't working, not why. */
+const SETUP_PROBLEMS: readonly Problem["problem"][] = ["no-key", "key", "changed", "off", "robots", "quota"];
+
 /** A search that didn't work, and what to do about it. */
-function SearchProblem({ problem, message, onRetry }: { problem: Problem["problem"]; message: string; onRetry: () => void }) {
-  const toSettings = problem === "no-key" || problem === "key" || problem === "country" || problem === "changed" || problem === "off";
+function SearchProblem({ problem, message, admin, onRetry }: { problem: Problem["problem"]; message: string; admin: boolean; onRetry: () => void }) {
+  const setup = SETUP_PROBLEMS.includes(problem);
+  const again = problem === "unavailable" || problem === "timeout" || problem === "rate-limited";
+  const said = admin || problem === "country" ? message : setup ? "Job search isn't working right now. You can paste a job you found instead." : "The search didn't work. Try again in a moment.";
   return (
-    <div role="alert" className="mx-4 md:mx-10 mb-16 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-6">
-      <p className="text-sm">{message}</p>
-      {toSettings ? (
-        <Link href={SETTINGS_HREF} className={buttonClassName("secondary", "sm")}>
-          Open Settings → Job sources
-        </Link>
-      ) : problem === "unavailable" ? (
+    <div role="alert" className="mb-3 flex max-w-[640px] flex-col items-start gap-3 rounded-panel border border-line-card bg-card px-7 py-6">
+      <p className="text-sm">{said}</p>
+      {again ? (
         <Button variant="secondary" size="sm" onClick={onRetry}>
           Try again
         </Button>
+      ) : admin && problem !== "quota" && (setup || problem === "country") ? (
+        <Link href={SETTINGS_HREF} className={buttonClassName("secondary", "sm")}>
+          Open Settings → Job search
+        </Link>
+      ) : !admin && setup ? (
+        <Link href="/new" className={buttonClassName("secondary", "sm")}>
+          Paste a job
+        </Link>
       ) : null}
     </div>
   );

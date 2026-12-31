@@ -25,6 +25,11 @@ describe("LevelsField (E24-3)", () => {
     expect(screen.getByRole("status")).toHaveTextContent("For Senior to Lead or director.");
   });
 
+  it("offers no guess without an AI model (hunt)", () => {
+    render(<LevelsField profileId="p1" initial={null} onSaved={vi.fn()} canGuess={false} />);
+    expect(screen.queryByRole("button", { name: "Guess with AI" })).not.toBeInTheDocument();
+  });
+
   it("fills them with Guess with AI, which the user can change", async () => {
     vi.mocked(guessProfileLevels).mockResolvedValue({ ok: true, data: { from: "mid", to: "senior" } });
     const user = userEvent.setup();

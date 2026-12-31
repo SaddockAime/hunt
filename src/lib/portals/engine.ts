@@ -4,11 +4,13 @@ import "server-only";
 import { closingDay } from "@/lib/closing-date";
 import { cached, remember } from "@/lib/job-search/cache";
 import { takeUse } from "@/lib/rate-window";
+import { countryCodeFor } from "@/lib/job-search/countries";
 import { jobSearchError, JobSearchError, type ErrorInfo } from "@/lib/job-search/errors";
 import { logServerWarning } from "@/lib/log";
 import { readLimited, requestFailure, retryRead, statusFailure } from "@/lib/job-search/http";
 import { workableFrom } from "@/lib/job-search/regions";
 import { EMPTY_QUERY, experienceAskedFor, experienceRangeAskedFor, POSTED_WITHIN, safeLink, type FoundPosting, type SearchPage, type SearchQuery } from "@/lib/job-search/search";
+import { matchesWords } from "@/lib/job-search/words";
 import { fetchPosting } from "@/lib/posting-fetch";
 import { robotsAllowed, robotsAnswered } from "@/lib/web/robots";
 
@@ -314,16 +316,21 @@ const normal = (value: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+/** Whether a posting's place will do for the town asked for: it names it, or says no more than the country. */
+function inTown(place: string, query: SearchQuery): boolean {
+  if (!normal(place)) return true;
+  return normal(place).includes(normal(query.place)) || (query.country !== "" && countryCodeFor(place) === query.country);
+}
+
 /**
  * For a portal that returns everything: whether a posting fits the search.
- * The words are looked for in the title and the company only: a whole
- * posting has most words in it somewhere.
+ * The words are looked for in the title and the company only (words.ts): a
+ * whole posting has most words in it somewhere.
  */
 function fitsLocally(posting: FoundPosting, query: SearchQuery, now: Date): boolean {
-  const haystack = ` ${normal([posting.title, posting.company].join(" "))} `;
-  if (!normal(query.keywords).split(" ").filter(Boolean).every((word) => haystack.includes(` ${word}`))) return false;
+  if (!matchesWords(posting, query.keywords)) return false;
   if (query.remoteOnly && posting.remote !== true) return false;
-  if (query.place && posting.remote !== true && !normal(posting.place).includes(normal(query.place))) return false;
+  if (query.place && posting.remote !== true && !inTown(posting.place, query)) return false;
   // "USA only", "Berlin, Germany": a posting that names other places isn't one to apply for from here.
   if (query.country && !workableFrom(posting.place, query.country)) return false;
   const days = POSTED_WITHIN.find((option) => option.value === query.postedWithin)?.days;
@@ -463,7 +470,7 @@ export function portalAdapter(config: PortalConfig): PortalAdapter {
     if (unread.length === entries.length) {
       // Every one answered "not here": the names are wrong, not the portal. Like a wrong key, it's the
       // user's to fix, so it isn't logged (the names are theirs).
-      if (errors.every((error) => error.problem === "changed")) throw new JobSearchError("key", `${config.name} couldn't read ${namesOf(unread)}. Check ${unread.length === 1 ? "it" : "them"} in Settings → Job sources.`);
+      if (errors.every((error) => error.problem === "changed")) throw new JobSearchError("key", `${config.name} couldn't read ${namesOf(unread)}. Check ${unread.length === 1 ? "it" : "them"} in Settings → Job search.`);
       throw errors.find((error) => error.problem !== "changed") ?? errors[0];
     }
     const seen = new Set<string>();

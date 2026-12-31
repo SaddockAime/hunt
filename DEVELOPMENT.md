@@ -172,12 +172,14 @@ hunt works from 360 px wide. Below `lg` the sidebar is a menu opened from a bott
 
 ## Tests and checks
 
+Run only what your change can reach:
+
 ```bash
-scripts/check-fast.sh         # while working: types, lint on changed files, the tests they reach
-docker/bin/yarn check:full    # before a release: lint, types, knip, every test with coverage
-scripts/e2e.sh                # before a release: every browser test
-docker/bin/yarn test          # unit and database tests once
+scripts/check-fast.sh         # types, lint on changed files, the unit tests they reach
+scripts/e2e.sh --affected     # the browser tests they reach
 ```
+
+For everything, when you want it: `docker/bin/yarn check:full`, then `scripts/e2e.sh`.
 
 `*.test.ts` runs in Node, `*.test.tsx` in jsdom, and `*.db.test.ts` against Postgres: `dossier_test` (or `TEST_DATABASE_URL`), one copy per worker. They refuse a database whose name doesn't end in `_test`. `resetDatabase()` (`src/test/db.ts`) leaves one account and profile; run code under `runAs(TEST_USER_ID, …)`. Tests use half the processors; `HUNT_TEST_WORKERS=100%` uses all ([measured times](docs/dev/test-timings.md)).
 
@@ -185,7 +187,7 @@ CI (`.github/workflows/ci.yml`) runs on pushes to `main`, pull requests and vers
 
 ### Only the tests a change can reach
 
-`scripts/affected.mjs` picks them and writes why on the run's summary page. Unit and database tests are those the changed files reach through imports. Browser specs are those that visit a screen made of a changed file, listed in `e2e/routes.json`, plus the `@smoke` tests of the rest. Everything runs for version tags, by hand, and when the change touches what all tests are built on.
+`scripts/affected.mjs` picks them and writes why on the run's summary page. Unit and database tests are those the changed files reach through imports. Browser specs are those that visit a screen made of a changed file, listed in `e2e/routes.json`, plus the `@smoke` tests of the rest. A version tag is compared with the release before it, and a commit that only raises the version runs none. Everything runs by hand (Run workflow), and when the change touches what all tests are built on.
 
 `e2e/routes.json` is recorded, not written by hand: run `scripts/e2e.sh --record` after adding a spec, or when a run says it's out of date.
 

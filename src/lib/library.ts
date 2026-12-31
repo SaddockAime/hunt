@@ -3,12 +3,15 @@ import "server-only";
 import type { Posting, Prisma } from "@/generated/prisma/client";
 import {
   DEFAULT_FILTERS,
+  EMPTY_QUERY,
   FOUND_BY_AGENT,
   foundSearchIds,
   foundPostingSchema,
   POSTED_WITHIN,
   postingKey,
   searchPortalSchema,
+  searchQuerySchema,
+  showsOneSearch,
   type FoundPosting,
   type LibraryFilters,
   type SearchPortal,
@@ -17,6 +20,7 @@ import {
 import { closesAtOf } from "@/lib/closing-date";
 import { companyKey, sameJob } from "@/lib/dedupe";
 import { foundFromPosting, postingStates } from "@/lib/postings";
+import { relevance } from "@/lib/job-search/words";
 import { byBestFit, coverageOf, passes } from "@/lib/posting-coverage";
 import { prisma } from "@/lib/prisma";
 
@@ -296,6 +300,15 @@ async function readLibrary(filters: LibraryFilters, now: Date, db: Db): Promise<
       .sort(byBestFit)
       .map(({ posting }) => posting);
   }
+  // hunt: closest to the search's own words first, whatever the profile says.
+  if (filters.sort === "match" && showsOneSearch(filters.found)) {
+    const search = await db.postingSearch.findUnique({ where: { id: filters.found! }, select: { query: true } });
+    const { keywords } = searchQuerySchema.catch(EMPTY_QUERY).parse(search?.query);
+    shown = shown
+      .map((posting, index) => ({ posting, index, score: relevance(posting, keywords) }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map(({ posting }) => posting);
+  }
   // hunt: soonest to close first; those already closed after them, and those that don't say last, each in the order read.
   if (filters.sort === "closing") {
     const today = now.toISOString().slice(0, 10);
@@ -313,18 +326,17 @@ export async function libraryIds(filters: LibraryFilters, { now = new Date(), db
   return (await readLibrary(filters, now, db)).flatMap((posting) => (posting.state.postingId ? [posting.state.postingId] : []));
 }
 
-/** How many postings each Show holds, and the Archive, for the page's counts. */
-export async function countLibrary(db: Db = prisma): Promise<{ open: number; new: number; saved: number; applied: number; dismissed: number; archived: number }> {
-  const inPositions = { ...SHOWN, archivedAt: null };
-  const [open, fresh, saved, dismissed, archived, applied] = await Promise.all([
-    db.posting.count({ where: { ...inPositions, dismissedAt: null } }),
-    db.posting.count({ where: { ...inPositions, dismissedAt: null, seenAt: null } }),
-    db.posting.count({ where: { ...inPositions, savedAt: { not: null } } }),
-    db.posting.count({ where: { ...inPositions, dismissedAt: { not: null } } }),
-    db.posting.count({ where: { ...SHOWN, archivedAt: { not: null } } }),
-    // "Applied for" (E32-3) as the tab lists it: an application made from it, or from the same link.
-    readLibrary({ ...DEFAULT_FILTERS, show: "applied", sort: "new" }, new Date(), db).then((shown) => shown.length),
-  ]);
+/** How many postings each tab lists through the filters, so a tab's number is what opening it shows. */
+export async function countLibrary(
+  filters: LibraryFilters = DEFAULT_FILTERS,
+  { now = new Date(), db = prisma }: { now?: Date; db?: Db } = {},
+): Promise<{ open: number; new: number; saved: number; applied: number; dismissed: number; archived: number }> {
+  const count = async (show: LibraryFilters["show"], tab: LibraryFilters["tab"] = "positions") => {
+    const through: LibraryFilters = { ...filters, tab, show, sort: "new" };
+    // "Covers" and "Applied for" are known only with each posting's state; the database counts the rest.
+    return through.covers === "any" && show !== "applied" ? db.posting.count({ where: whereOf(through, now) }) : (await readLibrary(through, now, db)).length;
+  };
+  const [open, fresh, saved, applied, dismissed, archived] = await Promise.all([count("open"), count("new"), count("saved"), count("applied"), count("dismissed"), count("open", "archive")]);
   return { open, new: fresh, saved, applied, dismissed, archived };
 }
 

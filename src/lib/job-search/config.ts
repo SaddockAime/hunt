@@ -95,7 +95,7 @@ const pickInfo = ({ name, description, tag, keyUrl, quotaPeriod, countries, kind
   kinds: [...kinds],
 });
 
-/** What Settings → Job sources shows: every source, its fields and the keys' states, never the keys. */
+/** What Settings → Job search shows: every source, its fields and the keys' states, never the keys. */
 export function jobSearchView(config: JobSearchConfig): JobSearchSettingsView {
   const portals: PortalView[] = config.portals.map((portal) => ({
     id: portal.id,
@@ -136,7 +136,7 @@ export function credentialsFor(config: JobSearchConfig, source: JobSource): Port
       if (key.value) fields[field.name] = key.value;
       else if (field.required) {
         throw key.state === "unreadable"
-          ? new JobSearchError("no-key", `Your saved ${sourceInfo(source).name} key can't be read. Enter it again in Settings → Job sources.`)
+          ? new JobSearchError("no-key", `Your saved ${sourceInfo(source).name} key can't be read. Enter it again in Settings → Job search.`)
           : jobSearchError("no-key", source);
       }
     } else if (field.type === "text" && field.required && !fields[field.name]) throw jobSearchError("no-key", source);

@@ -18,8 +18,8 @@ export function LocalBoards({ country, keywords }: { country: string; keywords: 
   if (!boards) return null;
   const words = keywords.trim();
   return (
-    <section aria-labelledby="local-boards" className="flex flex-col gap-2">
-      <h2 id="local-boards" className="text-field font-medium">
+    <section aria-labelledby="local-boards" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <h2 id="local-boards" className="text-meta font-medium">
         {words ? `More “${words}” jobs on local sites` : "Local job sites"}
       </h2>
       <ul className="flex flex-wrap gap-2">
@@ -37,7 +37,7 @@ export function LocalBoards({ country, keywords }: { country: string; keywords: 
           </li>
         ))}
       </ul>
-      <p className="text-meta text-muted">These open outside hunt, some through a Google search of that site. Found one? Use “Paste a job” to tailor your CV for it.</p>
+      <p className="text-meta text-muted">Open outside hunt. Found one? Use “Paste a job”.</p>
     </section>
   );
 }

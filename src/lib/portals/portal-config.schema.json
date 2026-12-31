@@ -78,6 +78,10 @@
     "radius": {
       "type": "boolean"
     },
+    "needsCountry": {
+      "default": false,
+      "type": "boolean"
+    },
     "hosts": {
       "minItems": 1,
       "maxItems": 10,

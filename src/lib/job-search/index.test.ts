@@ -33,6 +33,17 @@ describe("searchPostings", () => {
     expect(requests).toHaveLength(3);
   });
 
+  it("asks a source that searches for itself about each kind of work, one at a time (hunt)", async () => {
+    const requests = stubFetch(() => json(jsearchV2Page));
+    const found = await searchPostings("JSEARCH", ninja, { ...query, keywords: "accountant or cashier" });
+    expect(requests.map((request) => request.url.searchParams.get("query"))).toEqual(["accountant", "cashier"]);
+    // The same posting from both is listed once.
+    expect(found.postings).toHaveLength(2);
+    // Each one's next page is asked with its own cursor.
+    await searchPostings("JSEARCH", ninja, { ...query, keywords: "accountant or cashier" }, found.next);
+    expect(requests).toHaveLength(4);
+  });
+
   it("leaves out postings clearly for another level, whatever the source could filter (public issue 59)", async () => {
     stubFetch(() => json(jsearchV2Page));
     // The fixture: a Senior Product Designer, and a UX Researcher whose posting doesn't say.
@@ -69,7 +80,7 @@ describe("searchPostings", () => {
     const requests = stubFetch(() => json(jsearchV2Page));
     await expect(searchPostings("ADZUNA", { appId: "app", key: "key" }, { ...query, country: "jp" })).rejects.toMatchObject({
       problem: "country",
-      message: "Adzuna doesn't list jobs in Japan. Choose another country, or another source in Settings → Job sources.",
+      message: "Adzuna doesn't list jobs in Japan. Choose another country, or another source in Settings → Job search.",
     });
     expect(requests).toHaveLength(0);
     expect(sourceCovers("ADZUNA", "de")).toBe(true);

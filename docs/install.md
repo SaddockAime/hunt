@@ -55,7 +55,7 @@ On such a server use these two files every time, not `./hunt.sh`, which leaves C
 
 ## Accounts
 
-The first account is the admin. In **Settings → People** the admin makes invite links, opens sign-up to everyone, turns accounts off or deletes them, and makes password links. In **Settings → Job sources** the admin switches sources on for everyone and enters their keys. Each person brings their own AI key.
+The first account is the admin. In **Settings → People** the admin makes invite links, opens sign-up to everyone, turns accounts off or deletes them, and makes password links. In **Settings → Job search** the admin switches sources on for everyone and enters their keys. Each person brings their own AI key.
 
 ## Day to day
 

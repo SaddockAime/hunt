@@ -71,7 +71,7 @@ const view: AgentView = {
   skipped: [card("s1", 0, { coverage: { hit: 0, total: 0, mustMissing: 0 }, why: "Past the run's scoring limit: it stays in Positions unscored" })],
   waiting: 2,
 };
-const open = (changes: Partial<AgentView> = {}, tab?: "drafts" | "finds" | "skipped") => render(<AgentScreen view={{ ...view, ...changes }} tab={tab} />);
+const open = (changes: Partial<AgentView> = {}, tab?: "drafts" | "finds" | "skipped") => render(<AgentScreen view={{ ...view, ...changes }} tab={tab} admin />);
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -227,6 +227,23 @@ describe("AgentScreen (E16-6)", () => {
     expect(screen.getByRole("link", { name: "Jobs by Adzuna (opens in a new tab)" })).toHaveAttribute("href", "https://www.adzuna.nl");
   });
 
+  it("leaves out the job sources and their limits for someone who doesn't run the copy (hunt)", () => {
+    render(<AgentScreen view={{ ...view, setupProblem: "Add your JSearch key in Settings → Job search first.", setupSection: "jobs" }} />);
+    expect(screen.getByRole("note")).toHaveTextContent("Job search isn't set up yet.");
+    expect(screen.getByRole("note")).not.toHaveTextContent("JSearch");
+    expect(screen.queryByRole("link", { name: /Job search/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Runs, searches and limits: the details")).not.toBeInTheDocument();
+    expect(screen.queryByText(/requests left today/)).not.toBeInTheDocument();
+  });
+
+  it("offers no run while it's off or not set up (hunt)", () => {
+    const { unmount } = open({ enabled: false, nextRun: null });
+    expect(screen.getByRole("button", { name: "Run all now" })).toBeDisabled();
+    unmount();
+    open({ setupProblem: "Add what to look for in Settings → Daily search first.", setupSection: "agent" });
+    expect(screen.getByRole("button", { name: "Run all now" })).toBeDisabled();
+  });
+
   it("runs now on request", async () => {
     const user = userEvent.setup();
     open();
@@ -248,8 +265,8 @@ describe("AgentScreen (E16-6)", () => {
     expect(screen.getByRole("link", { name: "Go to Settings → Daily search" })).toHaveAttribute("href", "/settings?section=agent");
     second.unmount();
 
-    const third = open({ setupProblem: "No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job sources.", setupSection: "jobs" });
-    expect(screen.getByRole("link", { name: "Go to Settings → Job sources" })).toHaveAttribute("href", "/settings?section=jobs");
+    const third = open({ setupProblem: "No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job search.", setupSection: "jobs" });
+    expect(screen.getByRole("link", { name: "Go to Settings → Job search" })).toHaveAttribute("href", "/settings?section=jobs");
     third.unmount();
 
     open({ limitReached: true });

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import { logServerError } from "@/lib/log";
 
-import { adapterFor as portalAdapterFor, portalVersion } from "@/lib/portals/adapters";
+import { adapterFor as portalAdapterFor, asksFor, portalVersion } from "@/lib/portals/adapters";
 
 import type { PortalFields } from "@/lib/portals/engine";
 
@@ -42,6 +42,31 @@ async function logged<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+const SEVERAL = "several:";
+
+/** One page from a source, asking it once for each kind of work it's asked about; `next` then holds each one's next page. */
+async function ask(
+  source: JobSource,
+  adapter: ReturnType<typeof adapterFor>,
+  credentials: PortalFields,
+  query: SearchQuery,
+  next: string | null,
+  context: RequestContext,
+): Promise<SearchPage> {
+  const asked = asksFor(source, query.keywords);
+  if (asked.length < 2) return adapter.search(query, credentials, next, context);
+  const pages = next?.startsWith(SEVERAL) ? (JSON.parse(next.slice(SEVERAL.length)) as (string | null)[]) : null;
+  const answers: (SearchPage | null)[] = [];
+  // One after another: a source's pause between requests holds.
+  for (const [index, keywords] of asked.entries()) {
+    answers.push(pages && !pages[index] ? null : await adapter.search({ ...query, keywords }, credentials, pages?.[index] ?? null, context));
+  }
+  const seen = new Set<string>();
+  const postings = answers.flatMap((answer) => answer?.postings ?? []).filter((posting) => !seen.has(posting.externalId) && seen.add(posting.externalId));
+  const following = answers.map((answer) => answer?.next ?? null);
+  return { postings, next: following.some(Boolean) ? `${SEVERAL}${JSON.stringify(following)}` : null };
+}
+
 /** One page of postings for `query` from `source`, from the cache when it was asked for in the last half hour. */
 export async function searchPostings(
   source: JobSource,
@@ -57,7 +82,7 @@ export async function searchPostings(
   const key = `search:${source}@${portalVersion(source)}:${fieldsDigest}:${JSON.stringify(query)}:${next ?? ""}`;
   const hit = cached<SearchPage>(key);
   if (hit) return hit;
-  const found = await logged(() => adapter.search(query, credentials, next, context));
+  const found = await logged(() => ask(source, adapter, credentials, query, next, context));
   // Postings clearly for another level go (public issue 59); ones that don't say stay.
   const page = { ...found, postings: found.postings.filter((posting) => fitsExperience(posting, query)) };
   remember(key, page);
@@ -80,7 +105,7 @@ export async function postingDetails(
   return text;
 }
 
-/** "Test connection" in Settings → Job sources: throws a JobSearchError when the source or the key doesn't work. */
+/** "Test connection" in Settings → Job search: throws a JobSearchError when the source or the key doesn't work. */
 export async function testSource(source: JobSource, credentials: PortalFields, context: RequestContext = {}): Promise<void> {
   await logged(() => adapterFor(source).test(credentials, context));
 }

@@ -37,7 +37,7 @@ export function LevelsPicker({ value, onChange }: { value: LevelChoice; onChange
  * A profile's levels on the Profile page (E24-3): picked, or filled by Guess
  * with AI from its roles; saved as soon as both ends are set.
  */
-export function LevelsField({ profileId, initial, onSaved }: { profileId: string; initial: LevelRange | null; onSaved: (levels: LevelRange) => void }) {
+export function LevelsField({ profileId, initial, onSaved, canGuess = true }: { profileId: string; initial: LevelRange | null; onSaved: (levels: LevelRange) => void; canGuess?: boolean }) {
   const [value, setValue] = useState<LevelChoice>(initial ?? { from: "", to: "" });
   const [guessing, setGuessing] = useState(false);
   const saved = levelRange(value.from, value.to);
@@ -67,9 +67,12 @@ export function LevelsField({ profileId, initial, onSaved }: { profileId: string
       </p>
       <LevelsPicker value={value} onChange={(next) => void change(next)} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="secondary" size="sm" aria-disabled={guessing || undefined} onClick={() => !guessing && void guess()}>
-          {guessing ? "Guessing…" : "Guess with AI"}
-        </Button>
+        {/* Not offered without a model to ask: the levels are picked above. */}
+        {canGuess && (
+          <Button variant="secondary" size="sm" aria-disabled={guessing || undefined} onClick={() => !guessing && void guess()}>
+            {guessing ? "Guessing…" : "Guess with AI"}
+          </Button>
+        )}
         <p role="status" className="text-meta text-muted">
           {saved ? `For ${levelRangeLabel(saved)}.` : "Not chosen yet."}
         </p>

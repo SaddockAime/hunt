@@ -11,7 +11,7 @@ export type KeyState = "none" | "set" | "unreadable";
 const KEY_UNREADABLE = "Your saved key can't be read. Please enter it again.";
 
 /**
- * A write-only key (Settings → Job sources): saved when you leave
+ * A write-only key (Settings → Job search): saved when you leave
  * the field or press Enter, then only "Saved" shows.
  */
 export function KeyField({

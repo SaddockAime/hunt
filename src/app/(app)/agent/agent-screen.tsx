@@ -36,7 +36,7 @@ const TAB_LABELS: Record<AgentTab, string> = { drafts: "Drafts to review", finds
 const SETTINGS: Record<NonNullable<AgentView["setupSection"]>, { href: string; label: string }> = {
   agent: { href: "/settings?section=agent", label: "Settings → Daily search" },
   ai: { href: "/settings?section=ai", label: "Settings → AI key" },
-  jobs: { href: "/settings?section=jobs", label: "Settings → Job sources" },
+  jobs: { href: "/settings?section=jobs", label: "Settings → Job search" },
 };
 
 /**
@@ -44,7 +44,7 @@ const SETTINGS: Record<NonNullable<AgentView["setupSection"]>, { href: string; l
  * in the source bar, tabs for its drafts, its best finds and what it
  * skipped, the list and a preview. Nothing here sends anything.
  */
-export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: AgentTab }) {
+export function AgentScreen({ view, tab = "drafts", admin = false }: { view: AgentView; tab?: AgentTab; admin?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useSafeTransition();
   const [runJobId, setRunJobId] = useState(view.runJobId);
@@ -155,7 +155,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
         }
       />
       <div className="flex flex-col gap-3 px-4 md:px-10 pb-4">
-        <Notices view={view} />
+        <Notices view={view} admin={admin} />
         <SourceBar
           label="Daily search"
           icon={<Bot size={16} />}
@@ -164,7 +164,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
             running ? (
               <span role="status">{run?.step ?? "Starting the run…"}</span>
             ) : (
-              [view.lastRun ? `Ran ${view.lastRun.at}` : "Not run yet", left.length > 0 ? `${Math.min(...left)} of ${AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests left today` : ""].filter(Boolean).join(" · ")
+              [view.lastRun ? `Ran ${view.lastRun.at}` : "Not run yet", admin && left.length > 0 ? `${Math.min(...left)} of ${AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests left today` : ""].filter(Boolean).join(" · ")
             )
           }
           actions={
@@ -172,57 +172,60 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
               <Link href="/settings?section=agent" className={buttonClassName("secondary", "sm")}>
                 Searches
               </Link>
-              <Button size="sm" aria-disabled={running || pending || undefined} onClick={() => !running && !pending && runNow()}>
+              {/* While it's off or not set up, the note above says so and where to put it right. */}
+              <Button size="sm" disabled={!view.enabled || Boolean(view.setupProblem)} aria-disabled={running || pending || undefined} onClick={() => !running && !pending && runNow()}>
                 {running ? "Running…" : "Run all now"}
               </Button>
             </>
           }
         />
         {view.lastRun?.message && !running && <p className="text-meta text-muted">Last run: {view.lastRun.message}</p>}
-        <details className="text-meta text-muted">
-          <summary className="cursor-pointer hover:text-ink">Runs, searches and limits: the details</summary>
-          <div className="mt-3 flex max-w-[860px] flex-col gap-4">
-            <dl className="rounded-card border border-line-card bg-card px-5 py-1">
-              <Fact label="Agent">{view.enabled ? "Enabled" : "Off"}</Fact>
-              <Fact label="Searches switched on">
-                {enabled.length} of {view.searches.length}
-              </Fact>
-              <Fact label="Last run">{view.lastRun ? view.lastRun.at : "Not yet"}</Fact>
-              <Fact label="Next run">{view.nextRun ?? "Off"}</Fact>
-              <Fact label="Lookups left today, per job site">
-                {view.budget.length > 0
-                  ? view.budget.map((portal) => `${portal.name}: ${Math.max(0, AGENT_MAX_SOURCE_REQUESTS_PER_DAY - portal.used)} of ${AGENT_MAX_SOURCE_REQUESTS_PER_DAY}`).join(" · ")
-                  : "No job site the agent can ask"}
-              </Fact>
-              <Fact label="Can run again from">
-                {view.nextEligibility} ({view.timeZone})
-              </Fact>
-            </dl>
-            <section aria-label="Recurring searches" className="flex flex-col gap-3">
-              {view.searches.length === 0 ? <p className="text-meta text-muted">No saved searches yet.</p> : <ol className="flex flex-col gap-3">
-                {view.searches.map((search) => {
-                  const last = view.searchHistory.find((result) => result.searchId === search.id);
-                  return <li key={search.id} className="border-t border-line pt-3 text-sm">
-                    <p className="break-words font-medium">{search.name} · {search.enabled ? "On" : "Off"}</p>
-                    <p className="text-meta text-muted break-words">{search.query.keywords}{search.query.place ? ` · ${search.query.place}` : ""} · {search.query.country.toUpperCase() || "No country selected"}</p>
-                    <p className="text-meta text-muted">{last ? `${last.error ? "Last look failed" : "Last looked"}: ${last.at} · ${last.found} found · ${last.fresh} new` : "Not run yet."}</p>
-                    {last && <p className="text-xs text-muted">{last.batchMessage ? `What happened: ${last.batchMessage}` : "Still working on this run; the numbers may change."}</p>}
-                    {last?.searchName !== undefined && last.searchName !== search.name && <p className="text-xs text-muted">Run as “{last.searchName}”</p>}
-                    {last?.error && <p className="text-meta text-error">{last.error}</p>}
-                  </li>;
-                })}
-              </ol>}
-              {view.searchResults.length > 0 && <div className="border-t border-line pt-3">
-                <h3 className="text-field font-medium">What the last run found</h3>
-                <ul className="mt-2 flex flex-col gap-2 text-meta text-muted">{view.searchResults.map((result) => <li key={result.searchId} className="break-words">
-                  {result.searchName}{!view.searches.some((search) => search.id === result.searchId) ? " (deleted search)" : ""}: {result.found} found · {result.fresh} new{result.error ? ` · ${result.error}` : " · Every job site answered"}
-                </li>)}</ul>
-              </div>}
-              <p className="text-meta text-muted">Two searches can find the same posting, so the numbers don&apos;t add up to a total. “New” means the agent hadn&apos;t seen it before; duplicates are removed before scoring. A posting keeps the name of the search that found it, even if you rename or delete that search later.</p>
-              <p className="text-meta text-muted">Each search that&apos;s on asks the job sites you switched on for its country, one page each; the Bundesagentur für Arbeit is never asked. To be polite to them, hunt asks each site at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} times a day, failed tries included, and waits until a whole run fits; a run you start yourself also waits an hour after the last one. One run scores at most {view.maxScores} postings with your AI{view.autoDraft ? ` and writes at most ${view.maxDrafts} drafts` : "; it doesn't write drafts on its own"}. Anything left unscored waits in Jobs.</p>
-            </section>
-          </div>
-        </details>
+        {admin && (
+          <details className="text-meta text-muted">
+            <summary className="cursor-pointer hover:text-ink">Runs, searches and limits: the details</summary>
+            <div className="mt-3 flex max-w-[860px] flex-col gap-4">
+              <dl className="rounded-card border border-line-card bg-card px-5 py-1">
+                <Fact label="Agent">{view.enabled ? "Enabled" : "Off"}</Fact>
+                <Fact label="Searches switched on">
+                  {enabled.length} of {view.searches.length}
+                </Fact>
+                <Fact label="Last run">{view.lastRun ? view.lastRun.at : "Not yet"}</Fact>
+                <Fact label="Next run">{view.nextRun ?? "Off"}</Fact>
+                <Fact label="Lookups left today, per job site">
+                  {view.budget.length > 0
+                    ? view.budget.map((portal) => `${portal.name}: ${Math.max(0, AGENT_MAX_SOURCE_REQUESTS_PER_DAY - portal.used)} of ${AGENT_MAX_SOURCE_REQUESTS_PER_DAY}`).join(" · ")
+                    : "No job site the agent can ask"}
+                </Fact>
+                <Fact label="Can run again from">
+                  {view.nextEligibility} ({view.timeZone})
+                </Fact>
+              </dl>
+              <section aria-label="Recurring searches" className="flex flex-col gap-3">
+                {view.searches.length === 0 ? <p className="text-meta text-muted">No saved searches yet.</p> : <ol className="flex flex-col gap-3">
+                  {view.searches.map((search) => {
+                    const last = view.searchHistory.find((result) => result.searchId === search.id);
+                    return <li key={search.id} className="border-t border-line pt-3 text-sm">
+                      <p className="break-words font-medium">{search.name} · {search.enabled ? "On" : "Off"}</p>
+                      <p className="text-meta text-muted break-words">{search.query.keywords}{search.query.place ? ` · ${search.query.place}` : ""} · {search.query.country.toUpperCase() || "No country selected"}</p>
+                      <p className="text-meta text-muted">{last ? `${last.error ? "Last look failed" : "Last looked"}: ${last.at} · ${last.found} found · ${last.fresh} new` : "Not run yet."}</p>
+                      {last && <p className="text-xs text-muted">{last.batchMessage ? `What happened: ${last.batchMessage}` : "Still working on this run; the numbers may change."}</p>}
+                      {last?.searchName !== undefined && last.searchName !== search.name && <p className="text-xs text-muted">Run as “{last.searchName}”</p>}
+                      {last?.error && <p className="text-meta text-error">{last.error}</p>}
+                    </li>;
+                  })}
+                </ol>}
+                {view.searchResults.length > 0 && <div className="border-t border-line pt-3">
+                  <h3 className="text-field font-medium">What the last run found</h3>
+                  <ul className="mt-2 flex flex-col gap-2 text-meta text-muted">{view.searchResults.map((result) => <li key={result.searchId} className="break-words">
+                    {result.searchName}{!view.searches.some((search) => search.id === result.searchId) ? " (deleted search)" : ""}: {result.found} found · {result.fresh} new{result.error ? ` · ${result.error}` : " · Every job site answered"}
+                  </li>)}</ul>
+                </div>}
+                <p className="text-meta text-muted">Two searches can find the same posting, so the numbers don&apos;t add up to a total. “New” means the agent hadn&apos;t seen it before; duplicates are removed before scoring. A posting keeps the name of the search that found it, even if you rename or delete that search later.</p>
+                <p className="text-meta text-muted">Each search that&apos;s on asks the job sites you switched on for its country, one page each; the Bundesagentur für Arbeit is never asked. To be polite to them, hunt asks each site at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} times a day, failed tries included, and waits until a whole run fits; a run you start yourself also waits an hour after the last one. One run scores at most {view.maxScores} postings with your AI{view.autoDraft ? ` and writes at most ${view.maxDrafts} drafts` : "; it doesn't write drafts on its own"}. Anything left unscored waits in Jobs.</p>
+              </section>
+            </div>
+          </details>
+        )}
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 border-b border-line px-4 md:px-10">
@@ -335,7 +338,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
         open={blocking !== null}
         onOpenChange={(open) => !open && setBlocking(null)}
         title={`Never show ${blocking?.company ?? "this company"}?`}
-        description="Its postings are dismissed, and what later searches and the daily search finds from it stays out. Drafts and applications you've made aren't touched. You can unblock it in Settings → Job sources."
+        description="Its postings are dismissed, and what later searches and the daily search finds from it stays out. Drafts and applications you've made aren't touched. You can unblock it in Settings → Job search."
         confirmLabel="Never show it"
         onConfirm={() => {
           if (blocking) block(blocking);
@@ -467,7 +470,7 @@ function AgentPreview({
 const stringList = (value: unknown): string[] | null => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : null);
 
 /** Why the agent isn't running, and where to fix it. */
-function Notices({ view }: { view: AgentView }) {
+function Notices({ view, admin }: { view: AgentView; admin: boolean }) {
   const note = (children: ReactNode) => (
     <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
       {children}
@@ -484,6 +487,8 @@ function Notices({ view }: { view: AgentView }) {
       </>,
     );
   }
+  // The job sources are the admin's to set up.
+  if (view.setupProblem && view.setupSection === "jobs" && !admin) return note("Job search isn't set up yet. Whoever runs this copy of hunt sets it up.");
   if (view.setupProblem && view.setupSection) {
     return note(
       <>

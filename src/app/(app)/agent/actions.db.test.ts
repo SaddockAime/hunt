@@ -73,7 +73,7 @@ describe("Run now (E16-4)", () => {
     expect(await runAgentNow({})).toMatchObject({ ok: false, error: "Add what to look for in Settings → Daily search first." });
     await prisma().agentSearch.create({ data: { name: "My search", query } });
     setup.source = null;
-    expect(await runAgentNow({})).toMatchObject({ ok: false, error: "No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job sources." });
+    expect(await runAgentNow({})).toMatchObject({ ok: false, error: "No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job search." });
   });
 
   it("waits an hour after the previous run, and keeps to 3 a day", async () => {
@@ -193,7 +193,7 @@ describe("saving the agent's settings (E16-7)", () => {
 
   it("distinguishes disabled searches from missing searches and names an incomplete enabled search", async () => {
     await prisma().agentSearch.updateMany({ data: { enabled: false } });
-    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Enable an Agent search in Settings → Daily search first." });
+    expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Switch on one of your searches in Settings → Daily search first." });
     await prisma().agentSearch.create({ data: { name: "Missing country", query: { ...query, country: "" } } });
     expect(await saveAgentSettings({ enabled: true })).toEqual({ ok: false, error: "Choose a country for “Missing country” in Settings → Daily search first." });
   });
@@ -249,7 +249,7 @@ describe("recurring search actions", () => {
     await saveRecurringSearch({ id: first.id, name: "Needs a country", query: { ...editedQuery, country: "" }, sort: 3, enabled: false });
     expect(await setRecurringSearchEnabled({ id: first.id, enabled: true })).toEqual({ ok: false, error: "Choose a country for “Needs a country”." });
     expect(await prisma().agentSearch.findUnique({ where: { id: first.id } })).toMatchObject({ name: "Needs a country", query: { ...editedQuery, country: "" }, sort: 3, enabled: false });
-    expect(await setRecurringSearchEnabled({ id: "deleted", enabled: true })).toEqual({ ok: false, error: "That Agent search no longer exists." });
+    expect(await setRecurringSearchEnabled({ id: "deleted", enabled: true })).toEqual({ ok: false, error: "That search no longer exists." });
   });
 
   it("rejects missing countries on enabled searches, invalid directions and legacy query settings", async () => {
@@ -271,9 +271,9 @@ describe("recurring search actions", () => {
     expect(await saveRecurringSearch({ id: second.data.id, name: "Renamed", query, enabled: true, sort: 1 })).toMatchObject({ ok: true, data: { id: second.data.id, name: "Renamed" } });
     expect(await moveRecurringSearch({ id: second.data.id, direction: "up" })).toMatchObject({ ok: true, data: [{ id: second.data.id }, { id: first.id }] });
     await saveRecurringSearch({ name: "Third", query });
-    expect(await saveRecurringSearch({ name: "Fourth", query })).toEqual({ ok: false, error: "Keep at most three Agent searches." });
-    expect(await saveRecurringSearch({ id: "missing", name: "Gone", query })).toEqual({ ok: false, error: "That Agent search no longer exists." });
-    expect(await moveRecurringSearch({ id: "missing", direction: "down" })).toEqual({ ok: false, error: "That Agent search no longer exists." });
+    expect(await saveRecurringSearch({ name: "Fourth", query })).toEqual({ ok: false, error: "Keep at most three searches." });
+    expect(await saveRecurringSearch({ id: "missing", name: "Gone", query })).toEqual({ ok: false, error: "That search no longer exists." });
+    expect(await moveRecurringSearch({ id: "missing", direction: "down" })).toEqual({ ok: false, error: "That search no longer exists." });
     expect(await deleteRecurringSearch({ id: second.data.id })).toEqual({ ok: true, data: null });
     expect(await prisma().agentSearch.count()).toBe(2);
     expect(await loadSettings()).not.toHaveProperty("agentQuery");

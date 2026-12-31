@@ -31,7 +31,7 @@ export type SavedAgentSearch = {
 export function agentSearchSetupProblem(searches: readonly SavedAgentSearch[]): string | null {
   if (!searches.length) return "Add what to look for in Settings → Daily search first.";
   const enabled = searches.filter((search) => search.enabled);
-  if (!enabled.length) return "Enable an Agent search in Settings → Daily search first.";
+  if (!enabled.length) return "Switch on one of your searches in Settings → Daily search first.";
   const empty = enabled.find((search) => !search.query.keywords.trim());
   if (empty) return `Add what to look for in “${empty.name}” in Settings → Daily search first.`;
   const missingCountry = enabled.find((search) => !search.query.country);

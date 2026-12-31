@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { isAiUsable } from "@/lib/ai/config";
 import { loadAnswers } from "@/lib/answers-data";
 import { loadProfile } from "@/lib/profile-data";
 import { COUNTRIES } from "@/lib/job-search/countries";
@@ -19,7 +20,7 @@ export const metadata: Metadata = { title: "Profile" };
 export default async function ProfilePage({ searchParams }: PageProps<"/profile">) {
   const { section, profile: asked } = await searchParams;
   const profileId = await openProfileId(typeof asked === "string" ? asked : null);
-  const [profile, answers, settings, profiles, levels, workplace, roleUsage, demand] = await Promise.all([
+  const [profile, answers, settings, profiles, levels, workplace, roleUsage, demand, canGuess] = await Promise.all([
     loadProfile(profileId),
     loadAnswers(),
     loadProfileSettings(profileId),
@@ -28,6 +29,7 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
     loadProfileWorkplace(profileId),
     loadRoleUsage(profileId),
     loadDemand(profileId),
+    isAiUsable(),
   ]);
   return (
     <ProfileEditor
@@ -44,6 +46,7 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
       sections={settings.resumeSections}
       roleUsage={roleUsage}
       demand={demand}
+      canGuess={canGuess}
     />
   );
 }

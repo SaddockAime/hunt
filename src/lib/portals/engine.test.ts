@@ -135,7 +135,7 @@ describe("a JSON portal", () => {
 
   it("says what went wrong in words, with the portal's own name and quota", async () => {
     stubFetch(() => json({}, { status: 401 }));
-    expect(await problem(board.search(query, fields, null))).toEqual(["key", "Sample Board didn't accept your key. Check it in Settings → Job sources."]);
+    expect(await problem(board.search(query, fields, null))).toEqual(["key", "Sample Board didn't accept your key. Check it in Settings → Job search."]);
     stubFetch(() => json({}, { status: 429 }));
     expect(await problem(board.search(query, fields, null))).toEqual(["quota", expect.stringContaining("for today")]);
     stubFetch(() => json({ error: "maintenance" }));
@@ -324,10 +324,10 @@ describe("a search for each board in a list", () => {
 
   it("says the names are wrong when no board can be read, and that the portal is down when it is", async () => {
     stubFetch(route);
-    expect(await problem(boards.search(germany, { boards: "nope\nnada" }, null))).toEqual(["key", "Sample Boards couldn't read nope and nada. Check them in Settings → Job sources."]);
+    expect(await problem(boards.search(germany, { boards: "nope\nnada" }, null))).toEqual(["key", "Sample Boards couldn't read nope and nada. Check them in Settings → Job search."]);
     stubFetch(() => json({}, { status: 503 }));
     expect(await problem(boards.search(germany, { boards: "acme" }, null))).toEqual(["unavailable", expect.stringContaining("isn't answering")]);
-    expect(await problem(boards.search(germany, { boards: "" }, null))).toEqual(["no-key", "Add your Sample Boards boards in Settings → Job sources first."]);
+    expect(await problem(boards.search(germany, { boards: "" }, null))).toEqual(["no-key", "Add your Sample Boards boards in Settings → Job search first."]);
   });
 
   it("tests every board, naming the ones that don't work", async () => {

@@ -14,7 +14,8 @@ import { listLibrary } from "../library";
 import { listSearches } from "../posting-searches";
 
 import { agentDedupeKey, candidateData } from "./candidates";
-import { runAgentScan } from "./run";
+import { planSlots, runAgentScan } from "./run";
+import type { SavedAgentSearch } from "./search";
 import { saveAgentSearch, listAgentSearches } from "./searches";
 import { reserveRun } from "./runs";
 
@@ -173,7 +174,7 @@ describe("runAgentScan (E16-3)", () => {
 
   it("distinguishes an all-disabled collection from no searches without consuming budget", async () => {
     await prisma().agentSearch.updateMany({ data: { enabled: false } });
-    expect((await runAgentScan({ manual: true }, context(), now)).message).toBe("Enable an Agent search in Settings → Daily search first.");
+    expect((await runAgentScan({ manual: true }, context(), now)).message).toBe("Switch on one of your searches in Settings → Daily search first.");
     expect((await loadSettings()).agentRuns).toEqual([]);
     expect(fake.searches).toBe(0);
   });
@@ -530,7 +531,7 @@ describe("runAgentScan (E16-3)", () => {
     expect(await stop()).toBe("Choose a country for “My search” in Settings → Daily search first.");
     await prisma().agentSearch.update({ where: { id: search.id }, data: { query } });
     fake.source = null;
-    expect(await stop()).toBe("No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job sources.");
+    expect(await stop()).toBe("No job source is switched on yet: whoever runs this copy of hunt does that in Settings → Job search.");
     fake.source = "JSEARCH";
     expect(fake.searches).toBe(0);
     expect((await loadSettings()).agentRuns).toEqual([]);
@@ -670,6 +671,11 @@ describe("the agent on many portals (E22-8)", () => {
       { id: "FREEHIRE", status: "done", found: 3, message: null },
       { id: "ADZUNA", status: "skipped", found: 0, message: "Adzuna doesn't cover Sweden." },
     ]);
+  });
+
+  it("counts a request for each kind of work a portal is asked about (hunt)", () => {
+    const search = { query: { ...query, keywords: "accountant or cashier" } } as SavedAgentSearch;
+    expect(planSlots([{ search, portals: ["JSEARCH", "GREENHOUSE"] }])).toEqual(["JSEARCH", "JSEARCH", "GREENHOUSE"]);
   });
 
   it("budgets each portal apart: three requests a day each", async () => {

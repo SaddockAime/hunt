@@ -18,6 +18,7 @@ import {
   loadFullText,
   removeJobSearch,
   restorePosting,
+  retryPortalSearch,
   runJobSearch,
   savePostingForLater,
   setDailySearch,
@@ -103,6 +104,8 @@ const screenProps: ComponentProps<typeof JobsScreen> = {
   foundSearch: null,
   counts: { open: 0, new: 0, saved: 0, applied: 0, dismissed: 0, archived: 0 },
   today: "2026-10-03T12:00:00.000Z",
+  // Whoever runs the copy sees the most; what others see has its own tests.
+  admin: true,
 };
 
 /** What a search found: the library filtered to it (E22-5). */
@@ -140,40 +143,71 @@ beforeEach(() => {
   vi.mocked(restorePosting).mockResolvedValue({ ok: true, data: null });
 });
 
+const box = () => screen.getByRole("textbox", { name: "What job are you looking for?" });
+const openFilters = () => userEvent.click(screen.getByRole("button", { name: "Filters" }));
+
 describe("the search form", () => {
   it("points whoever runs the copy to Settings while no job source is on", () => {
-    renderScreen({ sources: [], admin: true });
+    renderScreen({ sources: [] });
     expect(screen.getByRole("heading", { name: "Choose where to search" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Set up job sources" })).toHaveAttribute("href", "/settings?section=jobs");
     expect(screen.getByRole("link", { name: "Job sources" })).toHaveAttribute("href", "/settings?section=jobs");
     expect(screen.queryByRole("search")).not.toBeInTheDocument();
   });
 
-  it("tells anyone else that none is on, and lets them paste a job", () => {
-    renderScreen({ sources: [] });
-    expect(screen.getByRole("heading", { name: "No job source is switched on yet" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Set up job sources" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Paste a job" })).toHaveAttribute("href", "/new");
+  it("is one box, holding the last words asked for, with what narrows them as chips", () => {
+    renderScreen();
+    expect(box()).toHaveValue("product designer");
+    expect(screen.getByRole("button", { name: "Remove filter: Germany" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove filter: Hamburg" })).toBeInTheDocument();
+    // The fields are there for whoever opens them.
+    expect(screen.queryByLabelText("Country")).not.toBeInTheDocument();
   });
 
-  it("starts from the search it's given, and says which source it searches", () => {
+  it("sends what was typed, as typed, and opens the search it keeps (E14-10)", async () => {
     renderScreen();
-    expect(screen.getByRole("heading", { level: 1, name: "Jobs" })).toBeInTheDocument();
-    const form = screen.getByRole("search", { name: "Search postings" });
-    expect(within(form).getByLabelText("What")).toHaveValue("product designer");
-    expect(within(form).getByLabelText("Where")).toHaveValue("Hamburg");
-    expect(within(form).getByLabelText("Country")).toHaveValue("de");
-    expect(within(form).getByLabelText("Within")).toHaveValue("25");
-    expect(screen.getByText(/Search for a role, a skill or a company/)).toBeInTheDocument();
+    await userEvent.clear(box());
+    await userEvent.type(box(), "remote nurse in Kigali{Enter}");
+    expect(runJobSearch).toHaveBeenCalledWith({ query: { ...query, keywords: "" }, text: "remote nurse in Kigali" });
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/jobs?found=run-2", { scroll: false }));
   });
 
-  it("runs the search, which is kept, and opens it (E14-10)", async () => {
+  it("narrows by the filters, and takes one off by its chip", async () => {
     renderScreen();
+    await openFilters();
     await userEvent.selectOptions(screen.getByLabelText("Within"), "50");
     await userEvent.click(screen.getByLabelText("Remote only"));
+    await userEvent.click(screen.getByRole("button", { name: "Remove filter: Hamburg" }));
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(runJobSearch).toHaveBeenCalledWith({ query: { ...query, radiusKm: 50, remoteOnly: true } });
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/jobs?found=run-2", { scroll: false }));
+    expect(runJobSearch).toHaveBeenCalledWith({ query: { ...query, keywords: "", place: "", radiusKm: 50, remoteOnly: true }, text: "product designer" });
+  });
+
+  it("takes every filter off at once, keeping the words", async () => {
+    renderScreen({ query: { ...query, remoteOnly: true, postedWithin: "week" } });
+    await userEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(screen.queryByRole("button", { name: /^Remove filter: / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Clear all" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(runJobSearch).toHaveBeenCalledWith({ query: EMPTY_QUERY, text: "product designer" });
+  });
+
+  it("needs no country, only something to go by", async () => {
+    renderScreen({ query: EMPTY_QUERY });
+    expect(screen.getByText("Anywhere, any time")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(screen.getByText("Type what you're looking for.")).toBeInTheDocument();
+    expect(runJobSearch).not.toHaveBeenCalled();
+    await userEvent.type(box(), "driver");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(runJobSearch).toHaveBeenCalledWith({ query: EMPTY_QUERY, text: "driver" });
+  });
+
+  it("offers the role on the profile without filling it in", async () => {
+    renderScreen({ query: EMPTY_QUERY, suggestion: "Nurse" });
+    expect(box()).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "From your profile: Nurse" }));
+    expect(box()).toHaveValue("Nurse");
+    expect(runJobSearch).not.toHaveBeenCalled();
   });
 
   it("shows what went wrong, with Try again when the source isn't answering", async () => {
@@ -201,47 +235,31 @@ describe("the search form", () => {
     expect(screen.getByText("That search is no longer kept. Search again, or choose another under Found by.")).toBeInTheDocument();
   });
 
-  it("asks for keywords and a country first", async () => {
-    renderScreen({ query: EMPTY_QUERY });
-    await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(screen.getByText("Type what you're looking for.")).toBeInTheDocument();
-    expect(screen.getByText("Choose a country.")).toBeInTheDocument();
-    expect(runJobSearch).not.toHaveBeenCalled();
-    // Without a place, the radius has nothing to go by.
-    expect(screen.getByLabelText("Within")).toBeDisabled();
-  });
-
-  it("has no radius for a source without one", () => {
+  it("has no radius for a source without one", async () => {
     renderScreen({ sources: ["FREEHIRE"] });
+    await openFilters();
     expect(screen.getByLabelText("Within")).toBeDisabled();
     expect(screen.getByText("FreeHire has no distance filter")).toBeInTheDocument();
   });
 
-  it("keeps the distance while one portal switched on takes it, naming those that ignore it (#517)", () => {
+  it("keeps the distance while one portal switched on takes it, naming those that ignore it (#517)", async () => {
     renderScreen({ sources: ["FREEHIRE", "ADZUNA"] });
+    await openFilters();
     expect(screen.getByLabelText("Within")).toBeEnabled();
     expect(screen.getByText("FreeHire ignores the distance")).toBeInTheDocument();
   });
 
-  it("says when the source doesn't cover the country", async () => {
-    renderScreen({ sources: ["MYJOBMAG"] });
-    await userEvent.selectOptions(screen.getByLabelText("Country"), "fr");
-    expect(screen.getByText("MyJobMag Kenya doesn't list jobs in France.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(runJobSearch).not.toHaveBeenCalled();
-  });
-
-  it("searches a country one portal switched on covers, naming those that don't (#517)", async () => {
+  it("names the sources that don't list jobs in the country (#517)", async () => {
     renderScreen({ sources: ["MYJOBMAG", "JSEARCH"] });
+    await openFilters();
     await userEvent.selectOptions(screen.getByLabelText("Country"), "fr");
     expect(screen.getByText("MyJobMag Kenya doesn't list jobs in France.")).toBeInTheDocument();
     expect(screen.getByLabelText("Country")).not.toHaveAttribute("aria-invalid", "true");
-    await userEvent.click(screen.getByRole("button", { name: "Search" }));
-    expect(runJobSearch).toHaveBeenCalled();
   });
 
   it("warns that Adzuna can only add 'remote' to the words", async () => {
     renderScreen({ sources: ["JSEARCH", "ADZUNA"] });
+    await openFilters();
     await userEvent.click(screen.getByLabelText("Remote only"));
     expect(screen.getByText("Adzuna has no remote filter, so this adds “remote” to your search.")).toBeInTheDocument();
   });
@@ -249,17 +267,56 @@ describe("the search form", () => {
   it("follows the URL's search on Back and forward", () => {
     const { rerender } = renderScreen();
     rerender(<JobsScreen {...screenProps} query={{ ...query, keywords: "nurse" }} />);
-    expect(screen.getByLabelText("What")).toHaveValue("nurse");
+    expect(box()).toHaveValue("nurse");
+  });
+});
+
+describe("someone who doesn't run the copy (hunt)", () => {
+  const renderTheirs = (props: Partial<ComponentProps<typeof JobsScreen>> = {}) => renderScreen({ admin: false, ...props });
+
+  it("is told search isn't set up, and can paste a job", () => {
+    renderTheirs({ sources: [] });
+    expect(screen.getByRole("heading", { name: "Job search isn't set up yet" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up job sources" })).not.toBeInTheDocument();
+    for (const link of screen.getAllByRole("link", { name: "Paste a job" })) expect(link).toHaveAttribute("href", "/new");
+  });
+
+  it("sees nothing about job sources", async () => {
+    renderTheirs({ sources: ["FREEHIRE", "MYJOBMAG"], ...found([posting("a")], "cursor:2") });
+    expect(screen.queryByRole("link", { name: "Job sources" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Portal: / })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
+    await openFilters();
+    await userEvent.selectOptions(screen.getByLabelText("Country"), "fr");
+    expect(screen.queryByText(/MyJobMag/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/FreeHire has no/)).not.toBeInTheDocument();
+  });
+
+  it("is told a search didn't work, not why the copy is set up wrong", async () => {
+    vi.mocked(runJobSearch).mockResolvedValue({ ok: true, data: { ok: false, problem: "key", message: "JSearch didn't accept your key." } });
+    renderTheirs();
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Job search isn't working right now.");
+    expect(alert).not.toHaveTextContent("JSearch");
+    expect(within(alert).getByRole("link", { name: "Paste a job" })).toHaveAttribute("href", "/new");
+  });
+
+  it("can ask again the job sites that didn't answer", async () => {
+    vi.mocked(retryPortalSearch).mockResolvedValue({ ok: true, data: null });
+    const search = { ...stored([posting("a")]), portals: [{ id: "JSEARCH" as const, status: "failed" as const, found: 0, next: null, message: "JSearch: no." }] };
+    renderTheirs({ ...found([posting("a")]), foundSearch: search });
+    expect(screen.queryByText(/JSearch: no/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try them again" }));
+    expect(retryPortalSearch).toHaveBeenCalledWith({ searchId: "run-1", portal: "JSEARCH" });
   });
 });
 
 describe("the results", () => {
   it("lists the postings and shows the first one's whole text", () => {
     renderScreen({ ...found([posting("a", { salary: "EUR 70,000 a year", remote: true }), posting("b")], "cursor:2") });
-    // The source bar says what was asked and when (E32-3), above the library filtered to what it found.
-    const bar = within(screen.getByRole("region", { name: "Search" }));
-    expect(bar.getAllByRole("listitem").map((chip) => chip.textContent)).toEqual(["product designer", "Hamburg + 25 km", "Germany", "Any time"]);
-    expect(bar.getByText("Searched today at 14:32 · 2 found")).toBeInTheDocument();
+    // When it was asked, above the library filtered to what it found.
+    expect(screen.getByText("Searched today at 14:32 · 2 found")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "More from JSearch" })).toBeInTheDocument();
     expect(screen.getByText("2 postings")).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "Postings" });
@@ -441,12 +498,28 @@ describe("the results", () => {
 
   it("says when nothing was found", () => {
     renderScreen({ ...found([]) });
-    expect(screen.getByText("No postings for “product designer” within 25 km of Hamburg. Try a bigger radius or fewer words.")).toBeInTheDocument();
+    expect(screen.getByText("Try a wider search than “product designer” within 25 km of Hamburg: use fewer words, or take off a filter.")).toBeInTheDocument();
+    // Placeholders that stand still: nothing more is coming.
+    expect(document.querySelector('[data-skeleton="still"]')).toBeInTheDocument();
+    expect(screen.getByText("Searched today at 14:32")).toBeInTheDocument();
   });
 
   it("says when nothing was found on a source without a radius", () => {
     renderScreen({ sources: ["FREEHIRE"], ...found([]), foundSearch: { ...stored([]), source: "FREEHIRE" } });
-    expect(screen.getByText("No postings for “product designer” in Hamburg. Try fewer words.")).toBeInTheDocument();
+    expect(screen.getByText("Try a wider search than “product designer” in Hamburg: use fewer words, or take off a filter.")).toBeInTheDocument();
+  });
+
+  it("shows the shape of what's coming while the sites are asked, not that there's nothing (hunt)", () => {
+    const asking = { ...stored([]), portals: [{ id: "JSEARCH" as const, status: "searching" as const, found: 0, next: null, message: null }] };
+    renderScreen({ ...found([]), foundSearch: asking });
+    expect(document.querySelector('[data-skeleton="searching"]')).toBeInTheDocument();
+    expect(screen.queryByText(/Try a wider search|0 found/)).not.toBeInTheDocument();
+  });
+
+  it("keeps a tab that a search doesn't fill free of them while it runs", () => {
+    const asking = { ...stored([]), portals: [{ id: "JSEARCH" as const, status: "waiting" as const, found: 0, next: null, message: null }] };
+    renderScreen({ ...found([]), foundSearch: asking, filters: { ...DEFAULT_FILTERS, show: "saved", found: "run-1" } });
+    expect(document.querySelector('[data-skeleton="searching"]')).not.toBeInTheDocument();
   });
 
   it("labels each of Adzuna's postings with a link to its site for the posting's country, as its terms ask", () => {
@@ -478,7 +551,7 @@ describe("problems", () => {
 
   it("sends key problems to Settings, above what earlier searches found", async () => {
     expect(await failWith("key", "JSearch didn't accept your key.")).toHaveTextContent("JSearch didn't accept your key.");
-    expect(screen.getByRole("link", { name: "Open Settings → Job sources" })).toHaveAttribute("href", "/settings?section=jobs");
+    expect(screen.getByRole("link", { name: "Open Settings → Job search" })).toHaveAttribute("href", "/settings?section=jobs");
     expect(screen.getByRole("list", { name: "Postings" })).toBeInTheDocument();
   });
 
@@ -500,7 +573,7 @@ describe("the positions library (E22-5)", () => {
     expect(tabs[5]).toHaveAttribute("href", "/jobs?tab=archive");
     for (const label of ["Found by", "Portal", "Posted within", "Covers", "Sort"]) expect(screen.getByRole("button", { name: new RegExp(`^${label}: `) })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Covers: any" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sort: Best fit" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sort: Fits my profile" })).toBeInTheDocument();
   });
 
   it("filters by search, portal, age and score, each a new address", async () => {
@@ -518,6 +591,23 @@ describe("the positions library (E22-5)", () => {
     expect(router.push).toHaveBeenLastCalledWith("/jobs?covers=half", { scroll: false });
     await choose("Sort", "Newest");
     expect(router.push).toHaveBeenLastCalledWith("/jobs?sort=new", { scroll: false });
+  });
+
+  it("says a filter is why a tab is empty, not that nothing was ever found (hunt)", () => {
+    renderScreen({ filters: { ...DEFAULT_FILTERS, show: "saved", age: "week" } });
+    expect(screen.getByText("Take off a filter to see more postings.")).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing saved yet/)).not.toBeInTheDocument();
+  });
+
+  it("takes the list's filters off at once, staying on the tab", async () => {
+    renderScreen({ filters: { ...DEFAULT_FILTERS, show: "saved", found: "run-1", age: "week", covers: "half" } });
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(router.push).toHaveBeenLastCalledWith("/jobs?show=saved", { scroll: false });
+  });
+
+  it("offers no clearing while the list has no filter", () => {
+    renderScreen();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
   });
 
   it("marks a new posting, which stops being new once it's opened", async () => {
@@ -558,7 +648,7 @@ describe("the positions library (E22-5)", () => {
   });
 
   it("lists saved postings even with every portal off", () => {
-    renderScreen({ sources: [], admin: true, ...showing("saved", [posting("a", { state: { ...state, saved: true } })], { saved: 1 }) });
+    renderScreen({ sources: [], ...showing("saved", [posting("a", { state: { ...state, saved: true } })], { saved: 1 }) });
     expect(screen.getByRole("heading", { name: "Choose where to search" })).toBeInTheDocument();
     expect(screen.getByText("1 saved posting")).toBeInTheDocument();
   });

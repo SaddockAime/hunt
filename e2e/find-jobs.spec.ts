@@ -2,8 +2,8 @@ import { expect, test } from "./test";
 
 import { fakeJobSearches, resetData, sql } from "./support";
 
-// Find jobs (E14) against the fake job sources: search from the profile's
-// role and city, come back to the kept search without asking again, save,
+// Find jobs (E14) against the fake job sources: type what you're looking
+// for, come back to the kept search without asking again, save,
 // dismiss and undo, then start an application from a posting and see it
 // marked as applied for.
 test.beforeAll(resetData);
@@ -11,16 +11,21 @@ test.beforeAll(resetData);
 test("searches, keeps postings, and starts an application from one", { tag: "@smoke" }, async ({ page }) => {
   await page.goto("/jobs");
   const form = page.getByRole("search", { name: "Search postings" });
-  // The first search starts from the current role and the profile's city and country.
-  await expect(form.getByLabel("What")).toHaveValue("Senior Product Designer");
-  await expect(form.getByLabel("Where")).toHaveValue("Rotterdam");
-  await expect(form.getByLabel("Country")).toHaveValue("nl");
+  // The box starts empty: the current role is offered, and only the profile's country is chosen.
+  const box = form.getByRole("textbox", { name: "What job are you looking for?" });
+  await expect(box).toHaveValue("");
+  await expect(form.getByRole("button", { name: "Remove filter: Netherlands" })).toBeVisible();
+  await expect(form.getByRole("button", { name: "From your profile: Senior Product Designer" })).toBeVisible();
+  // What's typed is read into the work and the place.
+  await box.fill("product designer jobs in Rotterdam");
   await form.getByRole("button", { name: "Search" }).click();
 
   // A search lands on Jobs, filtered to what it found (E22-5).
   await expect(page).toHaveURL(/\/jobs\?found=c/);
   const list = page.getByRole("list", { name: "Postings" });
   await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(box).toHaveValue("product designer");
+  await expect(form.getByRole("button", { name: "Remove filter: Rotterdam" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Senior Product Designer, Payments" })).toBeVisible();
   await expect(page.getByText("Ledgerly · Rotterdam · EUR 75,000–90,000 a year")).toBeVisible();
   await expect(page.getByRole("region", { name: "Posting text" })).toContainText("Strong prototyping skills in Figma");
@@ -39,7 +44,7 @@ test("searches, keeps postings, and starts an application from one", { tag: "@sm
   await page.getByRole("menuitemradio").nth(2).click();
   await expect(page).toHaveURL(/found=c/);
   await expect(list.getByRole("listitem")).toHaveCount(4);
-  await expect(page.getByRole("region", { name: "Search" }).getByText(/^Searched today at \d\d:\d\d · 4 found$/)).toBeVisible();
+  await expect(page.getByText(/^Searched today at \d\d:\d\d · 4 found$/)).toBeVisible();
   expect(await fakeJobSearches()).toBe(asked);
 
   // Save the first; dismiss the second, then undo it.
@@ -79,10 +84,10 @@ test("says when nothing was found", async ({ page }) => {
   // A search written in the URL only fills in the form.
   await page.goto("/jobs?q=nothing&where=Rotterdam&country=nl");
   await page.getByRole("search", { name: "Search postings" }).getByRole("button", { name: "Search" }).click();
-  await expect(page.getByText("No postings for “nothing” within 25 km of Rotterdam. Try a bigger radius or fewer words.")).toBeVisible();
+  await expect(page.getByText("Try a wider search than “nothing” within 25 km of Rotterdam: use fewer words, or take off a filter.")).toBeVisible();
 });
 
-test("tests the connection in Settings → Job sources", async ({ page }) => {
+test("tests the connection in Settings → Job search", async ({ page }) => {
   await page.goto("/settings?section=jobs");
   await expect(page.getByRole("switch", { name: /^JSearch/ })).toBeChecked();
   await page.getByRole("button", { name: "Test connection" }).click();
@@ -131,11 +136,12 @@ test("searches FreeHire, which needs no key and has no radius", async ({ page })
 
   await page.goto("/jobs?q=product+designer&where=Rotterdam&country=nl");
   const form = page.getByRole("search", { name: "Search postings" });
+  await form.getByRole("button", { name: "Filters" }).click();
   await expect(form.getByLabel("Within")).toBeDisabled();
   await expect(form.getByText("FreeHire has no distance filter")).toBeVisible();
   await form.getByRole("button", { name: "Search" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Senior Product Designer, Payments" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Search" }).getByText(/^Searched today at \d\d:\d\d · 1 found$/)).toBeVisible();
+  await expect(page.getByText(/^Searched today at \d\d:\d\d · 1 found$/)).toBeVisible();
   // The same job JSearch found before: one posting, found on both, with each one's credit (E22-6).
   // Each portal's name links to its page, so the line is in pieces.
   await expect(page.getByText(/^Found on/)).toHaveText(/^Found on JSearch.*and FreeHire.*, as the same job\./);
