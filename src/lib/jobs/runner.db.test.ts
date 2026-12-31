@@ -221,7 +221,8 @@ describe("the job runner", () => {
 
   it("ends a job deleted while it runs without an error", async () => {
     const id = await startJob(gated, { name: "Deleted", fail: "no" });
-    await eventually(async () => (await status(id)).toBe("RUNNING"));
+    // Its status says RUNNING before it has got as far as waiting.
+    await eventually(async () => expect(gates.has("Deleted")).toBe(true));
     vi.mocked(console.error).mockClear();
     await prisma().job.delete({ where: { id } });
     await release("Deleted");

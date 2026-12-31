@@ -13,7 +13,7 @@ const roles = (page: Page) =>
 
 test("moves roles by keyboard and by dragging, and the resume follows", async ({ page }) => {
   await page.goto("/profile?section=experience");
-  expect(await roles(page)).toEqual(["Senior Product Designer", "Product Designer", "UX Designer"]);
+  await expect.poll(() => roles(page)).toEqual(["Senior Product Designer", "Product Designer", "UX Designer"]);
   await expect(page.getByText(/^Newest first/)).toBeVisible();
 
   // Keyboard: the arrows.
@@ -21,7 +21,7 @@ test("moves roles by keyboard and by dragging, and the resume follows", async ({
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await expect(page.getByText("“UX Designer” moved to position 1 of 3.")).toBeAttached();
-  expect(await roles(page)).toEqual(["UX Designer", "Senior Product Designer", "Product Designer"]);
+  await expect.poll(() => roles(page)).toEqual(["UX Designer", "Senior Product Designer", "Product Designer"]);
   await expect(page.getByText("In your own order.")).toBeVisible();
 
   // Pointer: drag Product Designer by its handle to the top.
@@ -39,7 +39,7 @@ test("moves roles by keyboard and by dragging, and the resume follows", async ({
   // The new order shows at once; reload only once it's saved.
   await page.waitForLoadState("networkidle");
   await page.reload();
-  expect(await roles(page)).toEqual(["Product Designer", "UX Designer", "Senior Product Designer"]);
+  await expect.poll(() => roles(page)).toEqual(["Product Designer", "UX Designer", "Senior Product Designer"]);
 
   await page.goto("/resume");
   const resume = await page.getByRole("article", { name: "Resume" }).textContent();
@@ -50,5 +50,5 @@ test("moves roles by keyboard and by dragging, and the resume follows", async ({
   await page.goto("/profile?section=experience");
   await page.getByRole("button", { name: "Sort by date" }).click();
   await expect(page.getByText(/^Newest first/)).toBeVisible();
-  expect(await roles(page)).toEqual(["Senior Product Designer", "Product Designer", "UX Designer"]);
+  await expect.poll(() => roles(page)).toEqual(["Senior Product Designer", "Product Designer", "UX Designer"]);
 });
